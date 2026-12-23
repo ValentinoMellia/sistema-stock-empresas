@@ -1,0 +1,24 @@
+name: Pull request size
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+permissions: {}
+
+jobs:
+  size:
+    name: Recommended size
+    # The daily develop -> main pull request groups work that was already checked.
+    if: github.head_ref != 'develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      LIMIT: 700
+      CHANGED: ${{ github.event.pull_request.additions + github.event.pull_request.deletions }}
+    steps:
+      - run: |
+          echo "Changed lines: $CHANGED (recommended maximum: $LIMIT)"
+          if [ "$CHANGED" -gt "$LIMIT" ]; then
+            echo "::warning title=Pull request grande::$CHANGED líneas; lo recomendado es hasta $LIMIT. Explicar el motivo en la sección Tamaño."
+          fi
