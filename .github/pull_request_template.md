@@ -1,8 +1,8 @@
-<!-- Título: tipo: resumen corto. Ejemplo: feat: reservar stock al aceptar un pedido (STOCK-19) -->
+<!-- Título: tipo: resumen corto. Ejemplo: feat: reservar stock al aceptar un pedido (KAN-111) -->
 
 ## Tarea
 
-<!-- Clave de Jira y código de la historia. Ejemplo: STOCK-19 · G19. Si no corresponde a ninguna, explicar por qué. -->
+<!-- Clave de Jira y código de la historia. Ejemplo: KAN-111 · G19. Si no corresponde a ninguna, explicar por qué. -->
 
 ## Qué cambia
 
