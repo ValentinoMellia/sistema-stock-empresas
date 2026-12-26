@@ -12,16 +12,27 @@ import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
 import jakarta.validation.ReportAsSingleViolation;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Pattern.Flag;
 
-/** Refuses the null character: PostgreSQL cannot store it, and without this check it would be a 500. */
-@Pattern(regexp = "[^\\x00]*")
+/**
+ * A text of one line, without hidden characters: they would make a repeated name look new, or show
+ * it backwards. PostgreSQL cannot store the null character either.
+ * An emoji joined with U+200D is refused too: an accepted cost. Null and empty texts are valid
+ * here: @NotBlank says that they are missing.
+ */
+// Refused: control, format and lone surrogate characters, line and paragraph separators. Then, the
+// invisible ones that Unicode counts as letters, marks or symbols. U+FE0F stays: simple emojis use it.
+@Pattern(regexp = "[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}"
+		+ "\\x{34F}\\x{115F}\\x{1160}\\x{17B4}\\x{17B5}\\x{180B}-\\x{180F}\\x{2800}\\x{3164}\\x{FE00}-\\x{FE0E}\\x{FFA0}]*+")
+// Something besides spaces and marks, which need a letter to be seen.
+@Pattern(regexp = "|[\\p{Z}\\p{M}]*+[^\\p{Z}\\p{M}].*+", flags = Flag.DOTALL)
 @ReportAsSingleViolation
 @Constraint(validatedBy = {})
 @Target({ FIELD, PARAMETER, RECORD_COMPONENT })
 @Retention(RUNTIME)
 public @interface PlainText {
 
-	String message() default "Tiene un carácter que no se puede guardar";
+	String message() default "Solo puede tener texto visible, en una sola línea";
 
 	Class<?>[] groups() default {};
 

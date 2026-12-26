@@ -19,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
@@ -178,6 +180,56 @@ class ProductTest extends AbstractApiTest {
 	void acceptsTheLongestTextsAndTheLargestStock() {
 		assertThat(create(longTexts(40, 160)).status()).isEqualTo(201);
 		assertThat(wrongFields(create(longTexts(41, 161)))).containsExactlyInAnyOrder("code", "name");
+	}
+
+	// The escapes are the ones of JSON: the application receives the character itself.
+	@ParameterizedTest
+	@ValueSource(strings = { "A\\u0000B", "A\\u0001B", "A\\nB", "A\\tB", "A\\u007FB", "A\\u0085B", "A\\uD800B", "A\\uDC00B",
+			"A\\u00ADB", "A\\u200BB", "A\\u200EB", "A\\u2060B", "A\\uFEFFB", "A\\u202EB", "A\\u2066B", "A\\u2067B", "A\\u2068B",
+			"A\\u2069B", "A\\u2028B", "A\\u2029B", "A\\u034FB", "A\\u115FB", "A\\u2800B", "A\\u3164B", "A\\uDB40\\uDC41B",
+			"\\uD83D\\uDC69\\u200D\\uD83D\\uDCBB", "\\u00A0", "\\u00A0 \\u00A0", "\\u0301", "\\uFE0F" })
+	void rejectsTextsWithInvisibleCharactersOrNothingVisible(String text) {
+		var created = create("{" + COLA + "}");
+		var before = rows();
+		String texts = "{\"code\":\"" + text + "\",\"name\":\"" + text + "\",\"version\":0}";
+
+		for (var answer : List.of(create(texts), edit(created, texts))) {
+			assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+			assertThat(answer.body().get("errors")).asInstanceOf(LIST)
+				.contains(Map.of("field", "code", "message", "Solo puede tener texto visible, en una sola línea"),
+						Map.of("field", "name", "message", "Solo puede tener texto visible, en una sola línea"));
+		}
+		assertThat(rows()).isEqualTo(before);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Ñandú, café y pingüino", "$ 1.500 + 10 % (½ kg) 20 °C", "\\\"Doble\\\" 'simple' \\u201Ccurva\\u201D",
+			"A-1 \\u2013 B_2 \\u2014 C/3 & D#4", "Un\\u00A0kilo", "Cafe\\u0301", "\\uD83C\\uDF55 Pizza", "\\u2764\\uFE0F",
+			"\\u6C34" })
+	void storesVisibleTextsAsTheyAre(String text) {
+		String texts = "{\"code\":\"" + text + "\",\"name\":\"" + text + "\",\"version\":0}";
+		String expected = new JsonMapper().readValue("\"" + text + "\"", String.class);
+
+		var created = create(texts);
+		assertThat(created.status()).isEqualTo(201);
+		assertStored(created, expected);
+
+		jdbc.update("UPDATE product SET code = 'X', name = 'X'");
+		var edited = edit(created, texts);
+		assertThat(edited.status()).isEqualTo(200);
+		assertStored(edited, expected);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "null", "\"\"", "\"  \"" })
+	void givesOnlyOneMessageForAnEmptyText(String text) {
+		var created = create("{" + COLA + "}");
+		String texts = "{\"code\":" + text + ",\"name\":" + text + ",\"version\":0}";
+
+		for (var answer : List.of(create(texts), edit(created, texts))) {
+			assertThat(answer.body().get("errors")).asInstanceOf(LIST).containsExactlyInAnyOrder(
+					Map.of("field", "code", "message", "Falta el código"), Map.of("field", "name", "message", "Falta el nombre"));
+		}
 	}
 
 	// By default Jackson would turn 12.5 into 12.
@@ -415,6 +467,12 @@ class ProductTest extends AbstractApiTest {
 		var another = new Browser(port);
 		assertThat(another.signIn(email, PASSWORD).status()).isEqualTo(200);
 		return another;
+	}
+
+	/** The answer and the database have the same text. */
+	private void assertStored(Answer answer, String text) {
+		assertThat(answer.body()).containsEntry("code", text).containsEntry("name", text);
+		assertThat(jdbc.queryForMap("SELECT code, name FROM product")).isEqualTo(Map.of("code", text, "name", text));
 	}
 
 	private String longTexts(int code, int name) {
