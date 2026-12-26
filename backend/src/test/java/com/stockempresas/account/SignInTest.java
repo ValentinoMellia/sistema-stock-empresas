@@ -105,6 +105,20 @@ class SignInTest extends AbstractAccountTest {
 		assertThat(browser.signIn("lucia\0@prueba.example", PASSWORD).error()).isEqualTo("400 VALIDATION_ERROR");
 	}
 
+	// Anyone can call the sign in, so a huge body must not fill the memory.
+	@Test
+	void rejectsABodyOverTheLimit() {
+		browser.get(SESSION);
+		String longPassword = "{\"email\":\"" + EMAIL + "\",\"password\":\"" + "x".repeat(70_000) + "\"}";
+		String longDocument = "{" + " ".repeat(70_000) + "\"email\":\"" + EMAIL + "\",\"password\":\"wrong\"}";
+
+		for (String json : List.of(longPassword, longDocument)) {
+			var answer = browser.send("POST", SESSION, json);
+			assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+			assertThat(answer.body()).containsEntry("detail", "Hay datos para corregir.").containsEntry("errors", List.of());
+		}
+	}
+
 	@Test
 	void opensOnlyTheSignIn() {
 		browser.get(SESSION);
