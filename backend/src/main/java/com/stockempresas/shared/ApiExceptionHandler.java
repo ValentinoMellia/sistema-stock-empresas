@@ -91,7 +91,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private ResponseEntity<Object> send(Exception ex, ProblemDetail problem, HttpHeaders headers,
 			WebRequest request) {
-		problem.setInstance(URI.create(((ServletWebRequest) request).getRequest().getRequestURI()));
+		problem.setInstance(instanceOf(request));
 		// Only our failures are logged: expected errors would fill the log with stack traces.
 		HttpStatusCode status = HttpStatusCode.valueOf(problem.getStatus());
 		if (status.is5xxServerError()) {
@@ -110,6 +110,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			problem.setProperty("errors", List.of());
 		}
 		return problem;
+	}
+
+	// Paths such as "//" are not a valid URI, and failing here would leave the response empty.
+	private URI instanceOf(WebRequest request) {
+		try {
+			return URI.create(((ServletWebRequest) request).getRequest().getRequestURI());
+		}
+		catch (IllegalArgumentException ex) {
+			return URI.create("/");
+		}
 	}
 
 	/** T36 replaces this with the id of the real trace. */

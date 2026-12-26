@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
@@ -110,6 +111,15 @@ class ApiExceptionHandlerTest {
 	@Test
 	void answersARequestRejectedByTheFirewall() {
 		assertProblem(get("/test/conflict;x=1"), HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+	}
+
+	@Test
+	void answersAPathThatIsNotAValidUri() {
+		// Given as a URI: the String form would be normalized before it reaches the application.
+		var result = mvc.get().uri(URI.create("http://localhost//")).exchange();
+
+		assertThat(result.getRequest().getRequestURI()).isEqualTo("//");
+		assertProblem(result, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
 	}
 
 	private MvcTestResult get(String uri) {
