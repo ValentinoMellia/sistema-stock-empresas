@@ -57,6 +57,11 @@ class AuthService {
 		return attempt.user();
 	}
 
+	/** The person as the database has them now, or empty if they can no longer use the system. */
+	Optional<SignedInUser> reread(Long userId) {
+		return users.findWithCompany(userId).filter(AppUser::canKeepWorking).map(AppUser::toSignedInUser);
+	}
+
 	private Attempt check(String email, String password) {
 		Optional<AppUser> found = users.findByEmailForUpdate(email);
 		if (found.isEmpty()) {

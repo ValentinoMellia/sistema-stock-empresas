@@ -61,6 +61,10 @@ class AppUser {
 		return active;
 	}
 
+	boolean canKeepWorking() {
+		return active && !companySuspended();
+	}
+
 	boolean emailConfirmed() {
 		return emailConfirmedAt != null;
 	}

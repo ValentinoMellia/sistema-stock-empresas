@@ -1,16 +1,11 @@
 package com.stockempresas.account;
 
-import java.util.List;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
@@ -49,7 +44,7 @@ class SessionController {
 		if (request.getSession(false) != null) {
 			request.changeSessionId();
 		}
-		sessions.saveContext(new SecurityContextImpl(authenticationOf(user)), request, response);
+		sessions.saveContext(new SecurityContextImpl(user.authentication()), request, response);
 		renewCsrfToken(request, response);
 		return SessionResponse.of(user);
 	}
@@ -65,11 +60,6 @@ class SessionController {
 		// Invalidates the session and clears the security context.
 		new SecurityContextLogoutHandler().logout(request, response, SecurityContextHolder.getContext().getAuthentication());
 		renewCsrfToken(request, response);
-	}
-
-	static Authentication authenticationOf(SignedInUser user) {
-		return UsernamePasswordAuthenticationToken.authenticated(user, null,
-				List.of(new SimpleGrantedAuthority("ROLE_" + user.role())));
 	}
 
 	private void renewCsrfToken(HttpServletRequest request, HttpServletResponse response) {
