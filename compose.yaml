@@ -29,11 +29,23 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
       SPRING_FLYWAY_USER: stock_owner
       SPRING_FLYWAY_PASSWORD: ${DB_OWNER_PASSWORD:-local-owner-password}
+      MAIL_HOST: ${MAIL_HOST:-mail}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@stockempresas.example}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       database:
         condition: service_healthy
+
+  # Local inbox: it keeps every mail and delivers none. Read them at http://127.0.0.1:8025.
+  mail:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      # Only the page: the SMTP port stays inside the network of Compose.
+      - "127.0.0.1:8025:8025"
 
 volumes:
   database-data:
