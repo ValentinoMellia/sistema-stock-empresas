@@ -1,0 +1,39 @@
+# The default passwords are only for running on your own machine.
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: stockempresas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-superuser-password}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-local-owner-password}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 keeps its data in a versioned folder under this path.
+      - database-data:/var/lib/postgresql
+      - ./docker/postgres/create-users.sql:/docker-entrypoint-initdb.d/create-users.sql:ro
+    healthcheck:
+      # Over TCP: the temporary server used during initialization only listens on a local socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "stockempresas"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/stockempresas
+      SPRING_DATASOURCE_USERNAME: stock_app
+      SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
+      SPRING_FLYWAY_USER: stock_owner
+      SPRING_FLYWAY_PASSWORD: ${DB_OWNER_PASSWORD:-local-owner-password}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      database:
+        condition: service_healthy
+
+volumes:
+  database-data:
