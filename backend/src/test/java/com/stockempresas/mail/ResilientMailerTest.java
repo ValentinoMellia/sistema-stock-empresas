@@ -13,6 +13,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -98,6 +101,44 @@ class ResilientMailerTest {
 		withMailer(mailer -> assertUnavailable(mailer, "without-a-domain"));
 
 		assertThat(server.connections()).isZero();
+	}
+
+	// Each of these would reach somebody else, several people or nobody.
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "\u0161dmin@x.example", "user@\u0165ienda.example", "a\u010d\u010ab@x.example",
+			"g:a@x.example,b@y.example;", "a@x.example,b@y.example", "a@x.example;b@y.example",
+			"Banco <a@x.example>", "<a@x.example>", "a@x.example(comment)", "a@x.example (comment)",
+			"\"a\"@x.example", "a\\b@x.example", "a b@x.example", " a@x.example", "a\tb@x.example",
+			"a\u0000b@x.example", "a\u007f@x.example", "a@x.example\r\n", "" })
+	void refusesWhatIsNotOnePlainAddressAndDoesNotCountIt(String recipient) {
+		assertRefusedWithoutCounting(recipient);
+	}
+
+	@Test
+	void takesAnAddressOfUpTo254Characters() {
+		String longest = "a".repeat(244) + "@x.example";
+
+		withMailer(mailer -> send(mailer, longest));
+
+		assertThat(server.received()).contains("RCPT TO:<" + longest + ">");
+		assertRefusedWithoutCounting("a" + longest);
+	}
+
+	// More times than the window of the circuit: the good mail after them proves it stayed closed.
+	private void assertRefusedWithoutCounting(String recipient) {
+		int before = server.connections();
+
+		withMailer(mailer -> {
+			for (int i = 0; i < 12; i++) {
+				assertUnavailable(mailer, recipient);
+			}
+			assertThat(server.connections()).isEqualTo(before);
+
+			send(mailer, RECIPIENT);
+		});
+
+		assertThat(server.connections()).isEqualTo(before + 1);
 	}
 
 	@Test

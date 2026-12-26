@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.Map;
 
+import com.stockempresas.shared.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
@@ -60,7 +61,7 @@ class MailDeliveryTest {
 	void aLineBreakInTheRecipientIsRejectedAndNothingIsSent() {
 		for (String recipient : List.of("kiosco@prueba.example\r\nBcc: intruso@prueba.example",
 				"kiosco@prueba.example\nX-Injected: yes", "kiosco@prueba.example\r\n")) {
-			assertThatThrownBy(() -> send(recipient, "Asunto", "Texto")).isInstanceOf(RuntimeException.class);
+			assertThatThrownBy(() -> send(recipient, "Asunto", "Texto")).isInstanceOf(BusinessException.class);
 		}
 
 		assertThat((List<?>) get("/messages").get("messages")).isEmpty();

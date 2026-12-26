@@ -1,5 +1,7 @@
 package com.stockempresas.mail;
 
+import java.util.regex.Pattern;
+
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 
@@ -9,6 +11,12 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 
 /** A wrong address ends in {@link MailParseException}; a failure of the server, in any other MailException. */
 class SmtpMailer implements Mailer {
+
+	/**
+	 * Visible ASCII without , : ; < > ( ) " \ so that one recipient is one person. Angus keeps a single
+	 * byte of each other character, and the address parser takes lists, groups, names and comments.
+	 */
+	private static final Pattern PLAIN_ADDRESS = Pattern.compile("[\\x21-\\x7E&&[^,:;<>()\"\\\\]]{1,254}");
 
 	private final JavaMailSender sender;
 	private final String from;
@@ -20,9 +28,8 @@ class SmtpMailer implements Mailer {
 
 	@Override
 	public void send(String recipient, String subject, String text) {
-		// The address parser accepts some line breaks, and a header ends at a line break.
-		if (recipient.contains("\r") || recipient.contains("\n")) {
-			throw new MailParseException("The recipient has a line break");
+		if (recipient == null || !PLAIN_ADDRESS.matcher(recipient).matches()) {
+			throw new MailParseException("The recipient is not a plain address");
 		}
 		MimeMessage message = sender.createMimeMessage();
 		try {
