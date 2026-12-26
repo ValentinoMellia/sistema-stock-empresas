@@ -11,7 +11,7 @@ class MailConfig {
 
 	@Bean
 	Mailer mailer(JavaMailSender sender, MailerProperties properties) {
-		return new SmtpMailer(sender, properties.from());
+		return new ResilientMailer(new SmtpMailer(sender, properties.from()), properties);
 	}
 
 }

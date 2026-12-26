@@ -9,6 +9,7 @@ public enum ErrorCode {
 	SESSION_REQUIRED(HttpStatus.UNAUTHORIZED, "Volvé a ingresar."),
 	BAD_CREDENTIALS(HttpStatus.UNAUTHORIZED, "El mail o la contraseña no son correctos."),
 	EMAIL_NOT_CONFIRMED(HttpStatus.FORBIDDEN, "Falta confirmar tu mail."),
+	MAIL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "No pudimos mandar el mail. Probá de nuevo en unos minutos."),
 	COMPANY_SUSPENDED(HttpStatus.FORBIDDEN, "Tu empresa está suspendida."),
 	NOT_ALLOWED(HttpStatus.FORBIDDEN, "No tenés permiso para hacer esto."),
 	INVALID_CSRF(HttpStatus.FORBIDDEN, "Actualizá la página."),

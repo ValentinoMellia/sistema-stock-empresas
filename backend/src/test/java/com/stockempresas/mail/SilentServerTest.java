@@ -18,7 +18,8 @@ class SilentServerTest {
 	void aServerThatAcceptsAndNeverAnswersIsCutAtTheTimeLimit() throws IOException {
 		// The system accepts the connection by itself; nobody ever reads it or writes to it.
 		try (var server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
-			Mailers.against(server.getLocalPort()).run(context -> {
+			// One attempt: what is measured here is the limit of a single one.
+			Mailers.against(server.getLocalPort()).withPropertyValues("app.mail.max-attempts=1").run(context -> {
 				var mailer = context.getBean(Mailer.class);
 				long start = System.nanoTime();
 
