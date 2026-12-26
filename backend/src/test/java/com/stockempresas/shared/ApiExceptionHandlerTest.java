@@ -79,8 +79,10 @@ class ApiExceptionHandlerTest {
 
 	@Test
 	void keepsSecurityExceptionsOfAControllerAs403And401() {
-		assertProblem(get("/test/denied"), HttpStatus.FORBIDDEN, "NOT_ALLOWED");
-		assertProblem(get("/test/unauthenticated"), HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED");
+		var denied = assertProblem(get("/test/denied"), HttpStatus.FORBIDDEN, "NOT_ALLOWED");
+		var unauthenticated = assertProblem(get("/test/unauthenticated"), HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED");
+
+		assertThat(List.of(denied, unauthenticated).toString()).doesNotContain("internal reason");
 	}
 
 	@Test
@@ -92,7 +94,9 @@ class ApiExceptionHandlerTest {
 
 	@Test
 	void answersAnUnknownRouteWith404() {
-		assertProblem(get("/test/nothing"), HttpStatus.NOT_FOUND, "NOT_FOUND");
+		var body = assertProblem(get("/test/nothing"), HttpStatus.NOT_FOUND, "NOT_FOUND");
+
+		assertThat(body).containsEntry("instance", "/test/nothing");
 	}
 
 	@Test
