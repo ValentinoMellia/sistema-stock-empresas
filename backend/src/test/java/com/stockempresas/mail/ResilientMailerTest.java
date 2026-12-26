@@ -142,6 +142,27 @@ class ResilientMailerTest {
 	}
 
 	@Test
+	void doesNotSendThePasswordWithoutEncryptionWhenStartTlsIsOn() {
+		// It offers to sign in, but not to encrypt the connection.
+		server.answer("EHLO", "250-fake\r\n250 AUTH PLAIN");
+
+		withMailer(mailer -> assertUnavailable(mailer, RECIPIENT), "MAIL_STARTTLS=true");
+
+		assertThat(server.received()).isNotEmpty().noneMatch(line -> line.startsWith("AUTH"));
+		assertThat(server.delivered()).isZero();
+	}
+
+	@Test
+	void doesNotAskForEncryptionOnYourOwnMachine() {
+		server.answer("EHLO", "250-fake\r\n250 AUTH PLAIN");
+		server.answer("AUTH", "235 2.7.0 ok");
+
+		withMailer(mailer -> send(mailer, RECIPIENT));
+
+		assertThat(server.delivered()).isEqualTo(1);
+	}
+
+	@Test
 	void logsTheKindOfFailureAndNeverTheMailOrThePassword(CapturedOutput output) {
 		server.rejectRecipients();
 		withMailer(mailer -> logAsTheApiDoes(mailer, RECIPIENT));
@@ -154,9 +175,10 @@ class ResilientMailerTest {
 		assertThat(output).doesNotContain(RECIPIENT, "without-a-domain", SUBJECT, TEXT, "481920", PASSWORD);
 	}
 
-	private void withMailer(Consumer<Mailer> test) {
+	private void withMailer(Consumer<Mailer> test, String... properties) {
 		Mailers.against(server.port())
 			.withPropertyValues("spring.mail.username=stock", "spring.mail.password=" + PASSWORD)
+			.withPropertyValues(properties)
 			.run(context -> test.accept(context.getBean(Mailer.class)));
 	}
 
