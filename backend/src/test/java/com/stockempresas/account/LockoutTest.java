@@ -3,16 +3,31 @@ package com.stockempresas.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
+import javax.sql.DataSource;
+
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class LockoutTest extends AbstractAccountTest {
@@ -68,6 +83,58 @@ class LockoutTest extends AbstractAccountTest {
 		assertThat(attempts()).containsEntry("failed_attempts", 2);
 	}
 
+	// All of them compare at the same time: more than the 10 connections of the pool.
+	@Test
+	void stopsAtFiveFailuresWhenManyAttemptsOverlap() {
+		int attempts = 20;
+		var allComparing = new CyclicBarrier(attempts);
+		whileComparing(() -> allComparing.await(10, TimeUnit.SECONDS));
+
+		List<String> answers;
+		try (var threads = Executors.newFixedThreadPool(attempts)) {
+			var requests = Collections.nCopies(attempts, (Callable<String>) () -> new Browser(port).signIn(EMAIL, "wrong").error());
+			answers = threads.invokeAll(requests).stream().map(Future::resultNow).toList();
+		}
+		catch (InterruptedException ex) {
+			throw new IllegalStateException(ex);
+		}
+
+		assertThat(answers).containsOnly("401 BAD_CREDENTIALS", "429 TOO_MANY_REQUESTS")
+			.filteredOn("401 BAD_CREDENTIALS"::equals).hasSize(5);
+		assertThat(attempts()).containsEntry("failed_attempts", 5);
+	}
+
+	@Test
+	void comparesThePasswordWithoutATransactionOrAConnection(@Autowired DataSource dataSource) throws SQLException {
+		var pool = dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
+		List<String> seen = new CopyOnWriteArrayList<>();
+		whileComparing(() -> seen.add(TransactionSynchronizationManager.isActualTransactionActive() + " "
+				+ pool.getActiveConnections()));
+
+		browser.signIn(EMAIL, PASSWORD);
+		browser.signIn(EMAIL, "wrong");
+		browser.signIn("nobody@prueba.example", PASSWORD);
+
+		assertThat(seen).containsExactly("false 0", "false 0", "false 0");
+	}
+
+	@Test
+	void refusesTheRightPasswordWhenTheWaitBeganWhileComparing() {
+		whileComparing(() -> changeUser("failed_attempts = 5, locked_until = ?",
+				Timestamp.from(clock.instant().plusSeconds(60))));
+
+		assertThat(browser.signIn(EMAIL, PASSWORD).error()).isEqualTo("429 TOO_MANY_REQUESTS");
+		assertThat(attempts()).containsEntry("failed_attempts", 5);
+		assertThat(browser.cookie("JSESSIONID")).isNull();
+	}
+
+	@Test
+	void refusesAPasswordThatWasChangedWhileComparing() {
+		whileComparing(() -> changeUser("password_hash = ?", "{bcrypt}another hash"));
+
+		assertThat(browser.signIn(EMAIL, PASSWORD).error()).isEqualTo("401 BAD_CREDENTIALS");
+	}
+
 	// The detail of PostgreSQL for a broken CHECK includes the whole row, with the email and the hash.
 	@Test
 	void hidesTheRowWhenTheFailureCannotBeStored(CapturedOutput output) {
@@ -82,6 +149,17 @@ class LockoutTest extends AbstractAccountTest {
 		finally {
 			jdbc.execute("ALTER TABLE app_user DROP CONSTRAINT no_failures");
 		}
+	}
+
+	private void whileComparing(Callable<?> action) {
+		doAnswer(call -> {
+			action.call();
+			return call.callRealMethod();
+		}).when(passwords).matches(any(), any());
+	}
+
+	private int changeUser(String change, Object value) {
+		return jdbc.update("UPDATE app_user SET " + change + " WHERE id = ?", value, userId);
 	}
 
 	private String fail() {

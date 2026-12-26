@@ -45,11 +45,25 @@ class AuthService {
 	}
 
 	/**
-	 * The rejection is thrown when the transaction has already ended: throwing it inside
-	 * would undo the failed attempt that was just counted.
+	 * Comparing a hash is slow on purpose, so it is done without a transaction: no connection
+	 * is taken and no row is locked meanwhile. The decision is made afterwards, in a short one.
 	 */
 	SignedInUser signIn(String email, String password) {
-		Attempt attempt = transaction.execute(status -> check(email, password));
+		Optional<AppUser> found = users.findByEmail(email);
+		if (found.isEmpty()) {
+			passwords.matches(password, hashForUnknownEmails);
+			log.info("Sign in failed. Unknown email");
+			throw new BusinessException(ErrorCode.BAD_CREDENTIALS);
+		}
+		AppUser user = found.get();
+		Duration wait = user.waitAt(clock.instant());
+		if (wait.isPositive()) {
+			throw refusedWhileWaiting(user, wait);
+		}
+		boolean rightPassword = passwords.matches(password, user.passwordHash());
+
+		Attempt attempt = transaction.execute(status -> decide(user.id(), user.passwordHash(), rightPassword));
+		// Throwing inside the transaction would undo the failed attempt that was just counted.
 		if (attempt.rejection() != null) {
 			throw attempt.rejection();
 		}
@@ -62,24 +76,18 @@ class AuthService {
 		return users.findWithCompany(userId).filter(AppUser::canKeepWorking).map(AppUser::toSignedInUser);
 	}
 
-	private Attempt check(String email, String password) {
-		Optional<AppUser> found = users.findByEmailForUpdate(email);
-		if (found.isEmpty()) {
-			passwords.matches(password, hashForUnknownEmails);
-			log.info("Sign in failed. Unknown email");
-			return Attempt.rejected(new BusinessException(ErrorCode.BAD_CREDENTIALS));
-		}
-		AppUser user = found.get();
+	/** Everything is checked again: other attempts may have finished while this one compared the password. */
+	private Attempt decide(Long userId, String comparedHash, boolean rightPassword) {
+		AppUser user = users.findByIdForUpdate(userId);
 		Instant now = clock.instant();
 		Duration wait = user.waitAt(now);
 		if (wait.isPositive()) {
-			log.info("Sign in refused while waiting. userId={}", user.id());
-			return Attempt.rejected(new TooManyRequestsException(wait));
+			return Attempt.rejected(refusedWhileWaiting(user, wait));
 		}
-		boolean rightPassword = passwords.matches(password, user.passwordHash());
-		if (!rightPassword || !user.active()) {
+		boolean samePassword = comparedHash.equals(user.passwordHash());
+		if (!rightPassword || !samePassword || !user.active()) {
 			user.recordFailure(now, lockout);
-			log.info("Sign in failed. userId={}", user.id());
+			log.info("Sign in failed. userId={}", userId);
 			return Attempt.rejected(new BusinessException(ErrorCode.BAD_CREDENTIALS));
 		}
 		if (!user.emailConfirmed()) {
@@ -91,6 +99,11 @@ class AuthService {
 		}
 		user.forgetFailures();
 		return new Attempt(user.toSignedInUser(), null);
+	}
+
+	private BusinessException refusedWhileWaiting(AppUser user, Duration wait) {
+		log.info("Sign in refused while waiting. userId={}", user.id());
+		return new TooManyRequestsException(wait);
 	}
 
 	/** Either who signed in or why not. */
