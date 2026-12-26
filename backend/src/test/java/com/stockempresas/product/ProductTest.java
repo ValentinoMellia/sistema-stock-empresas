@@ -269,6 +269,25 @@ class ProductTest extends AbstractApiTest {
 		assertThat(browser.get(path(created)).body()).isEqualTo(saved.body());
 	}
 
+	// Each edition takes the barcode of the other product. Both change their row and then wait for a code
+	// that is being deleted; once it is free, each one waits for the other and PostgreSQL stops one of them.
+	@Test
+	void answersAConflictWhenTwoEditionsWaitForEachOther() {
+		var one = create("{\"code\":\"A\",\"name\":\"A\",\"barcode\":\"4006381333931\"}");
+		var other = create("{\"code\":\"B\",\"name\":\"B\",\"barcode\":\"96385074\"}");
+		var before = rows();
+		create("{\"code\":\"FREE-1\",\"name\":\"Free\"}");
+		create("{\"code\":\"FREE-2\",\"name\":\"Free\"}");
+
+		var answers = overlapping("DELETE FROM product WHERE code LIKE 'FREE-%'",
+				() -> edit(one, "{\"code\":\"FREE-1\",\"name\":\"X\",\"barcode\":\"96385074\",\"version\":0}"),
+				() -> edit(other, "{\"code\":\"FREE-2\",\"name\":\"X\",\"barcode\":\"4006381333931\",\"version\":0}"));
+
+		// The stopped edition gives its barcode back, so the other one finds it taken.
+		assertThat(answers).extracting(Answer::error).containsExactlyInAnyOrder("409 VERSION_CONFLICT", "409 BARCODE_TAKEN");
+		assertThat(rows()).isEqualTo(before);
+	}
+
 	// A sale does not change the version, so only waiting for the row saves it.
 	@Test
 	void keepsAStockChangeMadeWhileSomeoneEditsTheName() {

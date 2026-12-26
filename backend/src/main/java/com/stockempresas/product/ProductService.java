@@ -3,6 +3,7 @@ package com.stockempresas.product;
 import java.time.Clock;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -74,6 +75,10 @@ class ProductService {
 	private void flush() {
 		try {
 			products.flush();
+		}
+		// Two editions that exchange their codes wait for each other, and PostgreSQL stops one of them.
+		catch (CannotAcquireLockException ex) {
+			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
 		}
 		catch (DataIntegrityViolationException ex) {
 			String constraint = ex.getCause() instanceof ConstraintViolationException broken ? broken.getConstraintName() : null;
