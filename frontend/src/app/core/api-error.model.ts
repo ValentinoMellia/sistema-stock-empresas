@@ -1,0 +1,19 @@
+import { HttpErrorResponse } from '@angular/common/http';
+
+/** The only error format of the API. */
+export interface ApiError {
+  code: string;
+  traceId: string;
+  /** Which fields are wrong. Only comes with a 400. */
+  errors?: { field: string; message: string }[];
+  /** What is needed to go on, such as the new prices. Each code has its own. */
+  data?: unknown;
+}
+
+/** Gives nothing when the answer is not from the API: no connection, or nginx without the server. */
+export function apiErrorOf(error: unknown): ApiError | undefined {
+  const body: unknown = error instanceof HttpErrorResponse ? error.error : undefined;
+  const fromTheApi =
+    typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string';
+  return fromTheApi ? (body as ApiError) : undefined;
+}

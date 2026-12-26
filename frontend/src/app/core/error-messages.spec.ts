@@ -1,0 +1,68 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { GENERAL_MESSAGE, errorMessage } from './error-messages';
+
+const answer = (code: string, status = 409) =>
+  new HttpErrorResponse({ status, error: { code, traceId: 'abc', detail: 'server detail' } });
+
+/** Every code of the contract of the API (plan/06-api.md). */
+const CODES = [
+  'ALREADY_INVITED',
+  'BAD_CREDENTIALS',
+  'BARCODE_TAKEN',
+  'BELOW_RESERVED',
+  'CODE_TAKEN',
+  'COMPANY_DOES_NOT_SELL',
+  'COMPANY_SUSPENDED',
+  'CUIT_TAKEN',
+  'EMAIL_NOT_CONFIRMED',
+  'INVALID_CODE',
+  'INVALID_CSRF',
+  'INVALID_INVITATION',
+  'INVALID_STATUS',
+  'KEY_REUSED',
+  'LAST_ADMIN',
+  'MAIL_UNAVAILABLE',
+  'NETWORK_EXISTS',
+  'NOT_ALLOWED',
+  'NOT_ENOUGH_STOCK',
+  'NOT_FOUND',
+  'OPEN_PURCHASES',
+  'PRICE_CHANGED',
+  'PRICE_REQUIRED',
+  'PRODUCT_UNAVAILABLE',
+  'SESSION_REQUIRED',
+  'STOCK_CHANGED',
+  'TOO_MANY_REQUESTS',
+  'VALIDATION_ERROR',
+  'VERSION_CONFLICT',
+];
+
+describe('errorMessage', () => {
+  it.each(CODES)('has its own message for %s', (code) => {
+    const message = errorMessage(answer(code));
+
+    expect(message).not.toBe(GENERAL_MESSAGE);
+    expect(message).not.toContain(code);
+  });
+
+  it.each(['UNEXPECTED_ERROR', 'A_NEW_CODE', 'constructor'])(
+    'says the general one for %s',
+    (code) => {
+      expect(errorMessage(answer(code, 500))).toBe(GENERAL_MESSAGE);
+    },
+  );
+
+  it('says the general one when the answer does not come from the API', () => {
+    const fromNginx = new HttpErrorResponse({ status: 502, error: '<html>502 Bad Gateway</html>' });
+    const offline = new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') });
+
+    expect(errorMessage(fromNginx)).toBe(GENERAL_MESSAGE);
+    expect(errorMessage(offline)).toBe(GENERAL_MESSAGE);
+    expect(errorMessage(new Error('a bug'))).toBe(GENERAL_MESSAGE);
+  });
+
+  it('tells my suspended company (403) from the other one (409)', () => {
+    expect(errorMessage(answer('COMPANY_SUSPENDED', 403))).toBe('Tu empresa está suspendida.');
+    expect(errorMessage(answer('COMPANY_SUSPENDED', 409))).toContain('La otra empresa');
+  });
+});

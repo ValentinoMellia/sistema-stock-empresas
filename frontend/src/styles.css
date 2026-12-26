@@ -52,7 +52,9 @@ body {
   margin: 0;
   background: var(--surface);
   color: var(--ink);
-  font: 400 0.9375rem/1.5 'Lato', sans-serif;
+  font:
+    400 0.9375rem/1.5 'Lato',
+    sans-serif;
 }
 
 h1,
