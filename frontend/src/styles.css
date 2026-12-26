@@ -1,1 +1,92 @@
+/* Lato, by Łukasz Dziedzic. License in public/fonts/OFL.txt. */
+@font-face {
+  font-family: 'Lato';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/lato-regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Lato';
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/lato-bold.woff2') format('woff2');
+}
 
+:root {
+  --surface: #ffffff;
+  --ink: #1f1d1d;
+  --muted: #5c5757;
+  /* line only separates; control is the border of what can be used, with 3 to 1 of contrast. */
+  --line: #d9d5d5;
+  --control: #7d7777;
+  --soft: #f2f0f0;
+  --accent: #e9e5e5;
+  --primary: #2b2828;
+  --on-primary: #ffffff;
+  --side: #2b2828;
+  --side-ink: #e8e4e4;
+  --side-muted: #bdb6b6;
+  --veil: rgb(31 29 29 / 65%);
+
+  --ok-bg: #dff5e6;
+  --ok-ink: #14532d;
+  --info-bg: #e3ecfb;
+  --info-ink: #1b3f7a;
+  --warn-bg: #ffefc7;
+  --warn-ink: #6b3f00;
+  --bad-bg: #fde4e1;
+  --bad-ink: #8f1d14;
+
+  --radius: 6px;
+  /* The smallest side of anything that can be touched. */
+  --touch: 44px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 0.9375rem/1.5 'Lato', sans-serif;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: 1.125rem;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--info-ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  h1 {
+    font-size: 1.375rem;
+  }
+
+  /* Below 16 px, iPhone zooms into the field when it is touched. */
+  input {
+    font-size: 1rem;
+  }
+}
