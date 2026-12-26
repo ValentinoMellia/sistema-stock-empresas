@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.function.Consumer;
 
 import com.stockempresas.shared.BusinessException;
@@ -186,6 +188,21 @@ class ResilientMailerTest {
 	}
 
 	@Test
+	void neverLogsThePasswordThatTheServerRefuses(CapturedOutput output) {
+		// The answer repeats the credentials, as sent: in Base64.
+		String credentials = Base64.getEncoder()
+			.encodeToString(("stock\0stock\0" + PASSWORD).getBytes(StandardCharsets.US_ASCII));
+		server.answer("EHLO", "250-fake\r\n250 AUTH PLAIN");
+		server.answer("AUTH", "535 5.7.8 refused " + credentials);
+
+		withMailer(mailer -> logAsTheApiDoes(mailer, RECIPIENT));
+
+		assertThat(server.received()).anyMatch(line -> line.startsWith("AUTH") && line.contains(credentials));
+		assertThat(output).contains("Mail not sent. failure=AuthenticationFailedException");
+		assertThat(output).doesNotContain(PASSWORD, credentials);
+	}
+
+	@Test
 	void logsTheKindOfFailureAndNeverTheMailOrThePassword(CapturedOutput output) {
 		server.rejectRecipients();
 		withMailer(mailer -> logAsTheApiDoes(mailer, RECIPIENT));
@@ -194,7 +211,7 @@ class ResilientMailerTest {
 		withMailer(mailer -> logAsTheApiDoes(mailer, "without-a-domain"));
 
 		assertThat(output).contains("Mail not sent. failure=SMTPAddressFailedException",
-				"Mail not sent. failure=AddressException");
+				"Mail not sent. failure=MessagingException", "Mail not sent. failure=AddressException");
 		assertThat(output).doesNotContain(RECIPIENT, "without-a-domain", SUBJECT, TEXT, "481920", PASSWORD);
 	}
 
