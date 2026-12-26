@@ -73,6 +73,34 @@ class DemoDataTest extends AbstractMigrationTest {
 			assertThat(demoJdbc.queryForList("SELECT * FROM app_user ORDER BY id")).isEqualTo(users);
 		}
 
+		@Test
+		void loadsTheProductsOfTheDistributorAndTheKioskWithTheirMovement() {
+			assertThat(demoJdbc.queryForList("""
+					SELECT concat_ws('|', c.name, p.code, p.name, p.barcode, p.stock, m.type, m.quantity, m.resulting_stock, u.name)
+					FROM product p JOIN company c ON c.id = p.company_id
+					LEFT JOIN stock_movement m ON m.product_id = p.id
+					LEFT JOIN app_user u ON u.id = m.user_id AND u.company_id = p.company_id
+					""", String.class))
+					.containsExactlyInAnyOrder(
+							"Distribuidora del Centro|A-100|Agua mineral 500 ml|2000000000015|480|INITIAL_STOCK|480|480|Carla Muestra",
+							"Distribuidora del Centro|J-200|Jugo de naranja 1 L|2000000000022|120|INITIAL_STOCK|120|120|Carla Muestra",
+							"Distribuidora del Centro|P-300|Papas fritas 150 g|2000000000039|0",
+							"Kiosco La Esquina|001|Agua chica|2000000000015|24|INITIAL_STOCK|24|24|Pedro Prueba",
+							"Kiosco La Esquina|002|Caramelos sueltos|200|INITIAL_STOCK|200|200|Pedro Prueba");
+		}
+
+		@Test
+		void runningTheProductsScriptAgainLeavesTheSameRows() {
+			var products = demoJdbc.queryForList("SELECT * FROM product ORDER BY id");
+			var movements = demoJdbc.queryForList("SELECT * FROM stock_movement ORDER BY id");
+			assertThat(movements).hasSize(4);
+
+			new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo_products.sql")).execute(dataSource);
+
+			assertThat(demoJdbc.queryForList("SELECT * FROM product ORDER BY id")).isEqualTo(products);
+			assertThat(demoJdbc.queryForList("SELECT * FROM stock_movement ORDER BY id")).isEqualTo(movements);
+		}
+
 	}
 
 }
