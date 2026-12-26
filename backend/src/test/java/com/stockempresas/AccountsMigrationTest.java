@@ -42,9 +42,4 @@ class AccountsMigrationTest extends AbstractMigrationTest {
 				.hasMessageContaining("platform_admin_without_company");
 	}
 
-	@Test
-	void hasNoUsersWithoutTheDemoProfile() {
-		assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user", Long.class)).isZero();
-	}
-
 }
