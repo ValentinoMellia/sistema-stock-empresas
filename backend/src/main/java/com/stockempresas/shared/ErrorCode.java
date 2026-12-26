@@ -7,10 +7,14 @@ public enum ErrorCode {
 
 	VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "Hay datos para corregir."),
 	SESSION_REQUIRED(HttpStatus.UNAUTHORIZED, "Volvé a ingresar."),
+	BAD_CREDENTIALS(HttpStatus.UNAUTHORIZED, "El mail o la contraseña no son correctos."),
+	EMAIL_NOT_CONFIRMED(HttpStatus.FORBIDDEN, "Falta confirmar tu mail."),
+	COMPANY_SUSPENDED(HttpStatus.FORBIDDEN, "Tu empresa está suspendida."),
 	NOT_ALLOWED(HttpStatus.FORBIDDEN, "No tenés permiso para hacer esto."),
 	INVALID_CSRF(HttpStatus.FORBIDDEN, "Actualizá la página."),
 	NOT_FOUND(HttpStatus.NOT_FOUND, "No lo encontramos."),
 	VERSION_CONFLICT(HttpStatus.CONFLICT, "Otra persona lo modificó. Mirá cómo quedó."),
+	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "Esperá un momento y probá de nuevo."),
 	UNEXPECTED_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "No pudimos completar la operación. Probá de nuevo.");
 
 	private final HttpStatus status;
