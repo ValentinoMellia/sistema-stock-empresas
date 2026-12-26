@@ -65,7 +65,7 @@ class ResilientMailer implements Mailer {
 			retry.executeRunnable(() -> breaker.executeRunnable(() -> delegate.send(recipient, subject, text)));
 		}
 		catch (RuntimeException ex) {
-			int code = smtpCodeOf(ex);
+			int code = firstAnswer(ex).code();
 			log.warn("Mail not sent. failure={}{}", kindOf(ex), code == NONE ? "" : " code=" + code);
 			throw new BusinessException(ErrorCode.MAIL_UNAVAILABLE);
 		}
@@ -73,63 +73,55 @@ class ResilientMailer implements Mailer {
 
 	/**
 	 * The address is the problem, not the service. 421 is the exception: it answers a recipient, but
-	 * says that the server is closing.
+	 * says that the server is closing. A connection cut off at the recipient looks like a refusal
+	 * without a code, and that is a failure of the service.
 	 */
 	private static boolean isAboutTheRecipient(Throwable ex) {
-		int code = refusalOfTheRecipient(ex);
-		return ex instanceof MailParseException || (code != NONE && code != SERVICE_CLOSING);
+		SmtpAnswer answer = firstAnswer(ex);
+		return ex instanceof MailParseException
+				|| (answer.toTheRecipient() && answer.code() != NONE && answer.code() != SERVICE_CLOSING);
 	}
 
 	/** Sending it again would fail the same way. A 4xx refusal can pass later. */
 	private static boolean isPermanent(Throwable ex) {
-		return ex instanceof MailParseException || refusalOfTheRecipient(ex) >= 500;
+		SmtpAnswer answer = firstAnswer(ex);
+		return ex instanceof MailParseException || (answer.toTheRecipient() && answer.code() >= 500);
 	}
 
-	// The SMTP code the server gave to the recipient, or NONE if it did not refuse it.
-	private static int refusalOfTheRecipient(Throwable ex) {
-		for (Exception cause = firstFailure(ex); cause instanceof MessagingException chained;
-				cause = chained.getNextException()) {
-			if (chained instanceof SMTPAddressFailedException refused) {
-				return refused.getReturnCode();
-			}
-		}
-		return NONE;
-	}
-
-	// The number the server answered with, to know why without logging its text.
-	private static int smtpCodeOf(Throwable ex) {
-		for (Exception cause = firstFailure(ex); cause instanceof MessagingException chained;
+	// The first answer of the server in the chain of the failure.
+	private static SmtpAnswer firstAnswer(Throwable ex) {
+		for (Throwable cause = firstFailure(ex); cause instanceof MessagingException chained;
 				cause = chained.getNextException()) {
 			switch (chained) {
 				case SMTPAddressFailedException refused -> {
-					return refused.getReturnCode();
+					return new SmtpAnswer(refused.getReturnCode(), true);
 				}
 				case SMTPSenderFailedException refused -> {
-					return refused.getReturnCode();
+					return new SmtpAnswer(refused.getReturnCode(), false);
 				}
 				case SMTPSendFailedException refused -> {
-					return refused.getReturnCode();
+					return new SmtpAnswer(refused.getReturnCode(), false);
 				}
 				default -> {
 				}
 			}
 		}
-		return NONE;
+		return new SmtpAnswer(NONE, false);
 	}
 
 	// Spring puts what happened to each message inside its own exception.
-	private static Exception firstFailure(Throwable ex) {
+	private static Throwable firstFailure(Throwable ex) {
 		return ex instanceof MailSendException failed && failed.getMessageExceptions().length > 0
-				? failed.getMessageExceptions()[0] : null;
+				? failed.getMessageExceptions()[0] : ex;
 	}
 
 	// Only the class name: the messages can carry the address.
 	private static String kindOf(RuntimeException ex) {
-		Throwable failure = ex;
-		if (ex instanceof MailSendException failed && failed.getMessageExceptions().length > 0) {
-			failure = failed.getMessageExceptions()[0];
-		}
-		return NestedExceptionUtils.getMostSpecificCause(failure).getClass().getSimpleName();
+		return NestedExceptionUtils.getMostSpecificCause(firstFailure(ex)).getClass().getSimpleName();
+	}
+
+	/** What the server answered, NONE if it gave no code, and whether it was about the recipient. */
+	private record SmtpAnswer(int code, boolean toTheRecipient) {
 	}
 
 }

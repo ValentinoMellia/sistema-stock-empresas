@@ -135,6 +135,22 @@ class MailCircuitBreakerTest {
 		assertThat(server.connections()).isEqualTo(10);
 	}
 
+	// Angus reports it as a refusal of the recipient, with -1 instead of a code.
+	@Test
+	void aConnectionCutOffAtTheRecipientCountsAsAFailureOfTheServer(CapturedOutput output) {
+		server.answer("RCPT", FakeSmtpServer.HANG_UP);
+
+		withMailer(mailer -> {
+			for (int i = 0; i < 12; i++) {
+				assertUnavailable(mailer);
+			}
+		}, "app.mail.max-attempts=1");
+
+		assertThat(server.connections()).isEqualTo(10);
+		assertThat(output).contains("Mail not sent. failure=SMTPAddressFailedException")
+			.doesNotContain("code=");
+	}
+
 	@Test
 	void aFailureAfterTheRecipientWasAcceptedCountsAsAFailureOfTheServer() {
 		server.answer("END", "451 4.3.0 the queue is broken");

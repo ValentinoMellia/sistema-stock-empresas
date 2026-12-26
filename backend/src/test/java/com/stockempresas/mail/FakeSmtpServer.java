@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** A mail server on a random port that fails on demand and counts what reaches it. */
 final class FakeSmtpServer implements AutoCloseable {
 
+	/** As the answer to a command: close the connection instead. */
+	static final String HANG_UP = "";
+
 	private final ServerSocket server;
 	private final AtomicInteger connections = new AtomicInteger();
 	private final AtomicInteger delivered = new AtomicInteger();
@@ -108,7 +111,11 @@ final class FakeSmtpServer implements AutoCloseable {
 				return;
 			}
 			else {
-				reply(out, answers.getOrDefault(command, "250 ok"));
+				String answer = answers.getOrDefault(command, "250 ok");
+				if (answer.equals(HANG_UP)) {
+					return;
+				}
+				reply(out, answer);
 			}
 		}
 	}
