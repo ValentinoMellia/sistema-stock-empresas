@@ -45,7 +45,7 @@ class DatabaseUsersTest {
 	}
 
 	@Test
-	void appUserInsertsAndReadsARow() {
+	void appUserReadsAndWritesRows() {
 		Long id = app.queryForObject("""
 				INSERT INTO company (name, cuit, type, sells_to_companies)
 				VALUES ('Empresa de prueba', '20111111112', 'RETAILER', false) RETURNING id
@@ -53,6 +53,8 @@ class DatabaseUsersTest {
 
 		assertThat(app.queryForObject("SELECT name FROM company WHERE id = ?", String.class, id))
 				.isEqualTo("Empresa de prueba");
+		assertThat(app.update("UPDATE company SET delivers = true WHERE id = ?", id)).isOne();
+		assertThat(app.update("DELETE FROM company WHERE id = ?", id)).isOne();
 	}
 
 	@Test
