@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -26,9 +25,9 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
+
+import com.stockempresas.Browser;
 
 class LockoutTest extends AbstractAccountTest {
 
@@ -65,20 +64,10 @@ class LockoutTest extends AbstractAccountTest {
 		assertThat(attempts()).containsEntry("failed_attempts", 0).containsEntry("locked_until", null);
 	}
 
-	// Holding the row makes both requests overlap for sure, without depending on timing.
 	@Test
-	void countsTwoSimultaneousFailuresAsTwo(@Autowired PlatformTransactionManager transactions) {
-		var requests = new TransactionTemplate(transactions).execute(status -> {
-			jdbc.queryForList("SELECT id FROM app_user WHERE id = ? FOR UPDATE", userId);
-			var both = CompletableFuture.allOf(failInAnotherBrowser(), failInAnotherBrowser());
-			long limit = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-			while (waitingForALock() < 2) {
-				assertThat(System.nanoTime()).as("both requests reach the row").isLessThan(limit);
-				Thread.onSpinWait();
-			}
-			return both;
-		});
-		requests.join();
+	void countsTwoSimultaneousFailuresAsTwo() {
+		overlapping("SELECT id FROM app_user WHERE id = " + userId + " FOR UPDATE",
+				() -> new Browser(port).signIn(EMAIL, "wrong"), () -> new Browser(port).signIn(EMAIL, "wrong"));
 
 		assertThat(attempts()).containsEntry("failed_attempts", 2);
 	}
@@ -164,14 +153,6 @@ class LockoutTest extends AbstractAccountTest {
 
 	private String fail() {
 		return browser.signIn(EMAIL, "wrong").error();
-	}
-
-	private CompletableFuture<Void> failInAnotherBrowser() {
-		return CompletableFuture.runAsync(() -> new Browser(port).signIn(EMAIL, "wrong"));
-	}
-
-	private int waitingForALock() {
-		return jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Integer.class);
 	}
 
 	private long retryAfter(Browser.Answer answer) {
