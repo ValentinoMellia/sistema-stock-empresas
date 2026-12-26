@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 
+import com.stockempresas.Browser;
+
 class SignInTest extends AbstractAccountTest {
 
 	private static final String SESSION = "/api/v1/session";
