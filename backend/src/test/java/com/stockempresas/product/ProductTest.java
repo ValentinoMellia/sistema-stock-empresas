@@ -350,6 +350,18 @@ class ProductTest extends AbstractApiTest {
 	}
 
 	@Test
+	void rejectsTextsThatAreTooLongWhenEditing() {
+		var created = create("{" + COLA + "}");
+		var before = rows();
+
+		var answer = edit(created, "{\"code\":\"" + "c".repeat(41) + "\",\"name\":\"" + "n".repeat(161) + "\",\"version\":0}");
+
+		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+		assertThat(wrongFields(answer)).containsExactlyInAnyOrder("code", "name");
+		assertThat(rows()).isEqualTo(before);
+	}
+
+	@Test
 	void ignoresTheDataThatAnEditionCannotChange() {
 		Long another = insertCompany("Otra empresa", "30999999991");
 		var created = create("{" + COLA + ",\"initialStock\":50}");
