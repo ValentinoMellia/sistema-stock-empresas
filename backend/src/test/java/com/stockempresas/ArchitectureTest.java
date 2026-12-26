@@ -1,0 +1,25 @@
+package com.stockempresas;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+import com.tngtech.archunit.core.domain.JavaClass.Predicates;
+import com.tngtech.archunit.core.importer.ImportOption.DoNotIncludeTests;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchRule;
+
+/** Each package under com.stockempresas is a module. A new one is covered without touching this class. */
+@AnalyzeClasses(packages = "com.stockempresas", importOptions = DoNotIncludeTests.class)
+class ArchitectureTest {
+
+	@ArchTest
+	static final ArchRule modulesHaveNoCycles = slices().matching("com.stockempresas.(*)..")
+		.should().beFreeOfCycles();
+
+	@ArchTest
+	static final ArchRule sharedKnowsNoModule = noClasses().that().resideInAPackage("com.stockempresas.shared..")
+		.should().dependOnClassesThat(Predicates.resideInAPackage("com.stockempresas..")
+			.and(Predicates.resideOutsideOfPackage("com.stockempresas.shared..")));
+
+}

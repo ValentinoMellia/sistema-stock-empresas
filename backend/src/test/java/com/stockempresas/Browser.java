@@ -1,4 +1,4 @@
-package com.stockempresas.account;
+package com.stockempresas;
 
 import java.io.IOException;
 import java.net.CookieManager;
@@ -14,7 +14,7 @@ import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Behaves like the screen: keeps the cookies and repeats XSRF-TOKEN in the header. */
-class Browser {
+public class Browser {
 
 	private static final JsonMapper JSON = new JsonMapper();
 
@@ -24,37 +24,37 @@ class Browser {
 
 	private final String server;
 
-	Browser(int port) {
+	public Browser(int port) {
 		this.server = "http://localhost:" + port;
 	}
 
-	Answer signIn(String email, String password) {
+	public Answer signIn(String email, String password) {
 		if (cookie("XSRF-TOKEN") == null) {
 			get("/api/v1/session");
 		}
 		return send("POST", "/api/v1/session", JSON.writeValueAsString(Map.of("email", email, "password", password)));
 	}
 
-	Answer get(String path) {
+	public Answer get(String path) {
 		return send("GET", path, "");
 	}
 
-	Answer send(String method, String path, String json) {
+	public Answer send(String method, String path, String json) {
 		String token = cookie("XSRF-TOKEN");
 		return send(token == null ? request(method, path, json)
 				: request(method, path, json).header("X-XSRF-TOKEN", token));
 	}
 
-	Answer sendWithoutCsrf(String method, String path, String json) {
+	public Answer sendWithoutCsrf(String method, String path, String json) {
 		return send(request(method, path, json));
 	}
 
-	String cookie(String name) {
+	public String cookie(String name) {
 		return cookies.getCookieStore().getCookies().stream().filter(cookie -> cookie.getName().equals(name))
 			.map(HttpCookie::getValue).findFirst().orElse(null);
 	}
 
-	void setSession(String id) {
+	public void setSession(String id) {
 		HttpCookie cookie = new HttpCookie("JSESSIONID", id);
 		cookie.setPath("/");
 		cookie.setVersion(0);
@@ -75,19 +75,19 @@ class Browser {
 		}
 	}
 
-	record Answer(HttpResponse<String> response) {
+	public record Answer(HttpResponse<String> response) {
 
-		int status() {
+		public int status() {
 			return response.statusCode();
 		}
 
 		@SuppressWarnings("unchecked")
-		Map<String, Object> body() {
+		public Map<String, Object> body() {
 			return JSON.readValue(response.body(), Map.class);
 		}
 
 		/** Status and code together, such as "401 BAD_CREDENTIALS". */
-		String error() {
+		public String error() {
 			return status() + " " + body().get("code");
 		}
 
