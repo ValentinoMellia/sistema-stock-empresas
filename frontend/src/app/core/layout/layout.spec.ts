@@ -1,0 +1,44 @@
+import { Component, inputBinding } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { Layout, Place } from './layout';
+
+@Component({ template: '' })
+class Empty {}
+
+const STOCK: Place = { label: 'Stock', icon: 'stock', path: '/stock' };
+const SHIPMENTS: Place = { label: 'Envíos', icon: 'shipments', path: '/shipments' };
+
+async function createLayout(places: Place[]) {
+  TestBed.configureTestingModule({
+    providers: [provideRouter([{ path: '**', component: Empty }])],
+  });
+  const fixture = TestBed.createComponent(Layout, {
+    bindings: [
+      inputBinding('company', () => 'Kiosco Don Pepe'),
+      inputBinding('person', () => 'Ana'),
+      inputBinding('personRole', () => 'Operador'),
+      inputBinding('places', () => places),
+    ],
+  });
+  await fixture.whenStable();
+  const element: HTMLElement = fixture.nativeElement;
+  return { fixture, links: () => [...element.querySelectorAll('nav a')] };
+}
+
+describe('Layout', () => {
+  it('only shows the places it receives', async () => {
+    const { links } = await createLayout([STOCK]);
+
+    expect(links().map((link) => link.textContent?.trim())).toEqual(['Stock']);
+  });
+
+  it('marks where the person is, also inside a place', async () => {
+    const { fixture, links } = await createLayout([STOCK, SHIPMENTS]);
+
+    await TestBed.inject(Router).navigateByUrl('/stock/7');
+    await fixture.whenStable();
+
+    expect(links().map((link) => link.getAttribute('aria-current'))).toEqual(['page', null]);
+  });
+});

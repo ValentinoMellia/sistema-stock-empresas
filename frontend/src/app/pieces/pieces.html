@@ -1,0 +1,68 @@
+<app-layout company="Kiosco Don Pepe" person="Ana" personRole="Operador" [places]="places">
+  <h1>Piezas</h1>
+
+  <h2>Campos</h2>
+  <app-field label="Nombre" help="Como lo llamás en tu negocio." [(value)]="name" />
+  <app-field
+    label="Cantidad"
+    [error]="quantity() === '0' ? 'Escribí una cantidad mayor a 0.' : ''"
+    [(value)]="quantity"
+  />
+
+  <h2>Avisos</h2>
+  <app-banner tone="ok" heading="El producto quedó guardado." />
+  <app-banner tone="info" heading="El envío está en camino." />
+  <app-banner tone="warn" heading="Mandaste muchos pedidos seguidos.">
+    Esperá un momento y volvé a intentar.
+  </app-banner>
+  <app-banner tone="bad" heading="No alcanza para aceptar este pedido.">
+    Gaseosa cola 2,25 L: disponibles 6, te piden 10.
+  </app-banner>
+
+  <h2>Tabla</h2>
+  <table appDataTable>
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Producto</th>
+        <th class="number">Stock</th>
+        <th class="number">Reservado</th>
+        <th class="number">Disponible</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (product of products; track product.code) {
+        <tr>
+          <td>{{ product.code }}</td>
+          <td class="title">{{ product.name }}</td>
+          <td class="number" data-label="stock">{{ product.stock }}</td>
+          <td class="number" data-label="reservado">{{ product.reserved }}</td>
+          <td class="number aside" data-label="disponible">
+            {{ product.stock - product.reserved }}
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+
+  <h2>Estados</h2>
+  <app-page-state kind="loading" />
+  <app-page-state kind="error" />
+  <app-page-state kind="not-allowed" />
+  <app-page-state kind="not-found" />
+
+  <app-modal heading="¿Rechazar el envío?" [(open)]="asking">
+    <app-field label="Motivo" />
+    <button actions appButton="secondary" type="button" (click)="asking.set(false)">Volver</button>
+    <button actions appButton danger type="button" (click)="asking.set(false)">Rechazar</button>
+  </app-modal>
+
+  <app-action-bar [note]="'Pedidos mandados: ' + timesSent()">
+    <button appButton="secondary" danger type="button" (click)="asking.set(true)">
+      Rechazar envío
+    </button>
+    <button appButton type="button" [working]="sending()" (click)="send()">
+      {{ sending() ? 'Mandando el pedido...' : 'Mandar pedido' }}
+    </button>
+  </app-action-bar>
+</app-layout>

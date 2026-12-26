@@ -82,6 +82,11 @@ input {
   outline-offset: 2px;
 }
 
+/* An unknown address has no frame around it. */
+app-root > app-page-state {
+  padding: 32px 16px;
+}
+
 @media (max-width: 767px) {
   h1 {
     font-size: 1.375rem;

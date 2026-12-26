@@ -1,0 +1,152 @@
+/* The page scrolls, not a part of it: that way going back returns to the same height. */
+:host {
+  --page-x: 32px;
+  --page-y: 28px;
+
+  display: grid;
+  grid-template: auto 1fr / 232px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+/* One dark column behind the company, the menu and the person. */
+:host::before {
+  content: '';
+  grid-area: 1 / 1 / 3 / 2;
+  background: var(--side);
+}
+
+header {
+  display: contents;
+}
+
+.company,
+.person,
+nav {
+  z-index: 1;
+  grid-column: 1;
+  color: var(--side-ink);
+}
+
+.company {
+  grid-row: 1;
+  padding: 24px 26px;
+  font-size: 1.125rem;
+}
+
+nav {
+  position: sticky;
+  top: 0;
+  grid-row: 2;
+  align-self: start;
+  display: grid;
+  gap: 4px;
+  padding: 0 12px;
+}
+
+nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch);
+  padding: 0 14px;
+  border-radius: 22px;
+  color: var(--side-ink);
+  text-decoration: none;
+}
+
+nav a[aria-current] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+nav a:focus-visible {
+  outline-color: var(--surface);
+}
+
+.person {
+  position: sticky;
+  bottom: 0;
+  grid-row: 2;
+  align-self: end;
+  padding: 24px 26px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.person span {
+  display: block;
+  color: var(--side-muted);
+  font-weight: 400;
+}
+
+main {
+  grid-area: 1 / 2 / 3 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: var(--page-y) var(--page-x);
+}
+
+@media (max-width: 767px) {
+  :host {
+    --page-x: 16px;
+    --page-y: 14px;
+    /* Height of the menu, so that the action bar stops above it. */
+    --below: 64px;
+
+    grid-template: auto 1fr var(--below) / minmax(0, 1fr);
+  }
+
+  :host::before {
+    display: none;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 52px;
+    padding: 0 16px;
+    background: var(--side);
+  }
+
+  .company,
+  .person {
+    padding: 0;
+    font-size: 0.9375rem;
+  }
+
+  .person {
+    position: static;
+    align-self: center;
+    font-size: 0.8125rem;
+    text-align: right;
+  }
+
+  main {
+    grid-area: 2 / 1;
+  }
+
+  nav {
+    top: auto;
+    bottom: 0;
+    grid-row: 3;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 2px;
+    padding: 6px 8px;
+    background: var(--side);
+  }
+
+  nav a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 0;
+    border-radius: var(--radius);
+    font-size: 0.75rem;
+  }
+}

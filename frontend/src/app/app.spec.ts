@@ -1,11 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { App } from './app';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from './app.routes';
 
-describe('App', () => {
-  it('opens with a place for the screens', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
+describe('the addresses of the web', () => {
+  it('explains an unknown one instead of staying blank', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes, withComponentInputBinding())],
+    });
 
-    expect(fixture.nativeElement.querySelector('router-outlet')).not.toBeNull();
+    const harness = await RouterTestingHarness.create('/an-address-that-does-not-exist');
+
+    expect(harness.routeNativeElement?.textContent).toContain('No encontramos lo que buscás.');
   });
 });
