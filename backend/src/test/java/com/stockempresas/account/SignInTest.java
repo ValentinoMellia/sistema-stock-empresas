@@ -66,6 +66,8 @@ class SignInTest extends AbstractAccountTest {
 		assertThat(unknown).containsEntry("code", "BAD_CREDENTIALS").containsEntry("status", 401);
 		assertThat(wrong).isEqualTo(unknown);
 		assertThat(deactivated).isEqualTo(unknown);
+		// If only the wrong password counted, the 429 would tell them apart.
+		assertThat(attempts()).containsEntry("failed_attempts", 2);
 	}
 
 	// Without this comparison, a quick answer would tell that the email has no account.
