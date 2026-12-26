@@ -9,6 +9,8 @@ import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import jakarta.mail.MessagingException;
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
+import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
@@ -63,7 +65,8 @@ class ResilientMailer implements Mailer {
 			retry.executeRunnable(() -> breaker.executeRunnable(() -> delegate.send(recipient, subject, text)));
 		}
 		catch (RuntimeException ex) {
-			log.warn("Mail not sent. failure={}", kindOf(ex));
+			int code = smtpCodeOf(ex);
+			log.warn("Mail not sent. failure={}{}", kindOf(ex), code == NONE ? "" : " code=" + code);
 			throw new BusinessException(ErrorCode.MAIL_UNAVAILABLE);
 		}
 	}
@@ -84,15 +87,40 @@ class ResilientMailer implements Mailer {
 
 	// The SMTP code the server gave to the recipient, or NONE if it did not refuse it.
 	private static int refusalOfTheRecipient(Throwable ex) {
-		if (ex instanceof MailSendException failed && failed.getMessageExceptions().length > 0) {
-			for (Exception cause = failed.getMessageExceptions()[0]; cause instanceof MessagingException chained;
-					cause = chained.getNextException()) {
-				if (chained instanceof SMTPAddressFailedException refused) {
+		for (Exception cause = firstFailure(ex); cause instanceof MessagingException chained;
+				cause = chained.getNextException()) {
+			if (chained instanceof SMTPAddressFailedException refused) {
+				return refused.getReturnCode();
+			}
+		}
+		return NONE;
+	}
+
+	// The number the server answered with, to know why without logging its text.
+	private static int smtpCodeOf(Throwable ex) {
+		for (Exception cause = firstFailure(ex); cause instanceof MessagingException chained;
+				cause = chained.getNextException()) {
+			switch (chained) {
+				case SMTPAddressFailedException refused -> {
 					return refused.getReturnCode();
+				}
+				case SMTPSenderFailedException refused -> {
+					return refused.getReturnCode();
+				}
+				case SMTPSendFailedException refused -> {
+					return refused.getReturnCode();
+				}
+				default -> {
 				}
 			}
 		}
 		return NONE;
+	}
+
+	// Spring puts what happened to each message inside its own exception.
+	private static Exception firstFailure(Throwable ex) {
+		return ex instanceof MailSendException failed && failed.getMessageExceptions().length > 0
+				? failed.getMessageExceptions()[0] : null;
 	}
 
 	// Only the class name: the messages can carry the address.

@@ -163,6 +163,29 @@ class ResilientMailerTest {
 	}
 
 	@Test
+	void logsTheSmtpCodeAndNothingElseOfTheAnswer(CapturedOutput output) {
+		server.answer("RCPT", "550 5.1.1 no such user " + RECIPIENT);
+		withMailer(mailer -> assertUnavailable(mailer, RECIPIENT));
+		server.answerAsUsual();
+		server.answer("END", "554 5.6.0 refused " + TEXT);
+		withMailer(mailer -> assertUnavailable(mailer, RECIPIENT));
+
+		assertThat(output).contains("failure=SMTPAddressFailedException code=550",
+				"failure=SMTPSendFailedException code=554");
+		assertThat(output).doesNotContain(RECIPIENT, TEXT, "5.1.1", "no such user", "refused");
+	}
+
+	@Test
+	void doesNotStartWithASenderThatIsNotAnAddress() {
+		for (String from : new String[] { "broken", "", "a@x.example,b@y.example" }) {
+			Mailers.against(server.port())
+				.withPropertyValues("MAIL_FROM=" + from)
+				.run(context -> assertThat(context.getStartupFailure())
+					.hasRootCauseMessage("MAIL_FROM is not a valid mail address"));
+		}
+	}
+
+	@Test
 	void logsTheKindOfFailureAndNeverTheMailOrThePassword(CapturedOutput output) {
 		server.rejectRecipients();
 		withMailer(mailer -> logAsTheApiDoes(mailer, RECIPIENT));

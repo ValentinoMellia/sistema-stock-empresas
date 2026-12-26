@@ -3,6 +3,8 @@ package com.stockempresas.mail;
 import java.util.regex.Pattern;
 
 import jakarta.mail.MessagingException;
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
 import org.springframework.mail.MailParseException;
@@ -23,7 +25,18 @@ class SmtpMailer implements Mailer {
 
 	SmtpMailer(JavaMailSender sender, String from) {
 		this.sender = sender;
-		this.from = from;
+		this.from = validSender(from);
+	}
+
+	// At startup: a wrong MAIL_FROM would otherwise fail every mail. The value stays out of the error.
+	private static String validSender(String from) {
+		try {
+			new InternetAddress(from).validate();
+			return from;
+		}
+		catch (AddressException ex) {
+			throw new IllegalStateException("MAIL_FROM is not a valid mail address");
+		}
 	}
 
 	@Override
