@@ -187,6 +187,7 @@ class ProductTest extends AbstractApiTest {
 	@ValueSource(strings = { "A\\u0000B", "A\\u0001B", "A\\nB", "A\\tB", "A\\u007FB", "A\\u0085B", "A\\uD800B", "A\\uDC00B",
 			"A\\u00ADB", "A\\u200BB", "A\\u200EB", "A\\u2060B", "A\\uFEFFB", "A\\u202EB", "A\\u2066B", "A\\u2067B", "A\\u2068B",
 			"A\\u2069B", "A\\u2028B", "A\\u2029B", "A\\u034FB", "A\\u115FB", "A\\u2800B", "A\\u3164B", "A\\uDB40\\uDC41B",
+			"A\\u2065B", "A\\uFFF0B", "A\\uFFFFB", "A\\uDB40\\uDD00B",
 			"\\uD83D\\uDC69\\u200D\\uD83D\\uDCBB", "\\u00A0", "\\u00A0 \\u00A0", "\\u0301", "\\uFE0F" })
 	void rejectsTextsWithInvisibleCharactersOrNothingVisible(String text) {
 		var created = create("{" + COLA + "}");

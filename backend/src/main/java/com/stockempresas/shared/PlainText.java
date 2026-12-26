@@ -20,10 +20,11 @@ import jakarta.validation.constraints.Pattern.Flag;
  * An emoji joined with U+200D is refused too: an accepted cost. Null and empty texts are valid
  * here: @NotBlank says that they are missing.
  */
-// Refused: control, format and lone surrogate characters, line and paragraph separators. Then, the
-// invisible ones that Unicode counts as letters, marks or symbols. U+FE0F stays: simple emojis use it.
-@Pattern(regexp = "[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}"
-		+ "\\x{34F}\\x{115F}\\x{1160}\\x{17B4}\\x{17B5}\\x{180B}-\\x{180F}\\x{2800}\\x{3164}\\x{FE00}-\\x{FE0E}\\x{FFA0}]*+")
+// Whole categories: control, format, lone surrogates, and line and paragraph separators.
+@Pattern(regexp = "[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]*+")
+// Invisible ones that Unicode puts in other categories. U+FE0F is allowed: simple emojis use it.
+@Pattern(regexp = "[^\\x{34F}\\x{115F}\\x{1160}\\x{17B4}\\x{17B5}\\x{180B}-\\x{180F}\\x{2065}\\x{2800}\\x{3164}"
+		+ "\\x{FE00}-\\x{FE0E}\\x{FFA0}\\x{FFF0}-\\x{FFF8}\\x{FFFE}\\x{FFFF}\\x{E0000}-\\x{E0FFF}]*+")
 // Something besides spaces and marks, which need a letter to be seen.
 @Pattern(regexp = "|[\\p{Z}\\p{M}]*+[^\\p{Z}\\p{M}].*+", flags = Flag.DOTALL)
 @ReportAsSingleViolation
