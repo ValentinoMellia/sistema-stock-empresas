@@ -34,6 +34,7 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-no-reply@stockempresas.example}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
