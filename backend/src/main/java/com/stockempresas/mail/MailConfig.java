@@ -11,10 +11,12 @@ class MailConfig {
 
 	@Bean
 	Mailer mailer(JavaMailSenderImpl sender, MailerProperties properties) {
-		// Set from a boolean: Angus reads anything but "true" as off, without a word.
-		String startTls = String.valueOf(properties.startTls());
-		sender.getJavaMailProperties().setProperty("mail.smtp.starttls.enable", startTls);
-		sender.getJavaMailProperties().setProperty("mail.smtp.starttls.required", startTls);
+		// From a boolean: Angus reads anything but "true" as off, without a word. Only when it is on:
+		// the standard spring.mail properties must not be turned off behind your back.
+		if (properties.startTls()) {
+			sender.getJavaMailProperties().setProperty("mail.smtp.starttls.enable", "true");
+			sender.getJavaMailProperties().setProperty("mail.smtp.starttls.required", "true");
+		}
 		return new ResilientMailer(new SmtpMailer(sender, properties.from()), properties);
 	}
 

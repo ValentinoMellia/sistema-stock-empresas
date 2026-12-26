@@ -158,12 +158,24 @@ class ResilientMailerTest {
 		assertThat(server.delivered()).isZero();
 	}
 
+	@Test
+	void keepsTheStandardSpringSwitchWhenMailStartTlsIsNotSet() {
+		server.answer("EHLO", "250-fake\r\n250 AUTH PLAIN");
+
+		withMailer(mailer -> assertUnavailable(mailer, RECIPIENT),
+				"spring.mail.properties.mail.smtp.starttls.enable=true",
+				"spring.mail.properties.mail.smtp.starttls.required=true");
+
+		assertThat(server.received()).isNotEmpty().noneMatch(line -> line.startsWith("AUTH"));
+		assertThat(server.delivered()).isZero();
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "", " ", "maybe" })
 	void doesNotStartWithAStartTlsValueThatIsNeitherYesNorNo(String value) {
 		Mailers.against(server.port())
 			.withPropertyValues("MAIL_STARTTLS=" + value)
-			.run(context -> assertThat(context).hasFailed());
+			.run(context -> assertThat(context.getStartupFailure()).hasStackTraceContaining("app.mail.start-tls"));
 	}
 
 	@Test
