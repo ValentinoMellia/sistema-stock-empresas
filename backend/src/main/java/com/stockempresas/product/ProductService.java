@@ -59,8 +59,8 @@ class ProductService {
 
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(readOnly = true)
-	Page<Product> list(SignedInUser user, PageQuery page) {
-		return products.findAll(ProductSpecifications.ofCompany(user.companyId()), PAGES.create(page));
+	Page<Product> list(SignedInUser user, ProductFilter filter, PageQuery page) {
+		return products.findAll(ProductSpecifications.matching(user.companyId(), filter), PAGES.create(page));
 	}
 
 	/**

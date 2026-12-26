@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
 import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +111,89 @@ class ProductListTest extends AbstractApiTest {
 		assertThat(values(list(query), "code")).containsExactly((Object[]) codes.split(" "));
 	}
 
+	// Sorted by name: C (Agua), A (Coca cola), B (Coca zero), D (Pan). A has one unit left to sell, B none.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			?q=coca                                        | C A B
+			?q=OCA                                         | C A B
+			?q=gas-                                        | A B
+			?q=4006381333931                               | A
+			?q=400638133393                                | ''
+			?q=                                            | C A B D
+			?q=++                                          | C A B D
+			?q=++coca++                                    | C A B
+			?published=true                                | A B
+			?published=false                               | C D
+			?published=                                    | C A B D
+			?withoutStock=true                             | C B
+			?withoutStock=false                            | A D
+			?q=coca&published=true                         | A B
+			?q=coca&withoutStock=true                      | C B
+			?published=false&withoutStock=false            | D
+			?q=coca&published=true&withoutStock=false      | A
+			?q=coca&published=false&withoutStock=true      | C
+			""")
+	void filtersTheList(String query, String codes) {
+		insert(companyId, "GAS-1", "Coca cola", "4006381333931", 10, 9, "10.00", true);
+		insert(companyId, "gas-2", "Coca zero", null, 10, 10, "10.00", true);
+		insert(companyId, "COCA-3", "Agua", null, 0, 0, null, false);
+		insert(companyId, "P-4", "Pan", null, 5, 2, null, false);
+		Object[] expected = codes.isEmpty() ? new Object[0]
+				: codes.replace("A", "GAS-1").replace("B", "gas-2").replaceAll("\\bC\\b", "COCA-3")
+					.replaceAll("\\bD\\b", "P-4")
+					.split(" ");
+
+		var answer = list(query);
+
+		assertThat(values(answer, "code")).containsExactly(expected);
+		assertThat(answer.body().get("page")).extracting("totalElements").isEqualTo(expected.length);
+	}
+
+	@Test
+	void countsEveryProductThatMatches() {
+		products(5);
+		insert(companyId, "X", "Other", null, 1, 0, null, false);
+
+		assertThat(list("?q=product&size=2").body().get("page"))
+			.isEqualTo(Map.of("size", 2, "number", 0, "totalElements", 5, "totalPages", 3));
+	}
+
+	@Test
+	void ignoresTheCaseOfLettersWithAccents() {
+		product("A", "ÑANDÚ", 1);
+		product("B", "Other", 1);
+
+		assertThat(values(list("?q=" + encode("ñandú")), "code")).containsExactly("A");
+	}
+
+	// In SQL, "%" and "_" stand for any text, and "\" removes that meaning.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			%    | 100% juice
+			0%   | 100% juice
+			_    | a_b
+			a_b  | a_b
+			\\    | c\\d
+			c\\d | c\\d
+			""")
+	void searchesTheSignsOfSqlAsText(String text, String name) {
+		int number = 0;
+		for (String each : List.of("100% juice", "1000 juice", "a_b", "axb", "c\\d", "cd")) {
+			product("P" + number++, each, 1);
+		}
+
+		assertThat(values(list("?q=" + encode(text)), "name")).containsExactly(name);
+	}
+
+	@Test
+	void namesTheWrongFilter() {
+		assertThat(wrongField(list("?published=abc"))).isEqualTo("published");
+		assertThat(wrongField(list("?withoutStock=abc"))).isEqualTo("withoutStock");
+		assertThat(wrongField(list("?q=" + "a".repeat(161)))).isEqualTo("q");
+		assertThat(wrongField(list("?q=a%00b"))).isEqualTo("q");
+		assertThat(list("?q=" + "a".repeat(160)).status()).isEqualTo(200);
+	}
+
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
 			sort | ?sort=companyId,asc
@@ -124,13 +209,7 @@ class ProductListTest extends AbstractApiTest {
 			page | ?page=abc
 			""")
 	void namesTheWrongFieldOfThePage(String field, String query) {
-		var answer = list(query);
-
-		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
-		assertThat(answer.body().get("errors")).asInstanceOf(LIST)
-			.singleElement()
-			.extracting("field")
-			.isEqualTo(field);
+		assertThat(wrongField(list(query))).isEqualTo(field);
 	}
 
 	@Test
@@ -148,9 +227,12 @@ class ProductListTest extends AbstractApiTest {
 		insert(another, "A", "Theirs", "4006381333931", 1, 0, null, false);
 		insert(companyId, "A", "Mine", "4006381333931", 1, 0, null, false);
 
-		for (String query : List.of("", "?companyId=" + another, "?sort=code,asc&companyId=" + another)) {
+		for (String query : List.of("", "?companyId=" + another, "?sort=code,asc&companyId=" + another,
+				"?q=4006381333931", "?q=A", "?published=false", "?withoutStock=false",
+				"?q=4006381333931&published=false&withoutStock=false&companyId=" + another)) {
 			assertThat(values(list(query), "name")).containsExactly("Mine");
 		}
+		assertThat(values(list("?q=Theirs"), "name")).isEmpty();
 	}
 
 	@Test
@@ -161,6 +243,18 @@ class ProductListTest extends AbstractApiTest {
 
 		assertThat(new Browser(port).get(PRODUCTS).error()).isEqualTo("401 SESSION_REQUIRED");
 		assertThat(platform.get(PRODUCTS).error()).isEqualTo("403 NOT_ALLOWED");
+	}
+
+	private Object wrongField(Answer answer) {
+		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+		return assertThat(answer.body().get("errors")).asInstanceOf(LIST)
+			.singleElement()
+			.extracting("field")
+			.actual();
+	}
+
+	private String encode(String text) {
+		return URLEncoder.encode(text, StandardCharsets.UTF_8);
 	}
 
 	private Answer list(String query) {

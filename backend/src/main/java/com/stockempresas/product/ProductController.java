@@ -34,8 +34,9 @@ class ProductController {
 	}
 
 	@GetMapping
-	PagedModel<ProductResponse> list(@AuthenticationPrincipal SignedInUser user, @Valid PageQuery page) {
-		return new PagedModel<>(products.list(user, page).map(ProductResponse::of));
+	PagedModel<ProductResponse> list(@AuthenticationPrincipal SignedInUser user, @Valid ProductFilter filter,
+			@Valid PageQuery page) {
+		return new PagedModel<>(products.list(user, filter, page).map(ProductResponse::of));
 	}
 
 	@GetMapping("/{id}")
