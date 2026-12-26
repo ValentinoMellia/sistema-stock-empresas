@@ -117,37 +117,35 @@ class ProductListTest extends AbstractApiTest {
 		assertThat(values(list(query), "code")).containsExactly((Object[]) codes.split(" "));
 	}
 
-	// Sorted by name: C (Agua), A (Coca cola), B (Coca zero), D (Pan). A has one unit left to sell, B none.
+	// Sorted by name: Agua (COCA-3), Coca cola (GAS-1), Coca zero (gas-2), Pan (P-4).
+	// GAS-1 has one unit left to sell, gas-2 has none.
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
-			?q=coca                                        | C A B
-			?q=OCA                                         | C A B
-			?q=gas-                                        | A B
-			?q=4006381333931                               | A
+			?q=coca                                        | COCA-3 GAS-1 gas-2
+			?q=OCA                                         | COCA-3 GAS-1 gas-2
+			?q=gas-                                        | GAS-1 gas-2
+			?q=4006381333931                               | GAS-1
 			?q=400638133393                                | ''
-			?q=                                            | C A B D
-			?q=++                                          | C A B D
-			?q=++coca++                                    | C A B
-			?published=true                                | A B
-			?published=false                               | C D
-			?published=                                    | C A B D
-			?withoutStock=true                             | C B
-			?withoutStock=false                            | A D
-			?q=coca&published=true                         | A B
-			?q=coca&withoutStock=true                      | C B
-			?published=false&withoutStock=false            | D
-			?q=coca&published=true&withoutStock=false      | A
-			?q=coca&published=false&withoutStock=true      | C
+			?q=                                            | COCA-3 GAS-1 gas-2 P-4
+			?q=++                                          | COCA-3 GAS-1 gas-2 P-4
+			?q=++coca++                                    | COCA-3 GAS-1 gas-2
+			?published=true                                | GAS-1 gas-2
+			?published=false                               | COCA-3 P-4
+			?published=                                    | COCA-3 GAS-1 gas-2 P-4
+			?withoutStock=true                             | COCA-3 gas-2
+			?withoutStock=false                            | GAS-1 P-4
+			?q=coca&published=true                         | GAS-1 gas-2
+			?q=coca&withoutStock=true                      | COCA-3 gas-2
+			?published=false&withoutStock=false            | P-4
+			?q=coca&published=true&withoutStock=false      | GAS-1
+			?q=coca&published=false&withoutStock=true      | COCA-3
 			""")
 	void filtersTheList(String query, String codes) {
 		insert(companyId, "GAS-1", "Coca cola", "4006381333931", 10, 9, "10.00", true);
 		insert(companyId, "gas-2", "Coca zero", null, 10, 10, "10.00", true);
 		insert(companyId, "COCA-3", "Agua", null, 0, 0, null, false);
 		insert(companyId, "P-4", "Pan", null, 5, 2, null, false);
-		Object[] expected = codes.isEmpty() ? new Object[0]
-				: codes.replace("A", "GAS-1").replace("B", "gas-2").replaceAll("\\bC\\b", "COCA-3")
-					.replaceAll("\\bD\\b", "P-4")
-					.split(" ");
+		Object[] expected = codes.isEmpty() ? new Object[0] : codes.split(" ");
 
 		var answer = list(query);
 
@@ -243,6 +241,8 @@ class ProductListTest extends AbstractApiTest {
 	void neverShowsTheProductsOfAnotherCompany() {
 		Long another = insertCompany("Kiosco de prueba", "30999999992");
 		insert(another, "A", "Theirs", "4006381333931", 1, 0, null, false);
+		// Published, priced and with nothing to sell: only its company keeps it out of those filters.
+		insert(another, "B", "Sold out", null, 5, 5, "10.00", true);
 		insert(companyId, "A", "Mine", "4006381333931", 1, 0, null, false);
 
 		for (String query : List.of("", "?companyId=" + another, "?sort=code,asc&companyId=" + another,
@@ -250,7 +250,9 @@ class ProductListTest extends AbstractApiTest {
 				"?q=4006381333931&published=false&withoutStock=false&companyId=" + another)) {
 			assertThat(values(list(query), "name")).containsExactly("Mine");
 		}
-		assertThat(values(list("?q=Theirs"), "name")).isEmpty();
+		for (String query : List.of("?q=Theirs", "?published=true", "?withoutStock=true")) {
+			assertThat(values(list(query), "name")).isEmpty();
+		}
 	}
 
 	@Test
