@@ -57,6 +57,13 @@ class Product {
 		this.stock = initialStock;
 	}
 
+	/** Only what people write. The stock changes with a movement. */
+	void edit(String code, String name, String barcode) {
+		this.code = code;
+		this.name = name;
+		this.barcode = barcode;
+	}
+
 	/** What can still be sold: the reserved units belong to accepted purchases. */
 	int available() {
 		return stock - reserved;

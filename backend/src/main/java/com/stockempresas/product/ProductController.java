@@ -7,6 +7,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -33,6 +34,12 @@ class ProductController {
 	@GetMapping("/{id}")
 	ProductResponse find(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id) {
 		return ProductResponse.of(products.find(user, id));
+	}
+
+	@PutMapping("/{id}")
+	ProductResponse edit(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody EditProductRequest request) {
+		return ProductResponse.of(products.edit(user, id, request));
 	}
 
 }

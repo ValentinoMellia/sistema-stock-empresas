@@ -8,11 +8,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.persistence.EntityManager;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
@@ -218,6 +223,143 @@ class ProductTest extends AbstractApiTest {
 
 		assertThat(platform.send("POST", PRODUCTS, "{" + COLA + "}").error()).isEqualTo("403 NOT_ALLOWED");
 		assertThat(platform.get(path(mine)).error()).isEqualTo("403 NOT_ALLOWED");
+	}
+
+	@Test
+	void editsAProductAndAnswersTheNewVersion() {
+		var created = create("{" + COLA + ",\"initialStock\":50}");
+
+		var edited = edit(created, "{\"code\":\" G-226 \",\"name\":\" Cola \",\"barcode\":\"\",\"version\":0}");
+
+		assertThat(edited.status()).isEqualTo(200);
+		assertThat(edited.body()).containsEntry("code", "G-226").containsEntry("name", "Cola").containsEntry("barcode", null)
+			.containsEntry("stock", 50).containsEntry("version", 1);
+		assertThat(browser.get(path(created)).body()).isEqualTo(edited.body());
+		assertThat(count("stock_movement")).isEqualTo(1);
+	}
+
+	@Test
+	void refusesAnEditionThatStartedFromAnOldVersion() {
+		var created = create("{" + COLA + "}");
+		edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"version\":0}");
+		var before = rows();
+
+		var late = edit(created, "{\"code\":\"X\",\"name\":\"X\",\"version\":0}");
+
+		assertThat(late.error()).isEqualTo("409 VERSION_CONFLICT");
+		assertThat(late.body()).containsEntry("detail", "Otra persona lo modificó. Mirá cómo quedó.");
+		assertThat(rows()).isEqualTo(before);
+	}
+
+	@Test
+	void keepsTheFirstOfTwoSimultaneousEditions() {
+		var created = create("{" + COLA + "}");
+		insertUser(companyId, "martin@prueba.example", "SUPERVISOR");
+		var martin = signedIn("martin@prueba.example");
+
+		var answers = overlapping("SELECT id FROM product FOR UPDATE",
+				() -> edit(created, "{\"code\":\"G-225\",\"name\":\"Lucía\",\"version\":0}"),
+				() -> martin.send("PUT", path(created), "{\"code\":\"G-225\",\"name\":\"Martín\",\"version\":0}"));
+
+		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(200, 409);
+		var saved = answers.stream().filter(answer -> answer.status() == 200).findFirst().orElseThrow();
+		assertThat(answers).filteredOn(answer -> answer != saved).extracting(Answer::error)
+			.containsExactly("409 VERSION_CONFLICT");
+		assertThat(saved.body()).containsEntry("version", 1);
+		assertThat(browser.get(path(created)).body()).isEqualTo(saved.body());
+	}
+
+	// A sale does not change the version, so only waiting for the row saves it.
+	@Test
+	void keepsAStockChangeMadeWhileSomeoneEditsTheName() {
+		var created = create("{" + COLA + ",\"initialStock\":50}");
+
+		var answers = overlapping("UPDATE product SET stock = 44",
+				() -> edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"version\":0}"));
+
+		assertThat(answers.getFirst().body()).containsEntry("name", "Cola").containsEntry("stock", 44);
+		assertThat(rows()).containsExactly("G-225|Cola|44|0|1|" + companyId);
+	}
+
+	// No operation changes the stock of an existing product yet, so the entity is changed by hand.
+	@Test
+	void doesNotChangeTheVersionWhenOnlyTheStockChanges(@Autowired EntityManager entities,
+			@Autowired TransactionTemplate transaction) {
+		var created = create("{" + COLA + ",\"initialStock\":50}");
+
+		transaction.executeWithoutResult(status -> {
+			var product = entities.find(Product.class, created.body().get("id"));
+			ReflectionTestUtils.setField(product, "stock", 44);
+			ReflectionTestUtils.setField(product, "reserved", 4);
+		});
+
+		assertThat(rows()).containsExactly("G-225|Gaseosa cola 2,25 L|4006381333931|44|4|0|" + companyId);
+	}
+
+	@Test
+	void rejectsEditingWithACodeOrABarcodeOfAnotherProduct() {
+		create("{" + COLA + "}");
+		var other = create("{\"code\":\"OTRO\",\"name\":\"Otra\"}");
+		var before = rows();
+
+		assertThat(edit(other, "{\"code\":\"G-225\",\"name\":\"Otra\",\"version\":0}").error()).isEqualTo("409 CODE_TAKEN");
+		assertThat(edit(other, "{\"code\":\"OTRO\",\"name\":\"Otra\",\"barcode\":\"4006381333931\",\"version\":0}").error())
+			.isEqualTo("409 BARCODE_TAKEN");
+
+		assertThat(rows()).isEqualTo(before);
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			version | {"code":"A","name":"A"}
+			code    | {"name":"A","version":0}
+			code    | {"code":"A\\u0000B","name":"A","version":0}
+			name    | {"code":"A","name":" ","version":0}
+			name    | {"code":"A","name":"A\\u0000B","version":0}
+			barcode | {"code":"A","name":"A","barcode":"4006381333932","version":0}
+			barcode | {"code":"A","name":"A","barcode":"12345678901","version":0}
+			""")
+	void namesTheWrongFieldWhenEditing(String field, String json) {
+		var created = create("{" + COLA + "}");
+		var before = rows();
+
+		var answer = edit(created, json);
+
+		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+		assertThat(wrongFields(answer)).containsOnly(field);
+		assertThat(rows()).isEqualTo(before);
+	}
+
+	@Test
+	void ignoresTheDataThatAnEditionCannotChange() {
+		Long another = insertCompany("Otra empresa", "30999999991");
+		var created = create("{" + COLA + ",\"initialStock\":50}");
+
+		var edited = edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"version\":0,\"companyId\":" + another
+				+ ",\"stock\":99,\"reserved\":5,\"price\":1,\"published\":true}");
+
+		assertThat(edited.status()).isEqualTo(200);
+		assertThat(edited.body()).containsEntry("price", null).containsEntry("published", false);
+		assertThat(rows()).containsExactly("G-225|Cola|50|0|1|" + companyId);
+	}
+
+	@Test
+	void letsOnlyTheCompanyOfTheProductEditIt() {
+		var created = create("{" + COLA + "}");
+		var before = rows();
+		String change = "{\"code\":\"X\",\"name\":\"X\",\"version\":0}";
+
+		assertThat(browserOfAnotherCompany().send("PUT", path(created), change).error()).isEqualTo("404 NOT_FOUND");
+		assertThat(browserOfThePlatform().send("PUT", path(created), change).error()).isEqualTo("403 NOT_ALLOWED");
+		assertThat(browser.sendWithoutCsrf("PUT", path(created), change).error()).isEqualTo("403 INVALID_CSRF");
+		var visitor = new Browser(port);
+		visitor.get(PRODUCTS);
+		assertThat(visitor.send("PUT", path(created), change).error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(rows()).isEqualTo(before);
+	}
+
+	private Answer edit(Answer product, String json) {
+		return browser.send("PUT", path(product), json);
 	}
 
 	private Answer create(String json) {

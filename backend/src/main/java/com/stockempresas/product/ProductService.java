@@ -50,8 +50,26 @@ class ProductService {
 	}
 
 	/**
+	 * The lock is the first read of the product. The version alone is not enough: a sale does not
+	 * change it, so saving a product read before the sale would bring the old stock back.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	Product edit(SignedInUser user, Long id, EditProductRequest request) {
+		Product product = products.findByIdAndCompanyIdForUpdate(id, user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+		if (product.version() != request.version()) {
+			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
+		}
+		product.edit(request.code(), request.name(), request.barcode());
+		flush();
+		return product;
+	}
+
+	/**
 	 * Sends the changes to the database now. It decides if a code is repeated: when two people save
 	 * the same one at once, asking before saving would answer "free" to both.
+	 * It also leaves the new version in the product.
 	 */
 	private void flush() {
 		try {
