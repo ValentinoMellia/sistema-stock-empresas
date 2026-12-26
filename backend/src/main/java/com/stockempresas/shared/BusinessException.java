@@ -6,6 +6,10 @@ public class BusinessException extends RuntimeException {
 	private final ErrorCode code;
 	private final transient Object data;
 
+	public BusinessException(ErrorCode code) {
+		this(code, code.detail());
+	}
+
 	public BusinessException(ErrorCode code, String detail) {
 		this(code, detail, null);
 	}

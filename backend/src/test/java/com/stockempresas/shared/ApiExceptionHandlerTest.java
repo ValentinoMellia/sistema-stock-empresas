@@ -8,6 +8,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -112,7 +113,8 @@ class ApiExceptionHandlerTest {
 
 			assertProblem(result, HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED");
 			assertThat(result.getRequest().getSession(false)).isNull();
-			assertThat(result.getResponse().getCookies()).isEmpty();
+			// The CSRF token travels in its own cookie since the first answer: signing in needs it.
+			assertThat(result.getResponse().getCookies()).extracting(Cookie::getName).isSubsetOf("XSRF-TOKEN");
 		}
 	}
 
