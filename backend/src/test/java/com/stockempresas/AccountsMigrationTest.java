@@ -4,21 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
 
-// Each test runs in a transaction that is rolled back, so inserted rows never reach other tests.
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@Transactional
-class AccountsMigrationTest {
-
-	@Autowired
-	JdbcTemplate jdbc;
+class AccountsMigrationTest extends AbstractMigrationTest {
 
 	@Test
 	void migrationCreatesAccountTablesOnAnEmptyDatabase() {
@@ -42,14 +30,14 @@ class AccountsMigrationTest {
 	void rejectsEmailWithUppercase() {
 		Long companyId = insertCompany("20111111112");
 
-		assertThatThrownBy(() -> insertAdmin(companyId, "Ana@empresa.example"))
+		assertThatThrownBy(() -> insertUser(companyId, "Ana@empresa.example"))
 				.isInstanceOf(DataIntegrityViolationException.class)
 				.hasMessageContaining("app_user_email_check");
 	}
 
 	@Test
 	void rejectsCompanyUserWithoutCompany() {
-		assertThatThrownBy(() -> insertAdmin(null, "ana@empresa.example"))
+		assertThatThrownBy(() -> insertUser(null, "ana@empresa.example"))
 				.isInstanceOf(DataIntegrityViolationException.class)
 				.hasMessageContaining("platform_admin_without_company");
 	}
@@ -57,20 +45,6 @@ class AccountsMigrationTest {
 	@Test
 	void hasNoUsersWithoutTheDemoProfile() {
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user", Long.class)).isZero();
-	}
-
-	private Long insertCompany(String cuit) {
-		return jdbc.queryForObject("""
-				INSERT INTO company (name, cuit, type, sells_to_companies)
-				VALUES ('Empresa de prueba', ?, 'RETAILER', false) RETURNING id
-				""", Long.class, cuit);
-	}
-
-	private void insertAdmin(Long companyId, String email) {
-		jdbc.update("""
-				INSERT INTO app_user (company_id, name, email, phone, password_hash, role)
-				VALUES (?, 'Ana Prueba', ?, '3510000000', 'hash', 'ADMIN')
-				""", companyId, email);
 	}
 
 }
