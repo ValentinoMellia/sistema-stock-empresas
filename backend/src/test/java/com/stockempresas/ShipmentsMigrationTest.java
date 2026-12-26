@@ -9,9 +9,16 @@ import org.junit.jupiter.api.Test;
 
 class ShipmentsMigrationTest extends AbstractMigrationTest {
 
+	static final String INSERT_MOVEMENT = """
+			INSERT INTO stock_movement
+			    (product_id, company_id, type, quantity, resulting_stock, user_id, shipment_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			""";
+
 	Long originId;
 	Long destinationId;
 	Long userId;
+	Long originProductId;
 	Long destinationProductId;
 	Long shipmentId;
 	Long lineId;
@@ -21,7 +28,7 @@ class ShipmentsMigrationTest extends AbstractMigrationTest {
 		originId = insertCompany("20111111112");
 		destinationId = insertCompany("20222222223");
 		userId = insertUser(destinationId, "ana@empresa.example");
-		Long originProductId = insertProduct(originId, "GAS");
+		originProductId = insertProduct(originId, "GAS");
 		destinationProductId = insertProduct(destinationId, "GAS");
 		shipmentId = jdbc.queryForObject("""
 				INSERT INTO shipment (origin_id, destination_id, status, request_key, request_hash)
@@ -47,15 +54,40 @@ class ShipmentsMigrationTest extends AbstractMigrationTest {
 
 	@Test
 	void rejectsAddingTheSameShipmentToTheStockTwice() {
-		String received = """
-				INSERT INTO stock_movement
-				    (product_id, company_id, type, quantity, resulting_stock, user_id, shipment_id)
-				VALUES (?, ?, 'SHIPMENT_RECEIVED', 10, 20, ?, ?)
-				""";
-		jdbc.update(received, destinationProductId, destinationId, userId, shipmentId);
+		Object[] received = {destinationProductId, destinationId, "SHIPMENT_RECEIVED", 10, 20, userId, shipmentId};
+		jdbc.update(INSERT_MOVEMENT, received);
 
-		assertRejected("stock_movement_once_per_shipment",
-				received, destinationProductId, destinationId, userId, shipmentId);
+		assertRejected("stock_movement_once_per_shipment", INSERT_MOVEMENT, received);
+	}
+
+	@Test
+	void rejectsADispatchWithAPositiveQuantity() {
+		assertRejected("movement_sign", INSERT_MOVEMENT,
+				originProductId, originId, "SHIPMENT_DISPATCHED", 10, 20, userId, shipmentId);
+	}
+
+	@Test
+	void rejectsAReturnWithANegativeQuantity() {
+		assertRejected("movement_sign", INSERT_MOVEMENT,
+				originProductId, originId, "SHIPMENT_RETURNED", -10, 0, userId, shipmentId);
+	}
+
+	@Test
+	void rejectsAShipmentMovementWithoutItsShipment() {
+		assertRejected("shipment_movement_with_shipment", INSERT_MOVEMENT,
+				originProductId, originId, "SHIPMENT_DISPATCHED", -10, 0, userId, null);
+	}
+
+	@Test
+	void acceptsADispatchWithItsShipment() {
+		jdbc.update(INSERT_MOVEMENT,
+				originProductId, originId, "SHIPMENT_DISPATCHED", -10, 0, userId, shipmentId);
+
+		assertThat(jdbc.queryForMap(
+				"SELECT type, quantity, shipment_id FROM stock_movement WHERE product_id = ?", originProductId))
+				.containsEntry("type", "SHIPMENT_DISPATCHED")
+				.containsEntry("quantity", -10)
+				.containsEntry("shipment_id", shipmentId);
 	}
 
 	@Test

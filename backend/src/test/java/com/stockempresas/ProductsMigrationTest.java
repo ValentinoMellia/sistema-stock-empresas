@@ -32,6 +32,11 @@ class ProductsMigrationTest extends AbstractMigrationTest {
 	}
 
 	@Test
+	void rejectsReservingLessThanZero() {
+		assertRejected("reserved_valid", "UPDATE product SET reserved = -1 WHERE id = ?", productId);
+	}
+
+	@Test
 	void rejectsPublishingWithoutAPrice() {
 		assertRejected("published_with_price", "UPDATE product SET published = true WHERE id = ?", productId);
 	}
