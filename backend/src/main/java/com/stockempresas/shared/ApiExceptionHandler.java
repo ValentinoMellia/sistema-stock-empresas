@@ -15,6 +15,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -67,9 +68,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 		ProblemDetail problem = problem(ErrorCode.VALIDATION_ERROR, status, ErrorCode.VALIDATION_ERROR.detail(), null);
 		problem.setProperty("errors", ex.getBindingResult().getFieldErrors().stream()
-			.map(error -> new WrongField(error.getField(), error.getDefaultMessage()))
+			.map(error -> new WrongField(error.getField(), messageFor(error)))
 			.toList());
 		return send(ex, problem, headers, request);
+	}
+
+	// When a value cannot be converted, the message of Spring names Java types and repeats the value.
+	private String messageFor(FieldError error) {
+		return error.isBindingFailure() ? "El valor no es válido." : error.getDefaultMessage();
 	}
 
 	// Every other error of Spring MVC ends here. Its own body is in English and may carry

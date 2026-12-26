@@ -52,6 +52,17 @@ class ApiExceptionHandlerTest {
 	}
 
 	@Test
+	void answersAValueThatCannotBeConvertedWithoutInternalText() {
+		var body = assertProblem(get("/test/products/search?page=abc&status=zzz"), HttpStatus.BAD_REQUEST,
+				"VALIDATION_ERROR");
+
+		assertThat(body.get("errors")).asInstanceOf(LIST)
+			.containsExactlyInAnyOrder(Map.of("field", "page", "message", "El valor no es válido."),
+					Map.of("field", "status", "message", "El valor no es válido."));
+		assertThat(body.toString()).doesNotContain("java", "com.stockempresas", "zzz");
+	}
+
+	@Test
 	void answersBrokenJsonWithoutParserText() {
 		var body = assertProblem(post("{\"name\":"), HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
 
@@ -168,8 +179,19 @@ class ApiExceptionHandlerTest {
 			throw new BusinessException(ErrorCode.VERSION_CONFLICT, "El producto cambió.", Map.of("version", 2));
 		}
 
+		@GetMapping("/test/products/search")
+		void search(@Valid Filter filter) {
+		}
+
 		@PostMapping("/test/products")
 		void create(@Valid @RequestBody Product product) {
+		}
+
+		record Filter(int page, Status status) {
+		}
+
+		enum Status {
+			ACTIVE
 		}
 
 		record Product(@NotBlank(message = "Falta el nombre") String name,
