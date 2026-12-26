@@ -143,15 +143,25 @@ class ResilientMailerTest {
 		assertThat(server.connections()).isEqualTo(before + 1);
 	}
 
-	@Test
-	void doesNotSendThePasswordWithoutEncryptionWhenStartTlsIsOn() {
+	// Angus only understands "true": each of these has to mean the same.
+	@ParameterizedTest
+	@ValueSource(strings = { "true", "yes", "1", "on" })
+	void doesNotSendThePasswordWithoutEncryptionWhenStartTlsIsOn(String on) {
 		// It offers to sign in, but not to encrypt the connection.
 		server.answer("EHLO", "250-fake\r\n250 AUTH PLAIN");
 
-		withMailer(mailer -> assertUnavailable(mailer, RECIPIENT), "MAIL_STARTTLS=true");
+		withMailer(mailer -> assertUnavailable(mailer, RECIPIENT), "MAIL_STARTTLS=" + on);
 
 		assertThat(server.received()).isNotEmpty().noneMatch(line -> line.startsWith("AUTH"));
 		assertThat(server.delivered()).isZero();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", " ", "maybe" })
+	void doesNotStartWithAStartTlsValueThatIsNeitherYesNorNo(String value) {
+		Mailers.against(server.port())
+			.withPropertyValues("MAIL_STARTTLS=" + value)
+			.run(context -> assertThat(context).hasFailed());
 	}
 
 	@Test
