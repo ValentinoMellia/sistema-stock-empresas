@@ -1,0 +1,239 @@
+package com.stockempresas.product;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
+
+import java.sql.Timestamp;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.stockempresas.AbstractApiTest;
+import com.stockempresas.Browser;
+import com.stockempresas.Browser.Answer;
+
+class ProductTest extends AbstractApiTest {
+
+	private static final String PRODUCTS = "/api/v1/products";
+
+	private static final String COLA = "\"code\":\"G-225\",\"name\":\"Gaseosa cola 2,25 L\",\"barcode\":\"4006381333931\"";
+
+	@BeforeEach
+	void signIn() {
+		jdbc.update("UPDATE app_user SET role = 'OPERATOR' WHERE id = ?", userId);
+		browser.signIn(EMAIL, PASSWORD);
+	}
+
+	@Test
+	void createsAProductAndShowsIt() {
+		var created = create("""
+				{"code":"  G-225 ","name":" Gaseosa cola 2,25 L  ","barcode":" 4006381333931 ","initialStock":300}""");
+
+		assertThat(created.status()).isEqualTo(201);
+		var expected = new HashMap<String, Object>(Map.of("code", "G-225", "name", "Gaseosa cola 2,25 L",
+				"barcode", "4006381333931", "stock", 300, "reserved", 0, "available", 300, "published", false, "version", 0));
+		expected.put("id", created.body().get("id"));
+		expected.put("price", null);
+		assertThat(created.body()).isEqualTo(expected);
+		assertThat(browser.get(path(created)).status()).isEqualTo(200);
+		assertThat(browser.get(path(created)).body()).isEqualTo(expected);
+	}
+
+	@Test
+	void showsAsAvailableWhatIsNotReserved() {
+		var created = create("{" + COLA + ",\"initialStock\":300}");
+		jdbc.update("UPDATE product SET reserved = 10");
+
+		assertThat(browser.get(path(created)).body()).containsEntry("reserved", 10).containsEntry("available", 290);
+	}
+
+	@Test
+	void writesAMovementForTheInitialStock() {
+		var created = create("{" + COLA + ",\"initialStock\":50}");
+
+		assertThat(created.body()).containsEntry("stock", 50);
+		assertThat(jdbc.queryForList("""
+				SELECT concat_ws('|', product_id, company_id, type, quantity, resulting_stock, user_id) FROM stock_movement
+				""", String.class))
+			.containsExactly(String.join("|", "" + created.body().get("id"), "" + companyId, "INITIAL_STOCK", "50", "50",
+					"" + userId));
+		assertThat(jdbc.queryForObject("SELECT created_at FROM stock_movement", Timestamp.class).toInstant())
+			.isEqualTo(clock.instant());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", ",\"initialStock\":0", ",\"initialStock\":null" })
+	void writesNoMovementWithoutInitialStock(String initialStock) {
+		var created = create("{" + COLA + initialStock + "}");
+
+		assertThat(created.status()).isEqualTo(201);
+		assertThat(created.body()).containsEntry("stock", 0);
+		assertThat(count("stock_movement")).isZero();
+	}
+
+	@Test
+	void keepsNoProductWhenItsMovementFails() {
+		jdbc.execute("ALTER TABLE stock_movement ADD CONSTRAINT no_movements CHECK (quantity = 0)");
+		try {
+			assertThat(create("{" + COLA + ",\"initialStock\":50}").error()).isEqualTo("500 UNEXPECTED_ERROR");
+			assertThat(count("product")).isZero();
+		}
+		finally {
+			jdbc.execute("ALTER TABLE stock_movement DROP CONSTRAINT no_movements");
+		}
+	}
+
+	@Test
+	void letsTwoCompaniesUseTheSameCodeAndBarcode() {
+		var mine = create("{" + COLA + "}");
+		var theirs = browserOfAnotherCompany().send("POST", PRODUCTS, "{" + COLA + "}");
+
+		assertThat(mine.status()).isEqualTo(201);
+		assertThat(theirs.status()).isEqualTo(201);
+		assertThat(theirs.body().get("id")).isNotEqualTo(mine.body().get("id"));
+	}
+
+	// "gas" and "GAS" are two codes, and an empty barcode is stored as none: it never repeats.
+	@Test
+	void letsACompanyHaveManyProductsWithoutABarcode() {
+		for (String json : List.of("{\"code\":\"gas\",\"name\":\"Gas\"}", "{\"code\":\"GAS\",\"name\":\"Gas\",\"barcode\":\"\"}",
+				"{\"code\":\"Gas\",\"name\":\"Gas\",\"barcode\":\"  \"}")) {
+			var created = create(json);
+			assertThat(created.status()).isEqualTo(201);
+			assertThat(created.body()).containsEntry("barcode", null);
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "96385074", "036000291452", "4006381333931", "10012345678902" })
+	void acceptsEveryLengthOfBarcode(String barcode) {
+		assertThat(create("{\"code\":\"A\",\"name\":\"A\",\"barcode\":\"" + barcode + "\"}").body())
+			.containsEntry("barcode", barcode);
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			code         | {"name":"A"}
+			code         | {"code":"  ","name":"A"}
+			code         | {"code":"12345678901234567890123456789012345678901","name":"A"}
+			code         | {"code":"A\\u0000B","name":"A"}
+			name         | {"code":"A"}
+			name         | {"code":"A","name":""}
+			name         | {"code":"A","name":"A\\u0000B"}
+			barcode      | {"code":"A","name":"A","barcode":"4006381333932"}
+			barcode      | {"code":"A","name":"A","barcode":"12345678901"}
+			barcode      | {"code":"A","name":"A","barcode":"40063813339ab"}
+			barcode      | {"code":"A","name":"A","barcode":"4006381333931\\u0000"}
+			initialStock | {"code":"A","name":"A","initialStock":-1}
+			initialStock | {"code":"A","name":"A","initialStock":1000001}
+			""")
+	void namesTheWrongFieldWhenCreating(String field, String json) {
+		var answer = create(json);
+
+		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+		assertThat(wrongFields(answer)).containsOnly(field);
+		assertThat(count("product")).isZero();
+	}
+
+	@Test
+	void acceptsTheLongestTextsAndTheLargestStock() {
+		assertThat(create(longTexts(40, 160)).status()).isEqualTo(201);
+		assertThat(wrongFields(create(longTexts(41, 161)))).containsExactlyInAnyOrder("code", "name");
+	}
+
+	// By default Jackson would turn 12.5 into 12.
+	@ParameterizedTest
+	@ValueSource(strings = { "12.5", "12.0", "\"12.5\"", "99999999999" })
+	void rejectsAnInitialStockThatIsNotAnInteger(String stock) {
+		assertThat(create("{" + COLA + ",\"initialStock\":" + stock + "}").error()).isEqualTo("400 VALIDATION_ERROR");
+		assertThat(count("product")).isZero();
+	}
+
+	@Test
+	void ignoresTheDataThatTheScreenCannotDecide() {
+		Long another = insertCompany("Otra empresa", "30999999991");
+
+		var created = create("{" + COLA + ",\"companyId\":" + another + ",\"stock\":99,\"reserved\":5,\"price\":1,\"published\":true}");
+
+		assertThat(created.status()).isEqualTo(201);
+		assertThat(rows()).containsExactly("G-225|Gaseosa cola 2,25 L|4006381333931|0|0|0|" + companyId);
+	}
+
+	@Test
+	void hidesTheProductsOfAnotherCompany() {
+		var mine = create("{" + COLA + "}");
+
+		assertThat(browserOfAnotherCompany().get(path(mine)).error()).isEqualTo("404 NOT_FOUND");
+		assertThat(browser.get(PRODUCTS + "/0").error()).isEqualTo("404 NOT_FOUND");
+	}
+
+	@Test
+	void asksToSignInAndForTheCsrfToken() {
+		var visitor = new Browser(port);
+		assertThat(visitor.get(PRODUCTS + "/1").error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(visitor.send("POST", PRODUCTS, "{" + COLA + "}").error()).isEqualTo("401 SESSION_REQUIRED");
+
+		assertThat(browser.sendWithoutCsrf("POST", PRODUCTS, "{" + COLA + "}").error()).isEqualTo("403 INVALID_CSRF");
+		assertThat(count("product")).isZero();
+	}
+
+	@Test
+	void leavesThePlatformAdministratorOut() {
+		var mine = create("{" + COLA + "}");
+		var platform = browserOfThePlatform();
+
+		assertThat(platform.send("POST", PRODUCTS, "{" + COLA + "}").error()).isEqualTo("403 NOT_ALLOWED");
+		assertThat(platform.get(path(mine)).error()).isEqualTo("403 NOT_ALLOWED");
+	}
+
+	private Answer create(String json) {
+		return browser.send("POST", PRODUCTS, json);
+	}
+
+	private String path(Answer product) {
+		return PRODUCTS + "/" + product.body().get("id");
+	}
+
+	private Browser browserOfAnotherCompany() {
+		insertUser(insertCompany("Kiosco de prueba", "30999999992"), "pedro@prueba.example", "ADMIN");
+		return signedIn("pedro@prueba.example");
+	}
+
+	private Browser browserOfThePlatform() {
+		insertUser(null, "platform@prueba.example", "PLATFORM_ADMIN");
+		return signedIn("platform@prueba.example");
+	}
+
+	private Browser signedIn(String email) {
+		var another = new Browser(port);
+		assertThat(another.signIn(email, PASSWORD).status()).isEqualTo(200);
+		return another;
+	}
+
+	private String longTexts(int code, int name) {
+		return "{\"code\":\"" + "c".repeat(code) + "\",\"name\":\"" + "n".repeat(name) + "\",\"initialStock\":1000000}";
+	}
+
+	private List<Object> wrongFields(Answer answer) {
+		return assertThat(answer.body().get("errors")).asInstanceOf(LIST).actual().stream()
+			.map(error -> ((Map<?, ?>) error).get("field")).map(Object.class::cast).toList();
+	}
+
+	private Long count(String table) {
+		return jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class);
+	}
+
+	/** Code, name, barcode, stock, reserved, version and company of every product. */
+	private List<String> rows() {
+		return jdbc.queryForList("""
+				SELECT concat_ws('|', code, name, barcode, stock, reserved, version, company_id) FROM product ORDER BY id
+				""", String.class);
+	}
+
+}

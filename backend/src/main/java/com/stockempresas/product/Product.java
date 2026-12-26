@@ -1,0 +1,105 @@
+package com.stockempresas.product;
+
+import java.math.BigDecimal;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Version;
+
+import org.hibernate.annotations.OptimisticLock;
+
+/**
+ * What a company sells or keeps, with its own code and name. The version protects what people
+ * edit: a sale changes the stock without making an open edition fail.
+ */
+@Entity
+class Product {
+
+	@Id
+	@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "product_seq")
+	@SequenceGenerator(name = "product_seq", sequenceName = "product_seq", allocationSize = 50)
+	private Long id;
+
+	private Long companyId;
+
+	private String code;
+
+	private String name;
+
+	/** Null when it has none. */
+	private String barcode;
+
+	@OptimisticLock(excluded = true)
+	private int stock;
+
+	@OptimisticLock(excluded = true)
+	private int reserved;
+
+	/** Null until someone sets it. */
+	private BigDecimal price;
+
+	private boolean published;
+
+	@Version
+	private long version;
+
+	protected Product() {
+	}
+
+	Product(Long companyId, String code, String name, String barcode, int initialStock) {
+		this.companyId = companyId;
+		this.code = code;
+		this.name = name;
+		this.barcode = barcode;
+		this.stock = initialStock;
+	}
+
+	/** What can still be sold: the reserved units belong to accepted purchases. */
+	int available() {
+		return stock - reserved;
+	}
+
+	Long id() {
+		return id;
+	}
+
+	Long companyId() {
+		return companyId;
+	}
+
+	String code() {
+		return code;
+	}
+
+	String name() {
+		return name;
+	}
+
+	String barcode() {
+		return barcode;
+	}
+
+	int stock() {
+		return stock;
+	}
+
+	int reserved() {
+		return reserved;
+	}
+
+	BigDecimal price() {
+		return price;
+	}
+
+	boolean published() {
+		return published;
+	}
+
+	long version() {
+		return version;
+	}
+
+}
