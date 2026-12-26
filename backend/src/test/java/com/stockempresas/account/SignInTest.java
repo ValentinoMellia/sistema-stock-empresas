@@ -169,10 +169,19 @@ class SignInTest extends AbstractAccountTest {
 	void logsWhoSignedInWithoutPersonalData(CapturedOutput output) {
 		browser.signIn(EMAIL, "wrong-password-1");
 		browser.signIn("nobody@prueba.example", PASSWORD);
+		jdbc.update("UPDATE app_user SET email_confirmed_at = NULL WHERE id = ?", userId);
+		browser.signIn(EMAIL, PASSWORD);
+		jdbc.update("UPDATE app_user SET email_confirmed_at = now() WHERE id = ?", userId);
+		suspendCompany();
+		browser.signIn(EMAIL, PASSWORD);
+		jdbc.update("UPDATE company SET suspended_at = NULL, suspension_reason = NULL WHERE id = ?", companyId);
 		browser.signIn(EMAIL, PASSWORD);
 
-		assertThat(output).contains("Sign in failed. userId=" + userId, "Sign in. userId=" + userId)
-			.doesNotContain(EMAIL, "nobody@prueba.example", PASSWORD, "wrong-password-1", HASH,
+		assertThat(output)
+			.contains("Sign in failed. userId=" + userId, "Sign in. userId=" + userId,
+					"Sign in refused: email not confirmed. userId=" + userId,
+					"Sign in refused: company suspended. userId=" + userId)
+			.doesNotContain("Falta de pago", EMAIL, "nobody@prueba.example", PASSWORD, "wrong-password-1", HASH,
 					browser.cookie("JSESSIONID"), browser.cookie("XSRF-TOKEN"));
 	}
 

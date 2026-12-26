@@ -91,9 +91,11 @@ class AuthService {
 			return Attempt.rejected(new BusinessException(ErrorCode.BAD_CREDENTIALS));
 		}
 		if (!user.emailConfirmed()) {
+			log.info("Sign in refused: email not confirmed. userId={}", userId);
 			return Attempt.rejected(new BusinessException(ErrorCode.EMAIL_NOT_CONFIRMED));
 		}
 		if (user.companySuspended()) {
+			log.info("Sign in refused: company suspended. userId={}", userId);
 			return Attempt.rejected(new BusinessException(ErrorCode.COMPANY_SUSPENDED,
 					ErrorCode.COMPANY_SUSPENDED.detail(), Map.of("reason", user.company().suspensionReason())));
 		}
