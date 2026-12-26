@@ -82,6 +82,10 @@ class AppUser {
 		return emailConfirmedAt != null;
 	}
 
+	void confirmEmail(Instant now) {
+		emailConfirmedAt = now;
+	}
+
 	boolean companySuspended() {
 		return company != null && company.suspended();
 	}

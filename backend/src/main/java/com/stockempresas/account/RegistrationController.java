@@ -26,4 +26,10 @@ class RegistrationController {
 		registrations.register(request);
 	}
 
+	@PostMapping("/email-confirmations")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void confirm(@Valid @RequestBody EmailConfirmationRequest request) {
+		registrations.confirm(request);
+	}
+
 }

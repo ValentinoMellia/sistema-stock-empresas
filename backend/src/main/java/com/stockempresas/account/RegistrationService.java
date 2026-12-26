@@ -1,5 +1,6 @@
 package com.stockempresas.account;
 
+import java.time.Clock;
 import java.util.Optional;
 
 import org.hibernate.exception.ConstraintViolationException;
@@ -28,28 +29,81 @@ class RegistrationService {
 
 	private final TransactionTemplate transaction;
 
+	private final VerificationCodes codes;
+
+	private final CodeChannel channel;
+
 	private final Mailer mailer;
 
+	private final Clock clock;
+
+	/** Compared when there is nothing to confirm, so that every case takes a similar time. */
+	private final String hashForUnknownEmails;
+
 	RegistrationService(CompanyRepository companies, AppUserRepository users, PasswordEncoder passwords,
-			TransactionTemplate transaction, Mailer mailer) {
+			TransactionTemplate transaction, VerificationCodes codes, CodeChannel channel, Mailer mailer, Clock clock) {
 		this.companies = companies;
 		this.users = users;
 		this.passwords = passwords;
 		this.transaction = transaction;
+		this.codes = codes;
+		this.channel = channel;
 		this.mailer = mailer;
+		this.clock = clock;
+		this.hashForUnknownEmails = passwords.encode("no account has this password");
 	}
 
 	/** The mail goes after the commit: if it fails, the account stays and registering again works. */
 	void register(RegistrationRequest request) {
 		String passwordHash = passwords.encode(request.person().password());
 		Optional<Long> registered = store(request, passwordHash);
-		if (registered.isEmpty()) {
+		if (registered.isPresent()) {
+			channel.send(request.person().email(), codes.create(registered.get()));
+		}
+		else {
 			// Fixed text: with a name in it, anyone could use it to write to other people.
 			mailer.send(request.person().email(), "Ya tenés una cuenta", """
 					Alguien quiso registrar una empresa con este mail, que ya tiene una cuenta.
 					Si fuiste vos, ingresá con tu contraseña de siempre. Si no, no hace falta que hagas nada.
 					""");
 		}
+	}
+
+	/**
+	 * Asks for the password too. Without it, someone could register with the email of another person,
+	 * who would activate the account for them by writing the code that arrived.
+	 */
+	void confirm(EmailConfirmationRequest request) {
+		Optional<AppUser> unconfirmed = users.findByEmail(request.email()).filter(user -> !user.emailConfirmed());
+		boolean rightPassword = passwords.matches(request.password(),
+				unconfirmed.map(AppUser::passwordHash).orElse(hashForUnknownEmails));
+		if (unconfirmed.isEmpty() || !useCode(unconfirmed.get().id(), request.code(), rightPassword)
+				|| !confirmEmail(unconfirmed.get().id())) {
+			log.info("Email confirmation failed");
+			throw new BusinessException(ErrorCode.INVALID_CODE);
+		}
+		log.info("Email confirmed. userId={}", unconfirmed.get().id());
+	}
+
+	/** A wrong password spends an attempt: whoever has the code must not try many of them. */
+	private boolean useCode(Long userId, String code, boolean rightPassword) {
+		if (!rightPassword) {
+			codes.spendAttempt(userId);
+			return false;
+		}
+		return codes.use(userId, code);
+	}
+
+	/** False if another registration replaced this one meanwhile: the new one has another id. */
+	private boolean confirmEmail(Long userId) {
+		return transaction.execute(status -> {
+			AppUser user = users.findByIdForUpdate(userId);
+			if (user == null) {
+				return false;
+			}
+			user.confirmEmail(clock.instant());
+			return true;
+		});
 	}
 
 	/** Asking first is not enough: when two companies use a CUIT at once, both see it free and the database decides. */

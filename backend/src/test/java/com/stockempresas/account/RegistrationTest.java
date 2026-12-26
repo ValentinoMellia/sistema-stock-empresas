@@ -5,16 +5,27 @@ import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -31,6 +42,8 @@ class RegistrationTest extends AbstractAccountTest {
 
 	private static final String REGISTRATIONS = "/api/v1/registrations";
 
+	private static final String CONFIRMATIONS = "/api/v1/email-confirmations";
+
 	private static final String CUIT = "30111111118";
 
 	private static final String OTHER_CUIT = "30222222229";
@@ -40,6 +53,7 @@ class RegistrationTest extends AbstractAccountTest {
 	@Container
 	static final GenericContainer<?> MAILPIT = new GenericContainer<>("axllent/mailpit:v1.35.1")
 		.withExposedPorts(1025, 8025)
+		.withEnv("MP_ENABLE_CHAOS", "true")
 		.waitingFor(Wait.forHttp("/readyz").forPort(8025));
 
 	private RestClient mailpit;
@@ -48,6 +62,8 @@ class RegistrationTest extends AbstractAccountTest {
 	static void mailServer(DynamicPropertyRegistry properties) {
 		properties.add("spring.mail.host", MAILPIT::getHost);
 		properties.add("spring.mail.port", () -> MAILPIT.getMappedPort(1025));
+		// The failures of one test must not open the circuit breaker for the next ones.
+		properties.add("app.mail.window-size", () -> 1000);
 	}
 
 	@BeforeEach
@@ -246,12 +262,198 @@ class RegistrationTest extends AbstractAccountTest {
 	}
 
 	@Test
-	void opensOnlyTheRegistrationAndAsksForTheCsrfToken() {
+	void opensOnlyTheTwoOperationsAndAsksForTheCsrfToken() {
 		assertThat(browser.sendWithoutCsrf("POST", REGISTRATIONS, json(CUIT, PEDRO, PASSWORD)).error())
 			.isEqualTo("403 INVALID_CSRF");
 		assertThat(browser.get(REGISTRATIONS).error()).isEqualTo("401 SESSION_REQUIRED");
 		assertThat(browser.send("POST", REGISTRATIONS + "/", "{}").error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(browser.sendWithoutCsrf("POST", CONFIRMATIONS, confirmation(PEDRO, "123456", PASSWORD)).error())
+			.isEqualTo("403 INVALID_CSRF");
+		assertThat(browser.get(CONFIRMATIONS).error()).isEqualTo("401 SESSION_REQUIRED");
 		assertThat(registered()).isEmpty();
+	}
+
+	@Test
+	void registersConfirmsAndSignsInAsAdministrator() {
+		assertThat(register(CUIT, PEDRO, PASSWORD).status()).isEqualTo(202);
+		assertThat(browser.signIn(PEDRO, PASSWORD).error()).isEqualTo("403 EMAIL_NOT_CONFIRMED");
+		assertThat(lastMailTo(PEDRO)).startsWith("Tu código de verificación").doesNotContain("Pinos", "Pedro", CUIT);
+
+		var answer = confirm(" PEDRO@prueba.example ", codeSentTo(PEDRO), PASSWORD);
+
+		assertThat(answer.status()).isEqualTo(204);
+		assertThat(jdbc.queryForObject("SELECT email_confirmed_at FROM app_user WHERE email = ?", Timestamp.class, PEDRO)
+			.toInstant()).isEqualTo(clock.instant());
+		assertThat(browser.signIn(PEDRO, PASSWORD).body()).isEqualTo(Map.of("name", "Pedro Prueba", "role", "ADMIN",
+				"company", "Kiosco Los Pinos", "sellsToCompanies", false));
+	}
+
+	@Test
+	void theCodeOfAReplacedRegistrationIsUseless() {
+		register(CUIT, PEDRO, PASSWORD);
+		String oldCode = codeSentTo(PEDRO);
+		register(CUIT, PEDRO, PASSWORD);
+
+		assertNotConfirmed(PEDRO, oldCode, PASSWORD);
+
+		assertThat(confirm(PEDRO, codeSentTo(PEDRO), PASSWORD).status()).isEqualTo(204);
+	}
+
+	// Somebody registers with the email of Pedro and waits for him to confirm it.
+	@Test
+	void nobodyActivatesAnAccountWithThePasswordOfSomeoneElse() {
+		register(CUIT, PEDRO, "password-of-the-attacker");
+
+		assertNotConfirmed(PEDRO, codeSentTo(PEDRO), PASSWORD);
+
+		register(CUIT, PEDRO, PASSWORD);
+		assertThat(confirm(PEDRO, codeSentTo(PEDRO), PASSWORD).status()).isEqualTo(204);
+		assertThat(browser.signIn(PEDRO, "password-of-the-attacker").error()).isEqualTo("401 BAD_CREDENTIALS");
+	}
+
+	@Test
+	void theCodeExpiresAfterFiveMinutes() {
+		register(CUIT, PEDRO, PASSWORD);
+		register(OTHER_CUIT, "ana@prueba.example", PASSWORD);
+
+		clock.advance(Duration.ofMinutes(5).minusSeconds(1));
+		assertThat(confirm("ana@prueba.example", codeSentTo("ana@prueba.example"), PASSWORD).status()).isEqualTo(204);
+		clock.advance(Duration.ofSeconds(1));
+		assertNotConfirmed(PEDRO, codeSentTo(PEDRO), PASSWORD);
+	}
+
+	@Test
+	void theCodeWorksOnce() {
+		register(CUIT, PEDRO, PASSWORD);
+		String code = codeSentTo(PEDRO);
+		confirm(PEDRO, code, PASSWORD);
+
+		assertThat(confirm(PEDRO, code, PASSWORD).error()).isEqualTo("401 INVALID_CODE");
+	}
+
+	// A wrong password also spends an attempt: whoever reads the mail cannot try many of them.
+	@ParameterizedTest
+	@CsvSource({ "4, 204", "5, 401" })
+	void acceptsFiveAttempts(int failures, int status) {
+		register(CUIT, PEDRO, PASSWORD);
+		String code = codeSentTo(PEDRO);
+		assertNotConfirmed(PEDRO, code, "wrong-password");
+		for (int failure = 2; failure <= failures; failure++) {
+			assertNotConfirmed(PEDRO, wrong(code), PASSWORD);
+		}
+
+		assertThat(confirm(PEDRO, code, PASSWORD).status()).isEqualTo(status);
+	}
+
+	// Both have already compared the password when the first one uses the code.
+	@Test
+	void onlyOneOfTwoSimultaneousConfirmationsUsesTheCode() {
+		register(CUIT, PEDRO, PASSWORD);
+		String code = codeSentTo(PEDRO);
+		var bothComparing = new CyclicBarrier(2);
+		whenMatching(() -> bothComparing.await(10, TimeUnit.SECONDS));
+
+		var answers = Stream.<Supplier<Answer>>of(() -> confirm(PEDRO, code, PASSWORD), () -> confirm(PEDRO, code, PASSWORD))
+			.map(CompletableFuture::supplyAsync).toList().stream().map(CompletableFuture::join).toList();
+
+		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(204, 401);
+	}
+
+	@Test
+	void doesNotConfirmARegistrationThatWasReplacedMeanwhile() {
+		register(CUIT, PEDRO, PASSWORD);
+		String code = codeSentTo(PEDRO);
+
+		// Deletes the row that the confirmation found, after it used the code.
+		var answers = overlapping("DELETE FROM app_user WHERE email = '" + PEDRO + "'", () -> confirm(PEDRO, code, PASSWORD));
+
+		assertThat(answers.getFirst().error()).isEqualTo("401 INVALID_CODE");
+	}
+
+	@Test
+	void answersTheSameToEveryWrongConfirmation() {
+		register(CUIT, PEDRO, PASSWORD);
+		String code = codeSentTo(PEDRO);
+
+		var bodies = Stream.of(confirm("nobody@prueba.example", code, PASSWORD), confirm(PEDRO, wrong(code), PASSWORD),
+				confirm(PEDRO, code, "wrong-password"), confirm(EMAIL, code, PASSWORD)).map(answer -> {
+					var body = new HashMap<>(answer.body());
+					assertThat(body.remove("traceId")).isNotNull();
+					return body;
+				}).toList();
+
+		assertThat(bodies.getFirst()).containsEntry("status", 401).containsEntry("code", "INVALID_CODE");
+		assertThat(bodies).allMatch(bodies.getFirst()::equals);
+	}
+
+	// Without the comparison, a quick answer would tell that the email has no account.
+	@Test
+	void alwaysComparesThePasswordAndNeverInsideATransaction() {
+		register(CUIT, PEDRO, PASSWORD);
+		List<Boolean> insideATransaction = new ArrayList<>();
+		whenMatching(() -> insideATransaction.add(TransactionSynchronizationManager.isActualTransactionActive()));
+
+		confirm("nobody@prueba.example", "000000", PASSWORD);
+		confirm(PEDRO, codeSentTo(PEDRO), PASSWORD);
+
+		assertThat(insideATransaction).containsExactly(false, false);
+	}
+
+	@Test
+	void keepsTheAccountWhenTheMailFailsAndRegisteringAgainWorks() {
+		mailServerFails(100);
+		try {
+			assertThat(register(CUIT, PEDRO, PASSWORD).error()).isEqualTo("503 MAIL_UNAVAILABLE");
+		}
+		finally {
+			mailServerFails(0);
+		}
+		assertThat(registered()).hasSize(1);
+
+		assertThat(register(CUIT, PEDRO, PASSWORD).status()).isEqualTo(202);
+
+		assertThat(registered()).hasSize(1);
+		assertThat(confirm(PEDRO, codeSentTo(PEDRO), PASSWORD).status()).isEqualTo(204);
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			email    | "pedro@prueba.example" | "peña@prueba.example"
+			email    | "pedro@prueba.example" | null
+			code     | "123456"               | "12345"
+			code     | "123456"               | "12345a"
+			code     | "123456"               | " "
+			password | "correct-password-1"   | " "
+			""")
+	void namesTheWrongFieldOfAConfirmation(String field, String right, String wrong) {
+		var answer = browser.send("POST", CONFIRMATIONS, confirmation(PEDRO, "123456", PASSWORD).replace(right, wrong));
+
+		assertWrongField(field, answer);
+	}
+
+	@Test
+	void neverShowsTheCodeThePasswordOrTheEmail(CapturedOutput output) {
+		var answers = new ArrayList<Answer>();
+		answers.add(register(CUIT, PEDRO, PASSWORD));
+		String code = codeSentTo(PEDRO);
+		answers.add(register(CUIT, "ana@prueba.example", PASSWORD));
+		answers.add(register(OTHER_CUIT, EMAIL, PASSWORD));
+		answers.add(register("30111111119", PEDRO, "eleven-char"));
+		answers.add(confirm(PEDRO, wrong(code), PASSWORD));
+		answers.add(confirm(PEDRO, code, "wrong-password"));
+		answers.add(confirm(PEDRO, code, PASSWORD));
+		mailServerFails(100);
+		try {
+			answers.add(register(OTHER_CUIT, "ana@prueba.example", PASSWORD));
+		}
+		finally {
+			mailServerFails(0);
+		}
+
+		assertThat(answers).extracting(Answer::status).containsExactly(202, 409, 202, 400, 401, 401, 204, 503);
+		String[] secrets = { code, wrong(code), PASSWORD, "wrong-password", "eleven-char", PEDRO, EMAIL, "ana@prueba.example" };
+		assertThat(output).contains("Company registered. userId=", "Email confirmed. userId=").doesNotContain(secrets);
+		assertThat(answers).allSatisfy(answer -> assertThat(answer.response().body()).doesNotContain(secrets));
 	}
 
 	private Answer register(String cuit, String email, String password) {
@@ -269,9 +471,36 @@ class RegistrationTest extends AbstractAccountTest {
 			.formatted(cuit, email, password);
 	}
 
-	private void assertWrongField(String field, String json) {
-		var answer = send(json);
+	private Answer confirm(String email, String code, String password) {
+		return browser.send("POST", CONFIRMATIONS, confirmation(email, code, password));
+	}
 
+	private static String confirmation(String email, String code, String password) {
+		return "{\"email\":\"%s\",\"code\":\"%s\",\"password\":\"%s\"}".formatted(email, code, password);
+	}
+
+	private void assertNotConfirmed(String email, String code, String password) {
+		assertThat(confirm(email, code, password).error()).isEqualTo("401 INVALID_CODE");
+		assertThat(registered()).allMatch(row -> !row.contains(email) || row.endsWith("|unconfirmed"));
+	}
+
+	/** Another code of six digits. */
+	private static String wrong(String code) {
+		return (code.startsWith("9") ? "0" : "9") + code.substring(1);
+	}
+
+	private void whenMatching(Callable<?> action) {
+		doAnswer(call -> {
+			action.call();
+			return call.callRealMethod();
+		}).when(passwords).matches(any(), any());
+	}
+
+	private void assertWrongField(String field, String json) {
+		assertWrongField(field, send(json));
+	}
+
+	private void assertWrongField(String field, Answer answer) {
 		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
 		assertThat(answer.body().get("errors")).asInstanceOf(LIST).isNotEmpty()
 			.allSatisfy(error -> assertThat(new HashMap<>((Map<?, ?>) error).get("field")).isEqualTo(field));
@@ -289,6 +518,17 @@ class RegistrationTest extends AbstractAccountTest {
 
 	private int count(String table) {
 		return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+	}
+
+	private void mailServerFails(int probability) {
+		mailpit.put().uri("/chaos").contentType(MediaType.APPLICATION_JSON)
+			.body(Map.of("Sender", Map.of("ErrorCode", 451, "Probability", probability))).retrieve().toBodilessEntity();
+	}
+
+	private String codeSentTo(String email) {
+		var code = Pattern.compile("\\b[0-9]{6}\\b").matcher(lastMailTo(email));
+		assertThat(code.find()).as("a code of six digits").isTrue();
+		return code.group();
 	}
 
 	/** Subject and text of the newest one. */
