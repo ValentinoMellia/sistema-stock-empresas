@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(controllers = ApiExceptionHandlerTest.FailingController.class)
-@Import(ApiExceptionHandlerTest.FailingController.class)
+@Import({ SecurityConfig.class, ApiExceptionHandlerTest.FailingController.class })
 @ExtendWith(OutputCaptureExtension.class)
 @WithMockUser
 class ApiExceptionHandlerTest {

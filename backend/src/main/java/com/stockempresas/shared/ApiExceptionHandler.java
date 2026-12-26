@@ -13,6 +13,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -22,7 +24,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * The only place that builds an error response. The base class already recognizes the
- * errors of Spring MVC.
+ * errors of Spring MVC; the security filters send theirs here too (see SecurityConfig).
  */
 @RestControllerAdvice
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
@@ -43,6 +45,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(AccessDeniedException.class)
 	ResponseEntity<Object> notAllowed(AccessDeniedException ex, WebRequest request) {
 		return send(ex, ErrorCode.NOT_ALLOWED, request);
+	}
+
+	@ExceptionHandler(CsrfException.class)
+	ResponseEntity<Object> invalidCsrf(CsrfException ex, WebRequest request) {
+		return send(ex, ErrorCode.INVALID_CSRF, request);
+	}
+
+	@ExceptionHandler(RequestRejectedException.class)
+	ResponseEntity<Object> rejectedByTheFirewall(RequestRejectedException ex, WebRequest request) {
+		return send(ex, ErrorCode.VALIDATION_ERROR, request);
 	}
 
 	@ExceptionHandler(Exception.class)
