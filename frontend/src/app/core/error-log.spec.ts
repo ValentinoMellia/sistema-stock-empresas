@@ -1,4 +1,9 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpErrorResponse,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -78,6 +83,15 @@ describe('the console', () => {
     written.mockClear();
 
     TestBed.inject(ErrorHandler).handleError(error);
+
+    expect(written).not.toHaveBeenCalled();
+  });
+
+  it('does not get the answer hidden inside another error, as httpResource does', () => {
+    const answer = new HttpErrorResponse({ status: 409, error: { detail: 'internal detail' } });
+    const wrapped = new Error('Resource', { cause: new Error('again', { cause: answer }) });
+
+    TestBed.inject(ErrorHandler).handleError(wrapped);
 
     expect(written).not.toHaveBeenCalled();
   });

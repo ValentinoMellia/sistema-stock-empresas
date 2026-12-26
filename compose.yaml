@@ -46,7 +46,6 @@ services:
     build: ./frontend
     ports:
       - "127.0.0.1:8081:8080"
-    # nginx does not start if it cannot find the name of the backend.
     depends_on:
       - backend
 

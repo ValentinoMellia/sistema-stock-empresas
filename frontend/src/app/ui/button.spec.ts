@@ -18,6 +18,12 @@ class Screen {
   }
 }
 
+@Component({
+  imports: [Button],
+  template: `<button appButton type="button" [disabled]="true">Mandar</button>`,
+})
+class OffScreen {}
+
 describe('Button', () => {
   it('sends once although it is clicked twice', async () => {
     const fixture = TestBed.createComponent(Screen);
@@ -29,6 +35,13 @@ describe('Button', () => {
     button.click();
 
     expect(fixture.componentInstance.sent).toBe(1);
+  });
+
+  it('respects a screen that turns it off for another reason', async () => {
+    const fixture = TestBed.createComponent(OffScreen);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('button').disabled).toBe(true);
   });
 
   it('works again when the operation ends', async () => {

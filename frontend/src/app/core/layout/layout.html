@@ -7,7 +7,12 @@
 </header>
 <nav aria-label="Menú principal">
   @for (place of places(); track place.path) {
-    <a [routerLink]="place.path" routerLinkActive ariaCurrentWhenActive="page">
+    <a
+      [routerLink]="place.path"
+      routerLinkActive
+      [routerLinkActiveOptions]="{ exact: place.path === '/' }"
+      ariaCurrentWhenActive="page"
+    >
       <app-icon [name]="place.icon" />
       {{ place.label }}
     </a>

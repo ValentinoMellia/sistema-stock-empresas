@@ -2,14 +2,15 @@ import { Component, booleanAttribute, input } from '@angular/core';
 
 /**
  * Dresses a real button or link, so the keyboard and the forms work as in any page.
- * While it is working it cannot be pressed again: that stops the double click.
+ * While it is working it cannot be pressed again: that stops the double click. Only for buttons,
+ * because a link cannot be turned off.
  */
 @Component({
   selector: 'button[appButton], a[appButton]',
   host: {
     '[class.secondary]': "appButton() === 'secondary'",
     '[class.danger]': 'danger()',
-    '[attr.disabled]': "working() ? '' : null",
+    '[attr.disabled]': "disabled() || working() ? '' : null",
   },
   template: '<ng-content />',
   styles: `
@@ -50,5 +51,6 @@ import { Component, booleanAttribute, input } from '@angular/core';
 export class Button {
   readonly appButton = input<'' | 'secondary'>('');
   readonly danger = input(false, { transform: booleanAttribute });
+  readonly disabled = input(false, { transform: booleanAttribute });
   readonly working = input(false, { transform: booleanAttribute });
 }

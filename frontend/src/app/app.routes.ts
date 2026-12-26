@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { PageState } from './ui/page-state';
+import { NotFound } from './not-found';
 import { Start } from './start';
 
 // Angular replaces this name with "false" in the final build, which removes the page of the pieces.
@@ -10,5 +10,5 @@ export const routes: Routes = [
   ...(ngDevMode
     ? [{ path: 'pieces', loadComponent: () => import('./pieces/pieces').then((m) => m.Pieces) }]
     : []),
-  { path: '**', component: PageState, data: { kind: 'not-found' } },
+  { path: '**', component: NotFound },
 ];

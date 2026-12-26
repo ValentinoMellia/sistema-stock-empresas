@@ -21,10 +21,17 @@ export const logApiErrors: HttpInterceptorFn = (request, next) =>
     }),
   );
 
+/** httpResource hides the answer inside another error, as its cause. */
+function carriesAnAnswer(error: unknown): boolean {
+  return (
+    error instanceof HttpErrorResponse || (error instanceof Error && carriesAnAnswer(error.cause))
+  );
+}
+
 /** Angular would print the whole answer of a request that no screen handled. It was already logged. */
 export class SafeErrorHandler extends ErrorHandler {
   override handleError(error: unknown): void {
-    if (!(error instanceof HttpErrorResponse)) {
+    if (!carriesAnAnswer(error)) {
       super.handleError(error);
     }
   }

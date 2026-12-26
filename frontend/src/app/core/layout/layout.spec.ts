@@ -6,6 +6,7 @@ import { Layout, Place } from './layout';
 @Component({ template: '' })
 class Empty {}
 
+const HOME: Place = { label: 'Inicio', icon: 'home', path: '/' };
 const STOCK: Place = { label: 'Stock', icon: 'stock', path: '/stock' };
 const SHIPMENTS: Place = { label: 'Envíos', icon: 'shipments', path: '/shipments' };
 
@@ -40,5 +41,14 @@ describe('Layout', () => {
     await fixture.whenStable();
 
     expect(links().map((link) => link.getAttribute('aria-current'))).toEqual(['page', null]);
+  });
+
+  it('does not mark the first page while the person is in another place', async () => {
+    const { fixture, links } = await createLayout([HOME, STOCK]);
+
+    await TestBed.inject(Router).navigateByUrl('/stock');
+    await fixture.whenStable();
+
+    expect(links().map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page']);
   });
 });
