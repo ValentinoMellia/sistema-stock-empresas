@@ -22,6 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -87,6 +88,30 @@ class ApiExceptionHandlerTest {
 		assertProblem(get("/test/products"), HttpStatus.METHOD_NOT_ALLOWED, "UNEXPECTED_ERROR");
 	}
 
+	@Test
+	@WithAnonymousUser
+	void asksToSignInOnEveryRouteWithoutCreatingASession() {
+		for (String uri : new String[] { "/test/conflict", "/test/nothing", "/login", "/logout" }) {
+			var result = get(uri);
+
+			assertProblem(result, HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED");
+			assertThat(result.getRequest().getSession(false)).isNull();
+			assertThat(result.getResponse().getCookies()).isEmpty();
+		}
+	}
+
+	@Test
+	void rejectsAPostWithAMissingOrWrongCsrfToken() {
+		assertProblem(mvc.post().uri("/test/products").exchange(), HttpStatus.FORBIDDEN, "INVALID_CSRF");
+		assertProblem(mvc.post().uri("/test/products").with(csrf().useInvalidToken()).exchange(),
+				HttpStatus.FORBIDDEN, "INVALID_CSRF");
+	}
+
+	@Test
+	void answersARequestRejectedByTheFirewall() {
+		assertProblem(get("/test/conflict;x=1"), HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+	}
+
 	private MvcTestResult get(String uri) {
 		return mvc.get().uri(uri).exchange();
 	}
@@ -98,7 +123,7 @@ class ApiExceptionHandlerTest {
 
 	/** Checks what every error of the API must have and returns the body. */
 	@SuppressWarnings("unchecked")
-	static Map<String, Object> assertProblem(MvcTestResult result, HttpStatus status, String code) {
+	private static Map<String, Object> assertProblem(MvcTestResult result, HttpStatus status, String code) {
 		assertThat(result).hasStatus(status).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
 		Map<String, Object> body = (Map<String, Object>) assertThat(result).bodyJson().convertTo(Map.class).actual();
 		assertThat(body).containsEntry("code", code)
