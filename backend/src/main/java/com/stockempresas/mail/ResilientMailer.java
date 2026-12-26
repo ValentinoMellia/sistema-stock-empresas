@@ -1,7 +1,5 @@
 package com.stockempresas.mail;
 
-import java.util.Arrays;
-
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -9,7 +7,8 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
-import jakarta.mail.SendFailedException;
+import jakarta.mail.MessagingException;
+import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
@@ -29,6 +28,10 @@ class ResilientMailer implements Mailer {
 
 	private static final Logger log = LoggerFactory.getLogger(ResilientMailer.class);
 
+	private static final int NONE = -1;
+
+	private static final int SERVICE_CLOSING = 421;
+
 	private final Mailer delegate;
 	private final Retry retry;
 
@@ -40,7 +43,7 @@ class ResilientMailer implements Mailer {
 			.maxAttempts(properties.maxAttempts())
 			.intervalFunction(
 					IntervalFunction.ofExponentialRandomBackoff(properties.firstWait(), 2, properties.jitter()))
-			.retryOnException(ex -> ex instanceof MailException && !isRejected(ex))
+			.retryOnException(ex -> ex instanceof MailException && !isPermanent(ex))
 			.build());
 		this.breaker = CircuitBreaker.of("mail", CircuitBreakerConfig.custom()
 			.slidingWindowSize(properties.windowSize())
@@ -50,7 +53,7 @@ class ResilientMailer implements Mailer {
 			.waitDurationInOpenState(properties.openWait())
 			.permittedNumberOfCallsInHalfOpenState(properties.halfOpenCalls())
 			// If they counted, made up addresses would cut the mail for everybody.
-			.ignoreException(ResilientMailer::isRejected)
+			.ignoreException(ResilientMailer::isAboutTheRecipient)
 			.build());
 	}
 
@@ -65,14 +68,31 @@ class ResilientMailer implements Mailer {
 		}
 	}
 
-	/** The address is wrong, not the service: sending it again would fail the same way. */
-	private static boolean isRejected(Throwable ex) {
-		if (ex instanceof MailSendException failed) {
-			return Arrays.stream(failed.getMessageExceptions())
-				.anyMatch(cause -> cause instanceof SendFailedException refused && refused.getInvalidAddresses() != null
-						&& refused.getInvalidAddresses().length > 0);
+	/**
+	 * The address is the problem, not the service. 421 is the exception: it answers a recipient, but
+	 * says that the server is closing.
+	 */
+	private static boolean isAboutTheRecipient(Throwable ex) {
+		int code = refusalOfTheRecipient(ex);
+		return ex instanceof MailParseException || (code != NONE && code != SERVICE_CLOSING);
+	}
+
+	/** Sending it again would fail the same way. A 4xx refusal can pass later. */
+	private static boolean isPermanent(Throwable ex) {
+		return ex instanceof MailParseException || refusalOfTheRecipient(ex) >= 500;
+	}
+
+	// The SMTP code the server gave to the recipient, or NONE if it did not refuse it.
+	private static int refusalOfTheRecipient(Throwable ex) {
+		if (ex instanceof MailSendException failed && failed.getMessageExceptions().length > 0) {
+			for (Exception cause = failed.getMessageExceptions()[0]; cause instanceof MessagingException chained;
+					cause = chained.getNextException()) {
+				if (chained instanceof SMTPAddressFailedException refused) {
+					return refused.getReturnCode();
+				}
+			}
 		}
-		return ex instanceof MailParseException;
+		return NONE;
 	}
 
 	// Only the class name: the messages can carry the address.

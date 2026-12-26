@@ -76,6 +76,24 @@ class ResilientMailerTest {
 	}
 
 	@Test
+	void retriesARecipientRefusedForNow() {
+		server.answer("RCPT", "450 4.2.0 try later");
+
+		withMailer(mailer -> assertUnavailable(mailer, RECIPIENT));
+
+		assertThat(server.connections()).isEqualTo(3);
+	}
+
+	@Test
+	void doesNotRetryAFullMailboxAnsweredAsPermanent() {
+		server.answer("RCPT", "552 5.2.2 mailbox full");
+
+		withMailer(mailer -> assertUnavailable(mailer, RECIPIENT));
+
+		assertThat(server.connections()).isEqualTo(1);
+	}
+
+	@Test
 	void doesNotRetryAnAddressThatIsNotValid() {
 		withMailer(mailer -> assertUnavailable(mailer, "without-a-domain"));
 

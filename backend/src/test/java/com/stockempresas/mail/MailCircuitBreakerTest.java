@@ -12,6 +12,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -101,6 +103,49 @@ class MailCircuitBreakerTest {
 		// One connection for each rejected mail: none was retried.
 		assertThat(server.connections()).isEqualTo(21);
 		assertThat(server.delivered()).isEqualTo(1);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "450 4.1.2 domain not found", "451 4.7.1 greylisted", "452 4.2.2 mailbox full",
+			"552 5.2.2 mailbox full" })
+	void aRefusedRecipientDoesNotOpenItWhateverTheCode(String refusal) {
+		withMailer(mailer -> {
+			server.answer("RCPT", refusal);
+			for (int i = 0; i < 12; i++) {
+				assertUnavailable(mailer);
+			}
+			server.answerAsUsual();
+
+			send(mailer);
+		});
+
+		assertThat(server.delivered()).isEqualTo(1);
+	}
+
+	@Test
+	void aServerClosingTheServiceCountsAsAFailureOfTheServer() {
+		server.answer("RCPT", "421 4.3.2 closing the channel");
+
+		withMailer(mailer -> {
+			for (int i = 0; i < 12; i++) {
+				assertUnavailable(mailer);
+			}
+		}, "app.mail.max-attempts=1");
+
+		assertThat(server.connections()).isEqualTo(10);
+	}
+
+	@Test
+	void aFailureAfterTheRecipientWasAcceptedCountsAsAFailureOfTheServer() {
+		server.answer("END", "451 4.3.0 the queue is broken");
+
+		withMailer(mailer -> {
+			for (int i = 0; i < 12; i++) {
+				assertUnavailable(mailer);
+			}
+		}, "app.mail.max-attempts=1");
+
+		assertThat(server.connections()).isEqualTo(10);
 	}
 
 	private void withMailer(Consumer<Mailer> test, String... properties) {

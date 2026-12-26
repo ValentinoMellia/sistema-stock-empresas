@@ -8,6 +8,10 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** A mail server on a random port that fails on demand and counts what reaches it. */
@@ -17,6 +21,8 @@ final class FakeSmtpServer implements AutoCloseable {
 	private final AtomicInteger connections = new AtomicInteger();
 	private final AtomicInteger delivered = new AtomicInteger();
 	private final AtomicInteger connectionsToDrop = new AtomicInteger();
+	private final Map<String, String> answers = new ConcurrentHashMap<>();
+	private final List<String> received = new CopyOnWriteArrayList<>();
 	private volatile boolean rejectingRecipients;
 
 	FakeSmtpServer() throws IOException {
@@ -40,6 +46,22 @@ final class FakeSmtpServer implements AutoCloseable {
 
 	void acceptRecipients() {
 		rejectingRecipients = false;
+	}
+
+	/**
+	 * Replaces the reply to a command: EHLO, AUTH, RCPT, DATA, or END for the one after the content.
+	 */
+	void answer(String command, String reply) {
+		answers.put(command, reply);
+	}
+
+	void answerAsUsual() {
+		answers.clear();
+	}
+
+	/** Every line the clients sent. */
+	List<String> received() {
+		return received;
 	}
 
 	int connections() {
@@ -69,25 +91,37 @@ final class FakeSmtpServer implements AutoCloseable {
 		var out = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.US_ASCII);
 		reply(out, "220 fake");
 		for (String line = in.readLine(); line != null; line = in.readLine()) {
-			if (line.startsWith("RCPT") && rejectingRecipients) {
+			received.add(line);
+			String command = line.split(" ", 2)[0];
+			if (command.equals("RCPT") && rejectingRecipients) {
 				reply(out, "550 5.1.1 unknown recipient " + line.substring(line.indexOf('<')));
 			}
-			else if (line.equals("DATA")) {
-				reply(out, "354 go on");
-				while (!".".equals(in.readLine())) {
-					// The content does not matter here.
+			else if (command.equals("DATA")) {
+				String answer = answers.getOrDefault("DATA", "354 go on");
+				reply(out, answer);
+				if (answer.startsWith("354")) {
+					readContent(in, out);
 				}
-				delivered.incrementAndGet();
-				reply(out, "250 accepted");
 			}
-			else if (line.equals("QUIT")) {
+			else if (command.equals("QUIT")) {
 				reply(out, "221 bye");
 				return;
 			}
 			else {
-				reply(out, "250 ok");
+				reply(out, answers.getOrDefault(command, "250 ok"));
 			}
 		}
+	}
+
+	private void readContent(BufferedReader in, PrintWriter out) throws IOException {
+		while (!".".equals(in.readLine())) {
+			// The content does not matter here.
+		}
+		String answer = answers.getOrDefault("END", "250 accepted");
+		if (answer.startsWith("250")) {
+			delivered.incrementAndGet();
+		}
+		reply(out, answer);
 	}
 
 	private static void reply(PrintWriter out, String line) {
