@@ -1,5 +1,6 @@
 package com.stockempresas.account;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import jakarta.persistence.Entity;
@@ -35,6 +36,10 @@ class AppUser {
 
 	private Instant emailConfirmedAt;
 
+	private int failedAttempts;
+
+	private Instant lockedUntil;
+
 	private boolean active;
 
 	protected AppUser() {
@@ -62,6 +67,22 @@ class AppUser {
 
 	boolean companySuspended() {
 		return company != null && company.suspended();
+	}
+
+	/** How long this person still has to wait, or zero. */
+	Duration waitAt(Instant now) {
+		return lockedUntil == null || !lockedUntil.isAfter(now) ? Duration.ZERO : Duration.between(now, lockedUntil);
+	}
+
+	void recordFailure(Instant now, LockoutProperties lockout) {
+		failedAttempts++;
+		Duration wait = lockout.waitAfter(failedAttempts);
+		lockedUntil = wait.isZero() ? null : now.plus(wait);
+	}
+
+	void forgetFailures() {
+		failedAttempts = 0;
+		lockedUntil = null;
 	}
 
 	SignedInUser toSignedInUser() {

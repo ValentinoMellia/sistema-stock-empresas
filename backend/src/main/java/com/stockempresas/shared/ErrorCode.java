@@ -14,6 +14,7 @@ public enum ErrorCode {
 	INVALID_CSRF(HttpStatus.FORBIDDEN, "Actualizá la página."),
 	NOT_FOUND(HttpStatus.NOT_FOUND, "No lo encontramos."),
 	VERSION_CONFLICT(HttpStatus.CONFLICT, "Otra persona lo modificó. Mirá cómo quedó."),
+	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "Esperá un momento y probá de nuevo."),
 	UNEXPECTED_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "No pudimos completar la operación. Probá de nuevo.");
 
 	private final HttpStatus status;

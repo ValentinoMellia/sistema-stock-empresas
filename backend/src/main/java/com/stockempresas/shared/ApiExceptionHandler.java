@@ -35,7 +35,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(BusinessException.class)
 	ResponseEntity<Object> business(BusinessException ex, WebRequest request) {
 		ProblemDetail problem = problem(ex.code(), ex.code().status(), ex.getMessage(), ex.data());
-		return send(ex, problem, new HttpHeaders(), request);
+		HttpHeaders headers = new HttpHeaders();
+		if (ex instanceof TooManyRequestsException tooMany) {
+			headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(tooMany.retryAfterSeconds()));
+		}
+		return send(ex, problem, headers, request);
 	}
 
 	@ExceptionHandler(AuthenticationException.class)
