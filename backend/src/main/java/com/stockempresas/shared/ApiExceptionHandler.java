@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -65,6 +66,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(RequestRejectedException.class)
 	ResponseEntity<Object> rejectedByTheFirewall(RequestRejectedException ex, WebRequest request) {
+		return send(ex, ErrorCode.VALIDATION_ERROR, request);
+	}
+
+	// Tomcat throws it when the parameters cannot be read, such as "%ZZ". Its message repeats what was sent.
+	@ExceptionHandler(InvalidParameterException.class)
+	ResponseEntity<Object> unreadableParameters(InvalidParameterException ex, WebRequest request) {
 		return send(ex, ErrorCode.VALIDATION_ERROR, request);
 	}
 

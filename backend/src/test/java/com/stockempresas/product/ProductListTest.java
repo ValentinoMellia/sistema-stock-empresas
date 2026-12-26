@@ -3,7 +3,9 @@ package com.stockempresas.product;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.Socket;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -18,7 +20,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+
+import tools.jackson.databind.json.JsonMapper;
 
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
@@ -212,6 +218,18 @@ class ProductListTest extends AbstractApiTest {
 		assertThat(wrongField(list(query))).isEqualTo(field);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "?q=%ZZ", "?q=%C3", "?=1" })
+	void rejectsAMalformedQueryStringWithoutLoggingAnError(String query, CapturedOutput output) throws IOException {
+		String response = sendAsWritten(PRODUCTS + query);
+
+		assertThat(response).startsWith("HTTP/1.1 400").contains("Content-Type: application/problem+json");
+		assertThat(new JsonMapper().readValue(response.substring(response.indexOf("\r\n\r\n") + 4), Map.class))
+			.containsEntry("code", "VALIDATION_ERROR")
+			.containsEntry("errors", List.of());
+		assertThat(output).doesNotContain(" ERROR ", "InvalidParameterException");
+	}
+
 	@Test
 	void acceptsTheLargestPageAndSize() {
 		products(1);
@@ -243,6 +261,16 @@ class ProductListTest extends AbstractApiTest {
 
 		assertThat(new Browser(port).get(PRODUCTS).error()).isEqualTo("401 SESSION_REQUIRED");
 		assertThat(platform.get(PRODUCTS).error()).isEqualTo("403 NOT_ALLOWED");
+	}
+
+	// java.net.URI refuses "%ZZ", so the request is written byte by byte. With HTTP/1.0 the body is not chunked.
+	private String sendAsWritten(String target) throws IOException {
+		try (var socket = new Socket("localhost", port)) {
+			String request = "GET " + target + " HTTP/1.0\r\nHost: localhost\r\nCookie: JSESSIONID="
+					+ browser.cookie("JSESSIONID") + "\r\n\r\n";
+			socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+			return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		}
 	}
 
 	private Object wrongField(Answer answer) {
