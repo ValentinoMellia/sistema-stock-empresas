@@ -4,6 +4,8 @@ import java.util.Arrays;
 
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
@@ -16,8 +18,12 @@ import org.springframework.mail.MailParseException;
 import org.springframework.mail.MailSendException;
 
 /**
- * Retries the failures of the mail server and answers every failure with the same error. The
- * original exception stays here: its message can carry the address, and the API logs what it gets.
+ * Retries the failures of the mail server, stops calling it for a while when too many calls fail,
+ * and answers every failure with the same error. The original exception stays here: its message
+ * can carry the address, and the API logs what it gets.
+ *
+ * <p>The retry goes around the circuit breaker, so every attempt counts as a call. With the
+ * circuit open there is nothing to retry: its exception is not a mail one.
  */
 class ResilientMailer implements Mailer {
 
@@ -25,6 +31,8 @@ class ResilientMailer implements Mailer {
 
 	private final Mailer delegate;
 	private final Retry retry;
+
+	private final CircuitBreaker breaker;
 
 	ResilientMailer(Mailer delegate, MailerProperties properties) {
 		this.delegate = delegate;
@@ -34,12 +42,22 @@ class ResilientMailer implements Mailer {
 					IntervalFunction.ofExponentialRandomBackoff(properties.firstWait(), 2, properties.jitter()))
 			.retryOnException(ex -> ex instanceof MailException && !isRejected(ex))
 			.build());
+		this.breaker = CircuitBreaker.of("mail", CircuitBreakerConfig.custom()
+			.slidingWindowSize(properties.windowSize())
+			// By default it waits for 100 calls before judging.
+			.minimumNumberOfCalls(properties.windowSize())
+			.failureRateThreshold(properties.failureRate())
+			.waitDurationInOpenState(properties.openWait())
+			.permittedNumberOfCallsInHalfOpenState(properties.halfOpenCalls())
+			// If they counted, made up addresses would cut the mail for everybody.
+			.ignoreException(ResilientMailer::isRejected)
+			.build());
 	}
 
 	@Override
 	public void send(String recipient, String subject, String text) {
 		try {
-			retry.executeRunnable(() -> delegate.send(recipient, subject, text));
+			retry.executeRunnable(() -> breaker.executeRunnable(() -> delegate.send(recipient, subject, text)));
 		}
 		catch (RuntimeException ex) {
 			log.warn("Mail not sent. failure={}", kindOf(ex));

@@ -38,6 +38,10 @@ final class FakeSmtpServer implements AutoCloseable {
 		rejectingRecipients = true;
 	}
 
+	void acceptRecipients() {
+		rejectingRecipients = false;
+	}
+
 	int connections() {
 		return connections.get();
 	}
