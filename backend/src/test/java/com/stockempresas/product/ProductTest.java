@@ -90,6 +90,34 @@ class ProductTest extends AbstractApiTest {
 	}
 
 	@Test
+	void rejectsACodeOrABarcodeThatTheCompanyAlreadyUses() {
+		create("{" + COLA + ",\"initialStock\":50}");
+		var before = rows();
+
+		assertThat(create("{\"code\":\"G-225\",\"name\":\"Otra\",\"initialStock\":7}").error()).isEqualTo("409 CODE_TAKEN");
+		assertThat(create("{\"code\":\"OTRO\",\"name\":\"Otra\",\"barcode\":\"4006381333931\",\"initialStock\":7}").error())
+			.isEqualTo("409 BARCODE_TAKEN");
+
+		assertThat(rows()).isEqualTo(before);
+		assertThat(count("stock_movement")).isEqualTo(1);
+	}
+
+	// Both have already arrived when the first one saves: asking before saving would let the two through.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			409 CODE_TAKEN    | {"code":"A","name":"A","initialStock":5} | {"code":"A","name":"B","initialStock":5}
+			409 BARCODE_TAKEN | {"code":"A","name":"A","barcode":"96385074","initialStock":5} | {"code":"B","name":"B","barcode":"96385074","initialStock":5}
+			""")
+	void keepsOnlyOneOfTwoSimultaneousProducts(String error, String one, String other) {
+		var answers = overlapping("LOCK TABLE product IN SHARE MODE", () -> create(one), () -> create(other));
+
+		assertThat(answers).filteredOn(answer -> answer.status() == 201).hasSize(1);
+		assertThat(answers).filteredOn(answer -> answer.status() != 201).extracting(Answer::error).containsExactly(error);
+		assertThat(count("product")).isEqualTo(1);
+		assertThat(count("stock_movement")).isEqualTo(1);
+	}
+
+	@Test
 	void letsTwoCompaniesUseTheSameCodeAndBarcode() {
 		var mine = create("{" + COLA + "}");
 		var theirs = browserOfAnotherCompany().send("POST", PRODUCTS, "{" + COLA + "}");

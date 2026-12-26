@@ -2,6 +2,8 @@ package com.stockempresas.product;
 
 import java.time.Clock;
 
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,7 @@ class ProductService {
 	Product create(SignedInUser user, CreateProductRequest request) {
 		Product product = products.save(new Product(user.companyId(), request.code(), request.name(),
 				request.barcode(), request.initialStock()));
+		flush();
 		// The database does not accept a movement of zero units.
 		if (product.stock() > 0) {
 			movements.save(new StockMovement(product, MovementType.INITIAL_STOCK, product.stock(), user.id(),
@@ -44,6 +47,26 @@ class ProductService {
 	Product find(SignedInUser user, Long id) {
 		return products.findByIdAndCompanyId(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/**
+	 * Sends the changes to the database now. It decides if a code is repeated: when two people save
+	 * the same one at once, asking before saving would answer "free" to both.
+	 */
+	private void flush() {
+		try {
+			products.flush();
+		}
+		catch (DataIntegrityViolationException ex) {
+			String constraint = ex.getCause() instanceof ConstraintViolationException broken ? broken.getConstraintName() : null;
+			if ("product_company_id_code_key".equals(constraint)) {
+				throw new BusinessException(ErrorCode.CODE_TAKEN);
+			}
+			if ("product_company_id_barcode_key".equals(constraint)) {
+				throw new BusinessException(ErrorCode.BARCODE_TAKEN);
+			}
+			throw ex;
+		}
 	}
 
 }

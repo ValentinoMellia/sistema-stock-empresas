@@ -9,6 +9,8 @@ interface ProductRepository extends Repository<Product, Long> {
 
 	Product save(Product product);
 
+	void flush();
+
 	Optional<Product> findByIdAndCompanyId(Long id, Long companyId);
 
 }
