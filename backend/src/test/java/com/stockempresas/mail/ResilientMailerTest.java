@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
@@ -210,6 +212,23 @@ class ResilientMailerTest {
 		assertThat(server.received()).anyMatch(line -> line.startsWith("AUTH") && line.contains(credentials));
 		assertThat(output).contains("Mail not sent. failure=AuthenticationFailedException");
 		assertThat(output).doesNotContain(PASSWORD, credentials);
+	}
+
+	// The same rule as for a recipient: Angus would cut the first one into "admin".
+	@ParameterizedTest
+	@ValueSource(strings = { "\u0161dmin@x.example", "g:a@x.example,b@y.example;" })
+	void doesNotStartWithASenderThatIsNotOnePlainAddress(String from) {
+		Mailers.against(server.port())
+			.withPropertyValues("MAIL_FROM=" + from)
+			.run(context -> assertThat(context.getStartupFailure())
+				.hasRootCauseMessage("MAIL_FROM is not a valid mail address")
+				.satisfies(failure -> assertThat(stackTraceOf(failure)).doesNotContain(from)));
+	}
+
+	private static String stackTraceOf(Throwable failure) {
+		var trace = new StringWriter();
+		failure.printStackTrace(new PrintWriter(trace));
+		return trace.toString();
 	}
 
 	@Test

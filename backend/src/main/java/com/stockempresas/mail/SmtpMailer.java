@@ -30,12 +30,16 @@ class SmtpMailer implements Mailer {
 
 	// At startup: a wrong MAIL_FROM would otherwise fail every mail. The value stays out of the error.
 	private static String validSender(String from) {
+		String problem = "MAIL_FROM is not a valid mail address";
+		if (!PLAIN_ADDRESS.matcher(from).matches()) {
+			throw new IllegalStateException(problem);
+		}
 		try {
 			new InternetAddress(from).validate();
 			return from;
 		}
 		catch (AddressException ex) {
-			throw new IllegalStateException("MAIL_FROM is not a valid mail address");
+			throw new IllegalStateException(problem);
 		}
 	}
 
