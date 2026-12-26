@@ -1,0 +1,33 @@
+package com.stockempresas.shared;
+
+import org.springframework.http.HttpStatus;
+
+/** Fixed codes of the API. The screen translates each one into a message. */
+public enum ErrorCode {
+
+	VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "Hay datos para corregir."),
+	SESSION_REQUIRED(HttpStatus.UNAUTHORIZED, "Volvé a ingresar."),
+	NOT_ALLOWED(HttpStatus.FORBIDDEN, "No tenés permiso para hacer esto."),
+	INVALID_CSRF(HttpStatus.FORBIDDEN, "Actualizá la página."),
+	NOT_FOUND(HttpStatus.NOT_FOUND, "No lo encontramos."),
+	VERSION_CONFLICT(HttpStatus.CONFLICT, "Otra persona lo modificó. Mirá cómo quedó."),
+	UNEXPECTED_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "No pudimos completar la operación. Probá de nuevo.");
+
+	private final HttpStatus status;
+	private final String detail;
+
+	ErrorCode(HttpStatus status, String detail) {
+		this.status = status;
+		this.detail = detail;
+	}
+
+	public HttpStatus status() {
+		return status;
+	}
+
+	/** Detail used when nobody gives a more precise one. */
+	public String detail() {
+		return detail;
+	}
+
+}
