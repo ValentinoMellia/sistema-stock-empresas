@@ -35,6 +35,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
 
 @Testcontainers
@@ -357,6 +358,26 @@ class RegistrationTest extends AbstractAccountTest {
 			.map(CompletableFuture::supplyAsync).toList().stream().map(CompletableFuture::join).toList();
 
 		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(204, 401);
+	}
+
+	// The registration replaces the account after the sign in found it and before it decides.
+	@ParameterizedTest
+	@ValueSource(strings = { PASSWORD, "wrong-password" })
+	void signingInToAnAccountReplacedMeanwhileAnswersLikeAnUnknownEmail(String password) {
+		register(CUIT, PEDRO, PASSWORD);
+		var visitor = new Browser(port);
+		var unknown = new HashMap<>(visitor.signIn("nobody@prueba.example", password).body());
+		List<Integer> replacements = new ArrayList<>();
+		whenMatching(() -> replacements.add(register(CUIT, PEDRO, "second-password").status()));
+
+		var answer = visitor.signIn(PEDRO, password);
+
+		assertThat(replacements).containsExactly(202);
+		assertThat(answer.error()).isEqualTo("401 BAD_CREDENTIALS");
+		unknown.remove("traceId");
+		assertThat(answer.body()).containsAllEntriesOf(unknown).hasSize(unknown.size() + 1);
+		assertThat(visitor.cookie("JSESSIONID")).isNull();
+		assertThat(jdbc.queryForObject("SELECT failed_attempts FROM app_user WHERE email = ?", Integer.class, PEDRO)).isZero();
 	}
 
 	@Test
