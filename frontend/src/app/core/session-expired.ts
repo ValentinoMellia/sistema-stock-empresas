@@ -9,11 +9,13 @@ import { Session } from './session';
 export const leaveWhenExpired: HttpInterceptorFn = (request, next) => {
   const session = inject(Session);
   const router = inject(Router);
+  const asker = session.user();
   return next(request).pipe(
     tap({
       error: (error: unknown) => {
-        // Without a user it is only the first question. It also ignores the second of two failures.
-        if (apiErrorOf(error)?.code === 'SESSION_REQUIRED' && session.user()) {
+        // Without a person it is only the first question. A late answer to who left does not count.
+        const stillHere = asker !== null && asker === session.user();
+        if (apiErrorOf(error)?.code === 'SESSION_REQUIRED' && stillHere) {
           session.expire();
           router.navigate(['/sign-in'], { queryParams: { returnTo: router.url } });
         }

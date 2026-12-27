@@ -64,17 +64,16 @@ describe('SignIn', () => {
     await vi.waitFor(() => expect(router.url).toBe('/stock?page=2'));
   });
 
-  it('never leaves the web, whatever the address says', async () => {
-    const { server, router, button, fill } = await openSignIn(
-      '/sign-in?returnTo=https:%2F%2Fexample.com',
-    );
-    const here = window.location.href;
+  it.each([
+    ['https:%2F%2Fexample.com', '/https:'],
+    ['%2F%2Fexample.com', '/example.com'],
+  ])('never leaves the web, although the address says %s', async (outside, inside) => {
+    const { server, router, button, fill } = await openSignIn(`/sign-in?returnTo=${outside}`);
     fill();
     button.click();
     server.expectOne('/api/v1/session').flush(ANA);
 
-    await vi.waitFor(() => expect(router.url).not.toContain('/sign-in'));
-    expect(window.location.href).toBe(here);
+    await vi.waitFor(() => expect(router.url.startsWith(inside)).toBe(true));
   });
 
   it('sends nothing if something is missing, and goes to the first field', async () => {
@@ -106,6 +105,24 @@ describe('SignIn', () => {
     await stable();
 
     expect(element.querySelector('[role=alert]')?.textContent).toContain(message);
+  });
+
+  it('shows the errors of the server next to the field', async () => {
+    const { element, server, password, button, stable, fill } = await openSignIn();
+    fill();
+    button.click();
+    server.expectOne('/api/v1/session').flush(
+      {
+        code: 'VALIDATION_ERROR',
+        errors: [{ field: 'password', message: 'Falta la contraseña' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(password));
+    await stable();
+    expect(password.closest('app-field')?.textContent).toContain('Falta la contraseña');
+    expect(element.querySelector('[role=alert]')).toBeNull();
   });
 
   it('says why it asks again when the session ended by itself', async () => {

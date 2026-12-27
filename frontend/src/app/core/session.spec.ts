@@ -115,4 +115,19 @@ describe('the session', () => {
     expect(session.expired()).toBe(true);
     expect(session.user()).toBeNull();
   });
+
+  it('does not throw out the next person for a late answer to the previous one', async () => {
+    const { server, arrived, session } = await openWeb('/team');
+    (await question(server)).flush(user('ADMIN'));
+    await arrived;
+    session.signOut().catch(() => undefined);
+    const late = server.expectOne({ method: 'DELETE', url: ADDRESS });
+
+    const signedIn = session.signIn('beto@example.com', 'a made-up password');
+    server.expectOne({ method: 'POST', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+    await signedIn;
+    late.flush({ code: 'SESSION_REQUIRED' }, NO_SESSION);
+
+    expect(session.user()?.name).toBe('Beto');
+  });
 });

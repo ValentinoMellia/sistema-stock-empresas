@@ -25,5 +25,7 @@ export class Layout {
   readonly person = input.required<string>();
   readonly personRole = input.required<string>();
   readonly places = input.required<Place[]>();
+  /** Turns off the button to sign out while it works. */
+  readonly leaving = input(false);
   readonly signOut = output<void>();
 }

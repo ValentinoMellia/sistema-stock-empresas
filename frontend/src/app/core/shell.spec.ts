@@ -1,0 +1,111 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { App } from '../app';
+import { routes } from '../app.routes';
+import { Session } from './session';
+import { leaveWhenExpired } from './session-expired';
+
+const ADDRESS = '/api/v1/session';
+const ANA = { name: 'Ana', role: 'OPERATOR', company: 'Kiosco Don Pepe', sellsToCompanies: false };
+const PLATFORM = {
+  name: 'Sol',
+  role: 'PLATFORM_ADMIN',
+  company: null,
+  sellsToCompanies: false,
+};
+
+/** Opens the real addresses of the web. Without a person, the server says there is no session. */
+async function openWeb(address: string, person: object | null) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(withInterceptors([leaveWhenExpired])),
+      provideHttpClientTesting(),
+      provideRouter(routes, withComponentInputBinding()),
+    ],
+  });
+  const server = TestBed.inject(HttpTestingController);
+  const router = TestBed.inject(Router);
+  const fixture = TestBed.createComponent(App);
+  const arrived = router.navigateByUrl(address);
+  const question = await vi.waitFor(() => server.expectOne(ADDRESS));
+  if (person) {
+    question.flush(person);
+  } else {
+    question.flush({ code: 'SESSION_REQUIRED' }, { status: 401, statusText: 'Unauthorized' });
+  }
+  await arrived;
+  await fixture.whenStable();
+  const element: HTMLElement = fixture.nativeElement;
+  const signOut = () =>
+    [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('Salir'))!;
+  return { server, router, fixture, element, signOut, session: TestBed.inject(Session) };
+}
+
+describe('the frame of a signed in person', () => {
+  it.each(['/home', '/not-allowed'])('is closed to visitors in %s', async (address) => {
+    const { router, element } = await openWeb(address, null);
+
+    expect(router.url.startsWith('/sign-in')).toBe(true);
+    expect(element.querySelector('app-layout')).toBeNull();
+  });
+
+  it.each(['/', '/sign-in'])('takes the place of %s', async (address) => {
+    const { router, element } = await openWeb(address, ANA);
+
+    expect(router.url).toBe('/home');
+    expect(element.querySelector('app-layout')).not.toBeNull();
+  });
+
+  it('shows the presentation to a visitor', async () => {
+    const { router, element } = await openWeb('/', null);
+
+    expect(router.url).toBe('/');
+    expect(element.querySelector('h1')?.textContent).toContain('mirando el mismo pedido');
+  });
+
+  it.each([
+    [ANA, ['Kiosco Don Pepe', 'Ana', 'Operador']],
+    [PLATFORM, ['Pedidos y stock', 'Sol', 'Administrador de la plataforma']],
+  ])('says who is using it', async (person, texts) => {
+    const { element } = await openWeb('/home', person);
+
+    const side = element.querySelector('.side')?.textContent;
+    texts.forEach((text) => expect(side).toContain(text));
+  });
+
+  it('forgets the person when they sign out, and does it only once', async () => {
+    const { server, router, fixture, element, signOut, session } = await openWeb('/home', ANA);
+
+    signOut().click();
+    fixture.detectChanges();
+    signOut().click();
+    server.expectOne({ method: 'DELETE', url: ADDRESS }).flush(null);
+
+    await vi.waitFor(() => expect(router.url).toBe('/sign-in'));
+    await fixture.whenStable();
+    expect(session.user()).toBeNull();
+    expect(element.textContent).not.toContain('Ana');
+    expect(element.textContent).not.toContain('Tu sesión venció');
+  });
+
+  it('says so when it could not sign out, because the session is still open', async () => {
+    const { server, router, fixture, element, signOut, session } = await openWeb('/home', ANA);
+
+    signOut().click();
+    server
+      .expectOne({ method: 'DELETE', url: ADDRESS })
+      .flush({ code: 'UNEXPECTED_ERROR' }, { status: 500, statusText: 'Error' });
+    await vi.waitFor(() =>
+      expect(element.querySelector('[role=alert]')?.textContent).toContain(
+        'No pudimos completar la operación.',
+      ),
+    );
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/home');
+    expect(session.user()).not.toBeNull();
+    expect(signOut().disabled).toBe(false);
+  });
+});

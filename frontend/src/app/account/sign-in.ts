@@ -1,8 +1,16 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormField, FormRoot, email, form, required } from '@angular/forms/signals';
+import {
+  FormField,
+  FormRoot,
+  TreeValidationResult,
+  email,
+  form,
+  required,
+} from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorOf } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
+import { serverErrors } from '../core/form-errors';
 import { HOME } from '../core/guards';
 import { Session } from '../core/session';
 import { Banner } from '../ui/banner';
@@ -62,18 +70,20 @@ export class SignIn {
     { submission: { action: () => this.signIn(), onInvalid: focusFirstError } },
   );
 
-  private async signIn(): Promise<void> {
+  private async signIn(): Promise<TreeValidationResult> {
     const { email, password } = this.signInForm().value();
     this.error.set('');
     this.blocked.set(false);
     try {
       await this.session.signIn(email, password);
     } catch (error) {
+      const errors = serverErrors(this.signInForm, error);
       this.blocked.set(apiErrorOf(error)?.code === 'TOO_MANY_REQUESTS');
-      this.error.set(errorMessage(error));
-      return;
+      this.error.set(errors.length ? '' : errorMessage(error));
+      return errors;
     }
     // The router only knows addresses of this web, so a made-up one cannot take the person outside.
     await this.router.navigateByUrl(this.returnTo);
+    return undefined;
   }
 }

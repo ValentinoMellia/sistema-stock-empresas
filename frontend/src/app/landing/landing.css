@@ -46,6 +46,10 @@ h3 {
   color: var(--surface);
 }
 
+.hero a:focus-visible {
+  outline-color: var(--surface);
+}
+
 .hero .width {
   display: grid;
   grid-template-columns: 1.05fr 1fr;

@@ -33,8 +33,13 @@ export const routes: Routes = [
     canActivate: [signedInOnly],
     children: [
       { path: 'home', title: 'Inicio · Pedidos y stock', component: Home },
-      { path: 'not-allowed', component: PageState, data: { kind: 'not-allowed' } },
+      {
+        path: 'not-allowed',
+        title: 'Sin permiso · Pedidos y stock',
+        component: PageState,
+        data: { kind: 'not-allowed' },
+      },
     ],
   },
-  { path: '**', component: NotFound },
+  { path: '**', title: 'No encontrado · Pedidos y stock', component: NotFound },
 ];

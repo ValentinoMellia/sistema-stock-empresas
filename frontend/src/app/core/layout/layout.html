@@ -6,7 +6,7 @@
         {{ person() }}
         <span>{{ personRole() }}</span>
       </p>
-      <button type="button" (click)="signOut.emit()">Salir</button>
+      <button type="button" [disabled]="leaving()" (click)="signOut.emit()">Salir</button>
     </div>
   </header>
   <nav aria-label="Menú principal">
