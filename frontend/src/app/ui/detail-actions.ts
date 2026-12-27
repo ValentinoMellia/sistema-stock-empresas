@@ -17,6 +17,9 @@ export class DetailActions {
   readonly warning = signal(this.brought?.warning);
   readonly dialog = signal<string | null>(null);
 
+  /** The version that was in sight when the dialog was opened. */
+  private seen?: number;
+
   constructor(
     private readonly item: HttpResourceRef<{ version: number } | undefined>,
     private readonly address: () => string,
@@ -24,6 +27,7 @@ export class DetailActions {
 
   ask(dialog: string): void {
     this.forget();
+    this.seen = this.item.value()?.version;
     this.dialog.set(dialog);
   }
 
@@ -51,7 +55,7 @@ export class DetailActions {
 
   /** Only over what this person saw: if it changed since then, the server refuses it. */
   send(action: string, body: object = {}): Promise<unknown> {
-    const { version } = this.item.value()!;
+    const version = this.dialog() ? this.seen : this.item.value()?.version;
     return firstValueFrom(this.http.post(`${this.address()}/${action}`, { ...body, version }));
   }
 }

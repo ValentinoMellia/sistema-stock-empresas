@@ -26,6 +26,7 @@ let created = 0;
       #box
       [id]="id"
       [type]="type()"
+      [disabled]="disabled()"
       [attr.inputmode]="numeric() ? 'numeric' : decimal() ? 'decimal' : null"
       [attr.autocomplete]="autocomplete()"
       [value]="value()"
@@ -90,6 +91,7 @@ export class Field implements FormValueControl<string> {
   readonly error = input('');
   readonly errors = input<readonly ValidationError.WithOptionalFieldTree[]>([]);
   readonly touched = input(false);
+  readonly disabled = input(false);
   readonly touch = output<void>();
 
   protected readonly id = `field-${++created}`;

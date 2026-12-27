@@ -1,5 +1,14 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, input, output, signal, viewChild, viewChildren } from '@angular/core';
+import {
+  Component,
+  computed,
+  input,
+  model,
+  output,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { apiErrorOf, mayBeDone } from '../core/api-error.model';
 import { Problem, totalOf, wholeNumber } from '../core/basket';
 import { errorMessage } from '../core/error-messages';
@@ -46,6 +55,7 @@ import { Purchase, PurchaseLine } from './purchase.model';
                 [label]="'Vas a mandar de ' + row.line.name"
                 [value]="row.text"
                 [error]="row.problem"
+                [disabled]="working()"
                 (valueChange)="write(row.line, $event)"
               />
             </td>
@@ -63,7 +73,13 @@ import { Purchase, PurchaseLine } from './purchase.model';
       "
     >
       @if (purchase().actions.includes('reject')) {
-        <button appButton="secondary" danger type="button" (click)="act().ask('reject')">
+        <button
+          appButton="secondary"
+          danger
+          type="button"
+          [disabled]="working()"
+          (click)="act().ask('reject')"
+        >
           Rechazar
         </button>
       }
@@ -85,11 +101,14 @@ export class AnswerPurchase {
   readonly answered = output<string>();
 
   protected readonly money = moneyText;
-  /** Only what was changed: the rest is what they asked for. */
-  private readonly written = signal<Record<number, string>>({});
+  /**
+   * By product, and only what was changed: the rest is what they asked for. The screen keeps it, so
+   * it is still there after reading the purchase again.
+   */
+  readonly written = model.required<Record<number, string>>();
   protected readonly rows = computed(() =>
     this.purchase().lines.map((line) => {
-      const text = this.written()[line.id] ?? `${line.requestedQuantity}`;
+      const text = this.written()[line.productId] ?? `${line.requestedQuantity}`;
       return { line, text, quantity: wholeNumber(text) ?? 0, problem: problemOf(line, text) };
     }),
   );
@@ -107,7 +126,7 @@ export class AnswerPurchase {
   private readonly focusAfterRender = focusLater();
 
   protected write(line: PurchaseLine, text: string): void {
-    this.written.update((written) => ({ ...written, [line.id]: text }));
+    this.written.update((written) => ({ ...written, [line.productId]: text }));
     this.problem.set(null);
   }
 

@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { doesNotExist } from '../core/api-error.model';
@@ -95,6 +95,14 @@ export class PurchaseDetail {
   protected readonly cancel = (reason: string) => this.act.send('cancel', { reason });
   protected readonly reject = (reason: string) => this.act.send('reject', { reason });
   protected readonly hold = (reason: string) => this.act.send('hold', { reason: reason || null });
+
+  /** How many the supplier wrote for each product. */
+  protected readonly written = signal<Record<number, string>>({});
+
+  protected answered(notice: string): void {
+    this.written.set({});
+    this.act.done(notice);
+  }
 
   /** What was accepted leaves as it is: nothing is written again. */
   protected readonly leaving = computed(() =>

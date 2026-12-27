@@ -53,7 +53,12 @@
   }
 
   @if (item.actions.includes('accept')) {
-    <app-answer-purchase [purchase]="item" [act]="act" (answered)="act.done($event)">
+    <app-answer-purchase
+      [purchase]="item"
+      [act]="act"
+      [(written)]="written"
+      (answered)="answered($event)"
+    >
       <app-timeline [steps]="steps()" />
     </app-answer-purchase>
   } @else {

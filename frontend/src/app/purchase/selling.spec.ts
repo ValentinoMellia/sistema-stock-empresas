@@ -114,6 +114,65 @@ describe('Answering a purchase', () => {
     expect(text()).toContain('Rechazaste el pedido');
   });
 
+  it('keeps what was written when the buyer changes the purchase', async () => {
+    const { write, press, asked, box, text, has, stable } = await open();
+    write('Vas a mandar de Alfajor triple', '12');
+    press('Aceptar con menos');
+    const request = await asked(`${PURCHASE}/adjust`, 'POST');
+    request.flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    // The server may write the lines again, with other numbers.
+    const lines = SENT.lines.map((l) => ({ ...l, id: l.id + 50, requestedQuantity: 30 }));
+    (await asked(PURCHASE)).flush({ ...SENT, version: 3, lines });
+    await stable();
+
+    expect(text()).toContain('Mirá cómo quedó');
+    expect(box('Vas a mandar de Alfajor triple').value).toBe('12');
+    expect(box('Vas a mandar de Gaseosa cola').value).toBe('30');
+    expect(has('Aceptar pedido')).toBe(false);
+  });
+
+  it('keeps what was written when there is no connection', async () => {
+    const { write, press, asked, box, has, stable } = await open();
+    write('Vas a mandar de Alfajor triple', '12');
+    press('Aceptar con menos');
+    (await asked(`${PURCHASE}/adjust`, 'POST')).error(new ProgressEvent('error'));
+    (await asked(PURCHASE)).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(has('Probar de nuevo')).toBe(true));
+    press('Probar de nuevo');
+    (await asked(PURCHASE)).flush(SENT);
+    await stable();
+
+    expect(box('Vas a mandar de Alfajor triple').value).toBe('12');
+  });
+
+  it('cannot be changed nor rejected while the answer is on its way', async () => {
+    const { write, press, asked, box, dialog, stable } = await open();
+    write('Vas a mandar de Alfajor triple', '12');
+    press('Aceptar con menos');
+    await asked(`${PURCHASE}/adjust`, 'POST');
+    write('Vas a mandar de Alfajor triple', '15');
+    press('Rechazar');
+
+    expect(dialog()).toBeNull();
+    expect(box('Vas a mandar de Alfajor triple').disabled).toBe(true);
+  });
+
+  it('only rejects what was in sight when the dialog was opened', async () => {
+    const { press, write, asked, stable } = await open();
+    press('Aceptar pedido');
+    const refused = await asked(`${PURCHASE}/accept`, 'POST');
+    refused.flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    const reading = await asked(PURCHASE);
+    press('Rechazar');
+    reading.flush({ ...SENT, version: 3 });
+    await stable();
+    write('Motivo', 'No tenemos stock');
+    press('Rechazar pedido');
+
+    const { body } = (await asked(`${PURCHASE}/reject`, 'POST')).request;
+    expect(body.version).toBe(2);
+  });
+
   it('shows how much is left when others sold it first', async () => {
     const { press, asked, text, element, stable } = await open();
     press('Aceptar pedido');
@@ -182,6 +241,29 @@ describe('Dispatching a purchase', () => {
 
     expect(text()).toContain('Kiosco Don Pepe lo tiene que corregir');
     expect(text()).toContain('ya no está reservada');
+    expect(has('Despachar')).toBe(false);
+  });
+
+  it('says why it was put on hold, when they write it', async () => {
+    const { press, write, asked } = await open(ACCEPTED);
+    press('Pausar pedido');
+    write('Motivo (opcional)', 'Se rompieron 4');
+    press('Pausar pedido');
+
+    const { body } = (await asked(`${PURCHASE}/hold`, 'POST')).request;
+    expect(body).toEqual({ reason: 'Se rompieron 4', version: 3 });
+  });
+
+  it('shows how it is now when it can no longer be dispatched', async () => {
+    const { press, asked, has, element, stable } = await open(ACCEPTED);
+    press('Despachar');
+    press('Despachar');
+    const refused = await asked(`${PURCHASE}/dispatch`, 'POST');
+    refused.flush({ code: 'INVALID_STATUS' }, CONFLICT);
+    (await asked(PURCHASE)).flush({ ...SENT, status: 'CANCELLED', actions: [] });
+    await stable();
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain('Mirá cómo quedó');
     expect(has('Despachar')).toBe(false);
   });
 
