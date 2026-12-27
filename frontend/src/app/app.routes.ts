@@ -1,10 +1,12 @@
 import { Routes } from '@angular/router';
 import { SignIn } from './account/sign-in';
-import { guestOnly, signedInOnly } from './core/guards';
+import { COMPANY_ROLES, allowOnly, guestOnly, signedInOnly } from './core/guards';
 import { Shell } from './core/shell';
 import { Home } from './home/home';
 import { Landing } from './landing/landing';
 import { NotFound } from './not-found';
+import { ProductForm } from './product/product-form';
+import { StockList } from './product/stock-list';
 import { PageState } from './ui/page-state';
 
 // Angular replaces this name with "false" in the final build, which removes the page of the pieces.
@@ -33,6 +35,15 @@ export const routes: Routes = [
     canActivate: [signedInOnly],
     children: [
       { path: 'home', title: 'Inicio · Pedidos y stock', component: Home },
+      {
+        path: 'stock',
+        canActivate: [allowOnly(...COMPANY_ROLES)],
+        children: [
+          { path: '', title: 'Stock · Pedidos y stock', component: StockList },
+          { path: 'new', title: 'Producto nuevo · Pedidos y stock', component: ProductForm },
+          { path: ':id/edit', title: 'Editar producto · Pedidos y stock', component: ProductForm },
+        ],
+      },
       {
         path: 'not-allowed',
         title: 'Sin permiso · Pedidos y stock',

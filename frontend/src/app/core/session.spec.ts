@@ -33,6 +33,7 @@ async function openWeb(address: string) {
           canActivate: [signedInOnly],
           children: [
             { path: 'home', component: Screen },
+            { path: 'stock', component: Screen },
             { path: 'team', component: Screen, canActivate: [allowOnly('SUPERVISOR', 'ADMIN')] },
             { path: 'not-allowed', component: Screen },
           ],
@@ -62,13 +63,16 @@ describe('the session', () => {
     expect(router.url.startsWith('/sign-in')).toBe(true);
   });
 
-  it('takes who already signed in from the presentation to their company', async () => {
+  it.each([
+    ['OPERATOR', '/stock'],
+    ['PLATFORM_ADMIN', '/home'],
+  ] as const)('takes a %s from the presentation to %s', async (role, home) => {
     const { server, router, arrived } = await openWeb('/');
 
-    (await question(server)).flush(user('OPERATOR'));
+    (await question(server)).flush(user(role));
     await arrived;
 
-    expect(router.url).toBe('/home');
+    expect(router.url).toBe(home);
   });
 
   it.each([

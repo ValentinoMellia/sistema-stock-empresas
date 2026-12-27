@@ -44,15 +44,18 @@ async function openWeb(address: string, person: object | null) {
 }
 
 describe('the frame of a signed in person', () => {
-  it.each(['/home', '/not-allowed'])('is closed to visitors in %s', async (address) => {
-    const { router, element } = await openWeb(address, null);
+  it.each(['/home', '/stock/new', '/not-allowed'])(
+    'is closed to visitors in %s',
+    async (address) => {
+      const { router, element } = await openWeb(address, null);
 
-    expect(router.url.startsWith('/sign-in')).toBe(true);
-    expect(element.querySelector('app-layout')).toBeNull();
-  });
+      expect(router.url.startsWith('/sign-in')).toBe(true);
+      expect(element.querySelector('app-layout')).toBeNull();
+    },
+  );
 
   it.each(['/', '/sign-in'])('takes the place of %s', async (address) => {
-    const { router, element } = await openWeb(address, ANA);
+    const { router, element } = await openWeb(address, PLATFORM);
 
     expect(router.url).toBe('/home');
     expect(element.querySelector('app-layout')).not.toBeNull();
@@ -74,6 +77,27 @@ describe('the frame of a signed in person', () => {
     const side = element.querySelector('.side')?.textContent;
     texts.forEach((text) => expect(side).toContain(text));
   });
+
+  it.each([
+    ['OPERATOR', ['Stock']],
+    ['SUPERVISOR', ['Stock']],
+    ['ADMIN', ['Stock']],
+    ['PLATFORM_ADMIN', []],
+  ])('shows a %s only the places of their role: %s', async (role, places) => {
+    const { element } = await openWeb('/home', { ...ANA, role });
+
+    const shown = [...element.querySelectorAll('.side nav a')].map((a) => a.textContent?.trim());
+    expect(shown).toEqual(places);
+  });
+
+  it.each(['/stock', '/stock/new', '/stock/7/edit'])(
+    'explains to the platform that %s is not for them',
+    async (address) => {
+      const { element } = await openWeb(address, PLATFORM);
+
+      expect(element.textContent).toContain('Tu rol no permite hacer esto.');
+    },
+  );
 
   it('forgets the person when they sign out, and does it only once', async () => {
     const { server, router, fixture, element, signOut, session } = await openWeb('/home', ANA);
