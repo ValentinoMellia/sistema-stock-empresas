@@ -58,6 +58,8 @@ class RegistrationService {
 		String passwordHash = passwords.encode(request.person().password());
 		Optional<Long> registered = store(request, passwordHash);
 		if (registered.isPresent()) {
+			// Not inside the transaction: the database can still refuse it when it ends.
+			log.info("Company registered. userId={}", registered.get());
 			channel.send(request.person().email(), codes.create(registered.get()));
 		}
 		else {
@@ -141,7 +143,6 @@ class RegistrationService {
 
 		AppUser admin = users.save(new AppUser(companies.save(new Company(company.name(), company.cuit(), company.type())),
 				person.name(), person.email(), person.phone(), passwordHash, Role.ADMIN));
-		log.info("Company registered. userId={}", admin.id());
 		return Optional.of(admin.id());
 	}
 

@@ -182,13 +182,15 @@ class RegistrationTest extends AbstractAccountTest {
 			"30111111118, ana@prueba.example, 202 409",
 			// Same email, and the same registration sent twice: the last one replaces the other.
 			"30222222229, pedro@prueba.example, 202 202", "30111111118, pedro@prueba.example, 202 202" })
-	void keepsOneOfTwoSimultaneousRegistrations(String cuit, String email, String statuses) {
+	void keepsOneOfTwoSimultaneousRegistrations(String cuit, String email, String statuses, CapturedOutput output) {
 		var answers = overlapping("LOCK TABLE company IN SHARE MODE", () -> register(CUIT, PEDRO, PASSWORD),
 				() -> register(cuit, email, PASSWORD));
 
 		assertThat(answers.stream().map(Answer::status).sorted().map(String::valueOf)).containsExactly(statuses.split(" "));
 		assertThat(count("company")).isEqualTo(2);
 		assertThat(registered()).hasSize(1);
+		// The refused one must not say that it was stored.
+		assertThat(output.getAll().split("Company registered", -1)).hasSameSizeAs(statuses.split("202", -1));
 	}
 
 	@Test
