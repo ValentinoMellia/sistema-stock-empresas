@@ -116,6 +116,7 @@ export class ActionDialog {
       this.error.set(errors.length ? '' : errorMessage(error));
       return errors;
     }
+    this.uncertain = false;
     this.open.set(false);
     this.done.emit();
     return undefined;

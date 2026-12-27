@@ -29,8 +29,8 @@
       <p>
         Si aceptás, a {{ item.destination }} se le suman {{ units(ifAccepted().received) }} y a vos
         te vuelven {{ ifAccepted().back | number }}.
-        @if (ifAccepted().total; as total) {
-          El total queda en {{ money(total) }}.
+        @if (ifAccepted().total !== null) {
+          El total queda en {{ money(ifAccepted().total!) }}.
         }
       </p>
       <p>

@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Subject, debounceTime, filter } from 'rxjs';
@@ -23,6 +23,7 @@ export class SearchBox {
   /** A null forgets what was waiting. */
   private readonly typed = new Subject<string | null>();
   private sent?: string;
+  private readonly field = viewChild.required(Field);
 
   constructor() {
     this.typed
@@ -40,6 +41,10 @@ export class SearchBox {
       }
       this.sent = undefined;
     });
+  }
+
+  focus(): void {
+    this.field().focus();
   }
 
   /** Leaves the box with this text and forgets what was waiting to be searched. */

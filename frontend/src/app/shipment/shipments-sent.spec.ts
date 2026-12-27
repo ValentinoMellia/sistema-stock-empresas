@@ -129,6 +129,17 @@ describe('A shipment, for who sends it', () => {
     expect(text()).toContain('$ 31.000');
   });
 
+  it('says that the total is zero when nothing arrived', async () => {
+    const lines = SENT.lines.map((l) => ({
+      ...l,
+      receivedQuantity: 0,
+      differenceReason: 'MISSING',
+    }));
+    const { text } = await openShipment({ ...DIFFERENT, lines });
+
+    expect(text()).toContain('El total queda en $ 0');
+  });
+
   it('accepts the difference with the version that was seen', async () => {
     const { asked, press, dialog, text, stable } = await openShipment(DIFFERENT);
     press('Aceptar la diferencia');
@@ -335,15 +346,17 @@ describe('A shipment without a purchase', () => {
 
   it('can go on without a product that was sold out meanwhile', async () => {
     const screen = await openNew();
-    const { asked, press, write, element, dialog, text } = screen;
+    const { asked, press, write, element, dialog, text, box } = screen;
     await choose(screen);
     write('Cantidad de Gaseosa cola', '12');
     write('Cantidad de Agua mineral', '6');
     press('Despachar');
     press('Despachar');
     (await asked('/api/v1/shipments', 'POST')).flush({ code: 'NOT_ENOUGH_STOCK' }, CONFLICT);
-    (await asked('/api/v1/products/7')).flush({ ...PRODUCTS[0], stock: 0, available: 0 });
-    (await asked('/api/v1/products/8')).flush(PRODUCTS[1]);
+    const [soda, water] = [await asked('/api/v1/products/7'), await asked('/api/v1/products/8')];
+    write('Cantidad de Agua mineral', '5');
+    soda.flush({ ...PRODUCTS[0], stock: 0, available: 0 });
+    water.flush(PRODUCTS[1]);
     (await asked('/api/v1/products')).flush(pageOf([PRODUCTS[1]]));
     await vi.waitFor(() =>
       expect(element().querySelector('[role=alert]')?.textContent).toContain(
@@ -353,9 +366,10 @@ describe('A shipment without a purchase', () => {
     expect(dialog()).toBeNull();
 
     press('Quitar del envío');
-    expect(text()).toContain('1 producto, 6 unidades');
+    expect(text()).toContain('1 producto, 5 unidades');
+    expect(document.activeElement).toBe(box('Buscar en tu stock'));
     press('Despachar');
-    expect(dialog()?.textContent).toContain('¿Despachar 6 unidades a La Esquina?');
+    expect(dialog()?.textContent).toContain('¿Despachar 5 unidades a La Esquina?');
   });
 
   it('does not say a total when nothing has a price', async () => {

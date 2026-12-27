@@ -142,7 +142,11 @@ export class NewShipment {
     if (!found.content.length) {
       return 'No encontramos ninguna empresa con ese nombre.';
     }
-    return found.page.totalPages > 1 ? 'Hay más. Escribí más letras para achicar la lista.' : '';
+    if (found.page.totalPages > 1) {
+      return 'Hay más. Escribí más letras para achicar la lista.';
+    }
+    const { length } = found.content;
+    return length === 1 ? '1 empresa encontrada.' : `${length} empresas encontradas.`;
   });
 
   protected readonly problem = signal<Problem | null>(null);
@@ -151,6 +155,7 @@ export class NewShipment {
   private created?: number;
   private readonly injector = inject(Injector);
   private readonly banner = viewChild('problem', { read: ElementRef<HTMLElement> });
+  private readonly searchBox = viewChild(SearchBox);
   private readonly companyField = viewChild<Field>('company');
 
   constructor() {
@@ -184,12 +189,14 @@ export class NewShipment {
   protected remove(product: Product): void {
     this.chosen.update((chosen) => new Map([...chosen].filter(([id]) => id !== product.id)));
     this.problem.set(null);
+    // The button that was used is gone.
+    this.focusAfterRender(() => this.searchBox());
   }
 
   protected changeCompany(): void {
     this.destination.set(null);
     this.companyText.set('');
-    afterNextRender(() => this.companyField()?.focus(), { injector: this.injector });
+    this.focusAfterRender(() => this.companyField());
   }
 
   protected review(): void {
@@ -220,15 +227,15 @@ export class NewShipment {
   /** Somebody took the stock meanwhile. Reads again what was chosen, to say which one is short. */
   protected async outdated(message: string): Promise<void> {
     try {
-      const latest = await Promise.all(
-        [...this.chosen().values()].map(async ({ product, text }) => ({
-          product: await firstValueFrom(this.http.get<Product>(`/api/v1/products/${product.id}`)),
-          text,
-        })),
+      const products = await Promise.all(
+        this.lines().map(({ product }) =>
+          firstValueFrom(this.http.get<Product>(`/api/v1/products/${product.id}`)),
+        ),
       );
-      this.chosen.set(new Map(latest.map((chosen) => [chosen.product.id, chosen])));
+      // Only the product: the quantity may have been written again while waiting.
+      products.forEach((product) => this.write(product, this.textOf(product)));
       this.products.reload();
-      if (!this.complainOfQuantity(latest)) {
+      if (!this.complainOfQuantity([...this.chosen().values()])) {
         this.complain({ text: message });
       }
     } catch {
@@ -261,7 +268,11 @@ export class NewShipment {
 
   private complain(problem: Problem): void {
     this.problem.set(problem);
-    afterNextRender(() => this.banner()?.nativeElement.focus(), { injector: this.injector });
+    this.focusAfterRender(() => this.banner()?.nativeElement);
+  }
+
+  private focusAfterRender(find: () => { focus(): void } | undefined): void {
+    afterNextRender(() => find()?.focus(), { injector: this.injector });
   }
 
   protected dispatched(): void {
