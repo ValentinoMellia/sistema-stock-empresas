@@ -5,6 +5,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
+import org.hibernate.exception.LockAcquisitionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,6 +26,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -121,6 +124,14 @@ class ApiExceptionHandlerTest {
 		assertThat(output).contains("secret-sql-text", (String) body.get("traceId"));
 	}
 
+	// Two operations that wait for each other are our mistake, not a busy product.
+	@Test
+	void logsALockFailureThatIsNotAWait(CapturedOutput output) {
+		assertProblem(get("/test/deadlock"), HttpStatus.INTERNAL_SERVER_ERROR, "UNEXPECTED_ERROR");
+
+		assertThat(output).contains("deadlock-text");
+	}
+
 	@Test
 	void keepsSecurityExceptionsOfAControllerAs403And401() {
 		var denied = assertProblem(get("/test/denied"), HttpStatus.FORBIDDEN, "NOT_ALLOWED");
@@ -211,6 +222,11 @@ class ApiExceptionHandlerTest {
 		@GetMapping("/test/unexpected")
 		void unexpected() {
 			throw new IllegalStateException("secret-sql-text");
+		}
+
+		@GetMapping("/test/deadlock")
+		void deadlock() {
+			throw new CannotAcquireLockException("deadlock-text", new LockAcquisitionException("", new SQLException()));
 		}
 
 		@GetMapping("/test/denied")

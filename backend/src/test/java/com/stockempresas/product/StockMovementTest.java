@@ -6,12 +6,18 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
@@ -224,6 +230,25 @@ class StockMovementTest extends AbstractApiTest {
 
 		assertThat(products()).containsExactly("G-225|1000000000|0|0");
 		assertThat(count("stock_movement")).isEqualTo(1);
+	}
+
+	// Without a limit, each request would keep a connection until the other one ends.
+	@Test
+	void answersBusyWhenTheProductIsNotReleased(@Autowired TransactionTemplate transaction, CapturedOutput output) {
+		transaction.executeWithoutResult(status -> {
+			jdbc.execute("SELECT id FROM product FOR UPDATE");
+			long start = System.nanoTime();
+			var answers = Stream.<Supplier<Answer>>of(() -> register(KEY, SELL_SIX), this::edit)
+				.map(CompletableFuture::supplyAsync).toList();
+			assertThat(answers).allSatisfy(answer -> assertThat(answer).succeedsWithin(Duration.ofSeconds(15))
+				.extracting(Answer::error).isEqualTo("503 BUSY"));
+			assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofSeconds(3));
+		});
+		assertThat(output.toString()).doesNotContain("Request failed").doesNotContainPattern(" ERROR \\d+ ---");
+		assertNothingChanged();
+
+		assertThat(register(KEY, SELL_SIX).status()).isEqualTo(201);
+		assertOneSale();
 	}
 
 	// Both wait for the product. Whoever goes first, the sale stays and the edition does not fail.

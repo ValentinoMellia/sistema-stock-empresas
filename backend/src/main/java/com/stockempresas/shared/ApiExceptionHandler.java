@@ -5,9 +5,11 @@ import java.util.List;
 import java.util.UUID;
 
 import org.apache.tomcat.util.http.InvalidParameterException;
+import org.hibernate.exception.LockTimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -83,6 +85,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(InvalidParameterException.class)
 	ResponseEntity<Object> unreadableParameters(InvalidParameterException ex, WebRequest request) {
 		return send(ex, ErrorCode.VALIDATION_ERROR, request);
+	}
+
+	/** The wait for a row ended (see ProductRepository). The other lock failures, such as a deadlock, are ours. */
+	@ExceptionHandler(CannotAcquireLockException.class)
+	ResponseEntity<Object> lockFailure(CannotAcquireLockException ex, WebRequest request) {
+		return send(ex, ex.getCause() instanceof LockTimeoutException ? ErrorCode.BUSY : ErrorCode.UNEXPECTED_ERROR, request);
 	}
 
 	@ExceptionHandler(Exception.class)
@@ -163,9 +171,9 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	private ResponseEntity<Object> send(Exception ex, ProblemDetail problem, HttpHeaders headers,
 			WebRequest request) {
 		problem.setInstance(instanceOf(request));
-		// Only our failures are logged: expected errors would fill the log with stack traces.
+		// Only our failures are logged: expected errors, also a busy product, would fill the log with stack traces.
 		HttpStatusCode status = HttpStatusCode.valueOf(problem.getStatus());
-		if (status.is5xxServerError()) {
+		if (status.is5xxServerError() && !ErrorCode.BUSY.name().equals(problem.getProperties().get("code"))) {
 			log.error("Request failed. traceId={}", problem.getProperties().get("traceId"), ex);
 		}
 		return super.handleExceptionInternal(ex, problem, headers, status, request);

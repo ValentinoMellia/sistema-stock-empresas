@@ -21,6 +21,7 @@ public enum ErrorCode {
 	BARCODE_TAKEN(HttpStatus.CONFLICT, "Ya tenés un producto con ese código de barras."),
 	NOT_ENOUGH_STOCK(HttpStatus.CONFLICT, "No alcanza el stock disponible."),
 	KEY_REUSED(HttpStatus.UNPROCESSABLE_CONTENT, "No pudimos completar la operación."),
+	BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Otra operación está usando el producto. Probá de nuevo."),
 	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "Esperá un momento y probá de nuevo."),
 	UNEXPECTED_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "No pudimos completar la operación. Probá de nuevo.");
 
