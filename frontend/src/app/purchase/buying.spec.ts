@@ -129,6 +129,25 @@ describe('Making a purchase', () => {
     expect(has('Mandar pedido')).toBe(false);
   });
 
+  it('does not offer to send an empty purchase', async () => {
+    const { write, press, asked, element, has, router, stable } = await openCatalog();
+    write('Cantidad de Gaseosa cola', '10');
+    press('Revisar pedido');
+    await stable();
+    press('Mandar pedido');
+    const refused = { code: 'PRODUCT_UNAVAILABLE', data: { productIds: [7] } };
+    (await asked('/api/v1/purchases', 'POST')).flush(refused, CONFLICT);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SWEET]));
+    await vi.waitFor(() => expect(element().querySelector('[role=alert]')).toBeTruthy());
+    press('Quitar del pedido');
+    await vi.waitFor(() => expect(has('Revisar pedido')).toBe(true));
+    TestBed.inject(Location).back();
+    await vi.waitFor(() => expect(router.url).toContain('reviewing'));
+    await stable();
+
+    expect(has('Mandar pedido')).toBe(false);
+  });
+
   it('says that nothing was found, and lets clean the search', async () => {
     const { asked, element, press, router } = await openScreen(ROUTES, '/companies/1?q=x', KIOSK);
     (await asked('/api/v1/companies/1')).flush(NORTH);

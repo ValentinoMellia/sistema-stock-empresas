@@ -190,6 +190,7 @@ export class MakePurchase {
   }
 
   protected remove(product: CatalogProduct): void {
+    this.reviewed.set(false);
     this.basket.remove(product);
     this.choose();
   }
