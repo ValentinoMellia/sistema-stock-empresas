@@ -72,6 +72,20 @@ describe('A shipment, for who receives it', () => {
     expect(text()).toContain('Rechazaste el envío');
   });
 
+  it('shows how it is now when it could not be rejected', async () => {
+    const { press, write, asked, element, has, stable } = await open('/shipments/57');
+    press('Rechazar todo');
+    write('Motivo', 'Llegó en mal estado');
+    press('Rechazar el envío');
+    const request = await asked('/api/v1/shipments/57/reject', 'POST');
+    request.flush({ code: 'INVALID_STATUS' }, CONFLICT);
+    (await asked('/api/v1/shipments/57')).flush(CLOSED);
+    await stable();
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain('Mirá cómo quedó');
+    expect(has('Rechazar todo')).toBe(false);
+  });
+
   it('says why they are asked to count again', async () => {
     const again = {
       ...{ ...LEFT, id: 3, type: 'DIFFERENCE_REJECTED', reason: 'Salieron 24 cajas' },
@@ -206,5 +220,74 @@ describe('Counting what arrived', () => {
     expect(text()).toContain('Este envío ya no se puede contar');
     expect(has('Revisar lo contado')).toBe(false);
     expect(has('Ver cómo quedó')).toBe(true);
+  });
+
+  it('does not help to guess how much was sent', async () => {
+    const { press, write, box, text, stable } = await open('/shipments/57/count');
+    write('Cuántas llegaron de Alfajor', '25');
+    press('Revisar lo contado');
+    await stable();
+    expect(text()).not.toContain('Es más de lo que mandaron');
+
+    write('Cuántas llegaron de Gaseosa', '10');
+    press('Revisar lo contado');
+    await stable();
+    expect(text()).toContain('Es más de lo que mandaron');
+    write('Cuántas llegaron de Alfajor', '26');
+    await stable();
+    expect(box('Cuántas llegaron de Alfajor').getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('forgets why some were missing when they are counted again', async () => {
+    const { press, write, box, element, stable } = await open('/shipments/57/count');
+    write('Cuántas llegaron de Alfajor', '20');
+    write('Cuántas llegaron de Gaseosa', '10');
+    press('Revisar lo contado');
+    await stable();
+    element().querySelector('select')!.value = 'DAMAGED';
+    element().querySelector('select')!.dispatchEvent(new Event('change'));
+    press('Volver a contar');
+    await stable();
+    expect(document.activeElement).toBe(box('Cuántas llegaron de Alfajor'));
+
+    write('Cuántas llegaron de Alfajor', '23');
+    press('Revisar lo contado');
+    await stable();
+    expect(element().querySelector('select')!.value).toBe('');
+  });
+
+  async function countEverything() {
+    const screen = await open('/shipments/57/count');
+    screen.write('Cuántas llegaron de Alfajor', '24');
+    screen.write('Cuántas llegaron de Gaseosa', '10');
+    screen.press('Revisar lo contado');
+    screen.press('Recibir y sumar');
+    return { ...screen, request: await screen.asked(COUNT, 'POST') };
+  }
+
+  it('keeps what was counted when it changed but can still be counted', async () => {
+    const { request, asked, press, box, text, stable } = await countEverything();
+    request.flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    (await asked('/api/v1/shipments/57')).flush({ ...ON_ITS_WAY, version: 5 });
+    await stable();
+    expect(text()).toContain('Mirá cómo quedó');
+    expect(box('Cuántas llegaron de Alfajor').value).toBe('24');
+
+    press('Revisar lo contado');
+    press('Recibir y sumar');
+    expect((await asked(COUNT, 'POST')).request.body.version).toBe(5);
+    expect(text()).not.toContain('Mirá cómo quedó');
+  });
+
+  it('looks how it is now when the answer is lost', async () => {
+    const { request, asked, press, element, text, stable } = await countEverything();
+    request.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(element().querySelector('[role=alert]')).toBeTruthy());
+    await stable();
+    press('Volver');
+    (await asked('/api/v1/shipments/57')).flush(CLOSED);
+    await stable();
+
+    expect(text()).toContain('Puede que tu conteo se haya guardado');
   });
 });

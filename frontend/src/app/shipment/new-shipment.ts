@@ -1,16 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, httpResource } from '@angular/common/http';
-import {
-  Component,
-  ElementRef,
-  Injector,
-  afterNextRender,
-  computed,
-  inject,
-  input,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, firstValueFrom } from 'rxjs';
@@ -27,6 +17,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Field } from '../ui/field';
+import { focusLater } from '../ui/focus-later';
 import { ListPage, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
@@ -153,7 +144,7 @@ export class NewShipment {
   protected readonly asking = signal(false);
   private readonly key = new RequestKey();
   private created?: number;
-  private readonly injector = inject(Injector);
+  private readonly focusAfterRender = focusLater();
   private readonly banner = viewChild('problem', { read: ElementRef<HTMLElement> });
   private readonly searchBox = viewChild(SearchBox);
   private readonly companyField = viewChild<Field>('company');
@@ -269,10 +260,6 @@ export class NewShipment {
   private complain(problem: Problem): void {
     this.problem.set(problem);
     this.focusAfterRender(() => this.banner()?.nativeElement);
-  }
-
-  private focusAfterRender(find: () => { focus(): void } | undefined): void {
-    afterNextRender(() => find()?.focus(), { injector: this.injector });
   }
 
   protected dispatched(): void {

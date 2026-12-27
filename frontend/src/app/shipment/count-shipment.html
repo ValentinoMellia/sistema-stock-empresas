@@ -13,7 +13,7 @@
   @if (!item.actions.includes('count')) {
     <h1>Envío {{ item.id }} de {{ item.origin }}</h1>
     <app-banner appTakeFocus tone="info" heading="Este envío ya no se puede contar.">
-      <p>Puede que otra persona de tu empresa lo haya contado.</p>
+      <p>Puede que tu conteo se haya guardado, o que otra persona lo haya contado o rechazado.</p>
     </app-banner>
     <a appButton class="see" [routerLink]="['/shipments', item.id]" queryParamsHandling="preserve"
       >Ver cómo quedó</a
@@ -48,7 +48,7 @@
                   numeric
                   [label]="'Cuántas llegaron de ' + row.line.name"
                   [value]="row.text"
-                  [error]="checked() ? row.problem : ''"
+                  [error]="row.problem"
                   (valueChange)="write(row.line, $event)"
                 />
               </td>
@@ -91,7 +91,7 @@
                     [label]="'Qué pasó con ' + row.line.name"
                     [options]="reasonOptions"
                     [value]="row.reason"
-                    [error]="checked() && !row.reason ? 'Elegí qué pasó.' : ''"
+                    [error]="row.problem"
                     (valueChange)="choose(row.line, $event)"
                   />
                 }
