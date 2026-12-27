@@ -57,10 +57,14 @@ describe('Team', () => {
   });
 
   it('asks for the page of each list by itself', async () => {
-    const { router, asked } = await openTeam();
+    const { router, asked, server } = await openTeam();
     router.navigateByUrl('/team?page=2');
 
     expect(paramsOf(await asked('/api/v1/users'))).toEqual({ page: '1' });
+    server.expectNone('/api/v1/invitations');
+
+    router.navigateByUrl('/team?page=2&invitations=3');
+    expect(paramsOf(await asked('/api/v1/invitations'))).toEqual({ page: '2' });
   });
 
   it('invites with a mail and a role', async () => {
@@ -114,6 +118,33 @@ describe('Team', () => {
     await answerInvitations();
 
     expect(text()).toContain('vence en 48 horas');
+  });
+
+  it('reads the invitations again when the link may have been sent', async () => {
+    const { press, asked, answerInvitations, text } = await openTeam();
+    press('Invitar de nuevo a juan@a.example');
+    (await asked('/api/v1/invitations', 'POST')).flush(
+      { code: 'MAIL_UNAVAILABLE' },
+      { status: 503, statusText: 'Unavailable' },
+    );
+    await answerInvitations();
+
+    expect(text()).toContain('No pudimos mandar el mail.');
+    expect(text()).toContain('nuevo@a.example');
+  });
+
+  it('takes to the home whoever is no longer an administrator, instead of trying for ever', async () => {
+    const { router, press, asked, has } = await openTeam();
+    router.navigateByUrl('/team?page=2');
+    (await asked('/api/v1/users')).flush(
+      { code: 'NOT_ALLOWED' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await vi.waitFor(() => expect(has('Probar de nuevo')).toBe(true));
+    press('Probar de nuevo');
+    (await asked('/api/v1/session')).flush({ ...ME, role: 'OPERATOR' });
+
+    await vi.waitFor(() => expect(router.url).toBe('/home'));
   });
 
   it('changes the role', async () => {

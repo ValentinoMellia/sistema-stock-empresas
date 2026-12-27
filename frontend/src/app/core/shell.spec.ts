@@ -122,6 +122,40 @@ describe('the frame of a signed in person', () => {
     },
   );
 
+  it('asks to sign in to whoever deactivated themselves', async () => {
+    const opening = openWeb('/team', { ...ANA, role: 'ADMIN' });
+    const server = TestBed.inject(HttpTestingController);
+    const list = (content: object[]) => ({
+      content,
+      page: { number: 0, size: 20, totalElements: content.length, totalPages: 1 },
+    });
+    const me = { id: 1, name: 'Ana', email: 'ana@a.example', role: 'ADMIN', active: true };
+    (await vi.waitFor(() => server.expectOne((r) => r.url === '/api/v1/users'))).flush(list([me]));
+    server.expectOne((r) => r.url === '/api/v1/invitations').flush(list([]));
+    const { element, fixture, router } = await opening;
+    const press = (text: string) => {
+      [...element.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!.click();
+      return fixture.whenStable();
+    };
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+      this.dispatchEvent(new Event('close'));
+    };
+    await press('Cambiar');
+    await press('Desactivar a Ana');
+    press('Desactivar');
+    (await vi.waitFor(() => server.expectOne('/api/v1/users/1/deactivate'))).flush(null);
+    (await vi.waitFor(() => server.expectOne(ADDRESS))).flush(
+      { code: 'SESSION_REQUIRED' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    await vi.waitFor(() => expect(router.url.startsWith('/sign-in')).toBe(true));
+  });
+
   it('opens the account from the name of the person, also to the platform', async () => {
     const { element } = await openWeb('/not-allowed', PLATFORM);
 

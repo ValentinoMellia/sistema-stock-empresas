@@ -35,6 +35,7 @@ export class Layout {
     const url = this.navigation()?.finalUrl?.toString() ?? '';
     return [
       '/more',
+      '/account',
       ...this.places()
         .slice(IN_SIGHT)
         .map(({ path }) => path),

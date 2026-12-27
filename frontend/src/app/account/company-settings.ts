@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { FormField, FormRoot, TreeValidationResult, form } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
+import { mayBeDone } from '../core/api-error.model';
 import { COMPANY_TYPES } from '../core/company';
 import { errorMessage } from '../core/error-messages';
 import { Session } from '../core/session';
@@ -73,25 +74,30 @@ export class CompanySettings {
   readonly settings = input.required<Settings>();
 
   protected readonly types = COMPANY_TYPES;
-  protected readonly saved = signal(false);
+  private readonly kept = signal<Settings | null>(null);
   protected readonly error = signal('');
   protected readonly company = form(
     linkedSignal(() => ({ ...this.settings() })),
     { submission: { action: () => this.save() } },
   );
 
+  /** Until something else is changed: that would not be saved. */
+  protected readonly saved = computed(() => this.kept() === this.company().value());
+
   private async save(): Promise<TreeValidationResult> {
-    this.saved.set(false);
+    const chosen = this.company().value();
+    this.kept.set(null);
     this.error.set('');
     try {
-      const { sellsToCompanies } = await firstValueFrom(
-        this.http.put<Settings>(SETTINGS, this.company().value()),
-      );
+      const { sellsToCompanies } = await firstValueFrom(this.http.put<Settings>(SETTINGS, chosen));
       // The other screens show or hide what is only for those who sell.
       this.session.update({ sellsToCompanies });
-      this.saved.set(true);
+      this.kept.set(chosen);
     } catch (error) {
       this.error.set(errorMessage(error));
+      if (mayBeDone(error)) {
+        await this.session.refresh();
+      }
     }
     return undefined;
   }

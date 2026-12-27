@@ -1,4 +1,4 @@
-import { ACCEPTED, NO_CONTENT, byEmail } from './accounts';
+import { ACCEPTED, NO_CONTENT } from './accounts';
 import { Company, Data, Person } from './data';
 import { Call, Operation, Refusal, TEAM, nextId, pageOf, wrong } from './server';
 
@@ -124,10 +124,7 @@ export const TEAM_OPERATIONS: Operation[] = [
         throw wrong('email', 'Tiene que ser como nombre@empresa.com.');
       }
       checkRole(body.role);
-      // The same answer, so nobody can find out who already has an account.
-      if (byEmail(data, email)) {
-        return ACCEPTED;
-      }
+      // Also when that mail already has an account: leaving it out of the list would tell it.
       data.invitations = data.invitations.filter(
         (other) => other.email !== email || other.companyId !== company.id,
       );

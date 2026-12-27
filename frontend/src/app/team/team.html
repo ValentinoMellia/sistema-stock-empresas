@@ -10,7 +10,7 @@
 }
 <h2>Empleados</h2>
 @if (users.error()) {
-  <app-page-state kind="error" (retry)="users.reload()" />
+  <app-page-state kind="error" (retry)="readAgain()" />
 } @else if (people(); as list) {
   <table appDataTable [attr.aria-busy]="users.isLoading()">
     <thead>
@@ -33,7 +33,7 @@
               member.active ? 'Activo' : 'Desactivado'
             }}</app-chip>
           </td>
-          <td [class.aside]="member.active">
+          <td class="aside">
             @if (member.active) {
               <button
                 type="button"
@@ -54,7 +54,7 @@
 }
 @if (invited.error()) {
   <h2>Invitaciones sin aceptar</h2>
-  <app-page-state kind="error" (retry)="invited.reload()" />
+  <app-page-state kind="error" (retry)="readAgain()" />
 } @else if (waiting(); as list) {
   @if (list.page.totalElements) {
     <h2>Invitaciones sin aceptar</h2>

@@ -79,16 +79,18 @@ export class Session {
     this.current.update((user) => user && { ...user, ...change });
   }
 
-  /** Asks again who this is, because the role may have changed. If it fails, nothing changes. */
-  async refresh(): Promise<void> {
+  /** Asks again who this is and what changed. False if nobody answered: nothing changes. */
+  async refresh(): Promise<boolean> {
     const before = this.current();
     try {
       const user = await firstValueFrom(this.http.get<SignedInUser>(ADDRESS));
       if (this.current() === before) {
         this.current.set(user);
       }
+      return true;
     } catch {
       // A session that ended is handled where all the others are.
+      return false;
     }
   }
 

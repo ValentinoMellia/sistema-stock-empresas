@@ -17,7 +17,7 @@ const describe = (data: Data, person: Person) => {
   };
 };
 
-export const byEmail = (data: Data, email: string) =>
+const byEmail = (data: Data, email: string) =>
   data.people.find((person) => person.email === email.trim().toLowerCase());
 
 function checkCode(code: string): void {
@@ -151,7 +151,7 @@ export const ACCOUNTS: Operation[] = [
       const invitation = data.invitations.find(
         ({ token, expiresAt }) => token === body.token && new Date(expiresAt) > new Date(),
       );
-      if (!invitation) {
+      if (!invitation || byEmail(data, invitation.email)) {
         throw new Refusal(404, 'INVALID_INVITATION');
       }
       data.invitations = data.invitations.filter((other) => other !== invitation);

@@ -2,6 +2,7 @@ import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { mayBeDone } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { whenText } from '../core/formats';
 import { ROLE_NAMES } from '../core/roles';
@@ -116,6 +117,9 @@ export class Team {
       this.invited.reload();
     } catch (error) {
       this.error.set(errorMessage(error));
+      if (mayBeDone(error)) {
+        this.invited.reload();
+      }
     } finally {
       this.done = '';
       this.inviting.set('');
@@ -131,8 +135,8 @@ export class Team {
     this.error.set('');
   }
 
-  /** The one who changed may be the same person: then this screen may no longer be for them. */
-  private async readAgain(): Promise<void> {
+  /** The role of this person may be another one now: then this screen is no longer for them. */
+  protected async readAgain(): Promise<void> {
     await this.session.refresh();
     const role = this.session.user()?.role;
     if (role === 'ADMIN') {
