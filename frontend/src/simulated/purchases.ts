@@ -30,7 +30,7 @@ const sideOf = ({ company }: Call, { buyerId }: Purchase): Side =>
 
 function answer(call: Call, purchase: Purchase): object {
   const { data } = call;
-  const { buyerId, events, ...rest } = purchase;
+  const { buyerId, events, lines, ...rest } = purchase;
   const side = sideOf(call, purchase);
   const shipment = shipmentOf(data, purchase);
   return {
@@ -39,6 +39,12 @@ function answer(call: Call, purchase: Purchase): object {
     ...{ buyer: nameOf(data, buyerId), supplier: nameOf(data, purchase.supplierId) },
     shipment: shipment ? { id: shipment.id, status: shipment.status } : null,
     actions: ACTIONS[purchase.status][side],
+    lines: lines.map((line) => {
+      const { stock, reserved } = productOf(data, line);
+      return side === 'supplier'
+        ? { ...line, stock, available: stock - reserved }
+        : { ...line, stock: null, available: null };
+    }),
     events: [...events, ...(shipment?.events ?? [])],
   };
 }
