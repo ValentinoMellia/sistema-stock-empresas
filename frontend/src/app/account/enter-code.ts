@@ -3,6 +3,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import {
   FormField,
   FormRoot,
+  TreeValidationResult,
   email,
   form,
   hidden,
@@ -11,7 +12,9 @@ import {
 } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { apiErrorOf } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
+import { serverErrors } from '../core/form-errors';
 import { Session } from '../core/session';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
@@ -37,59 +40,61 @@ export interface Arrival {
   template: `
     <main>
       <a routerLink="/">Pedidos y stock</a>
-      <h1>Escribí el código</h1>
-      <p>
-        @if (known) {
-          Lo mandamos a {{ known.email }}.
-        } @else if (confirming()) {
-          Lo mandamos a tu mail.
-        } @else {
-          Lo mandamos al mail de tu cuenta.
+      @if (confirmed()) {
+        <h1>Tu mail ya está confirmado.</h1>
+        <p>Ingresá con tu contraseña.</p>
+        <a appButton routerLink="/sign-in">Ingresar</a>
+      } @else {
+        <h1>Escribí el código</h1>
+        <p>
+          @if (known && !known.mailFailed) {
+            Lo mandamos a {{ known.email }}.
+          }
+          Vence en 5 minutos y sirve una sola vez.
+        </p>
+        @if (error()) {
+          <app-banner tone="bad" [heading]="error()" />
+        } @else if (notice()) {
+          <app-banner tone="ok" [heading]="notice()" />
+        } @else if (known?.mailFailed) {
+          <app-banner tone="warn" heading="Tu cuenta está creada, pero el mail no salió.">
+            Pedí otro código en unos minutos.
+          </app-banner>
+        } @else if (known?.unconfirmed) {
+          <app-banner tone="info" heading="Falta confirmar tu mail.">
+            Si el código ya venció, pedí otro.
+          </app-banner>
         }
-        Vence en 5 minutos y sirve una sola vez.
-      </p>
-      @if (error()) {
-        <app-banner tone="bad" [heading]="error()" />
-      } @else if (notice()) {
-        <app-banner tone="ok" [heading]="notice()" />
-      } @else if (known?.mailFailed) {
-        <app-banner tone="warn" heading="Tu cuenta está creada, pero el mail no salió.">
-          Pedí otro código en unos minutos.
-        </app-banner>
-      } @else if (known?.unconfirmed) {
-        <app-banner tone="info" heading="Falta confirmar tu mail.">
-          Si el código ya venció, pedí otro.
-        </app-banner>
+        <form [formRoot]="codeForm">
+          @if (!codeForm.email().hidden()) {
+            <app-field
+              label="Mail"
+              type="email"
+              autocomplete="username"
+              [formField]="codeForm.email"
+            />
+          }
+          @if (!codeForm.password().hidden()) {
+            <app-field
+              label="Contraseña"
+              type="password"
+              autocomplete="current-password"
+              [formField]="codeForm.password"
+            />
+          }
+          <app-field
+            label="Código de 6 números"
+            autocomplete="one-time-code"
+            numeric
+            [formField]="codeForm.code"
+          />
+          <button appButton type="submit" [working]="codeForm().submitting()">Confirmar</button>
+          <button appButton="secondary" type="button" [working]="resending()" (click)="resend()">
+            Pedir otro código
+          </button>
+        </form>
+        <a routerLink="/sign-in">Volver a ingresar</a>
       }
-      <form [formRoot]="codeForm">
-        @if (!codeForm.email().hidden()) {
-          <app-field
-            label="Mail"
-            type="email"
-            autocomplete="username"
-            [formField]="codeForm.email"
-          />
-        }
-        @if (!codeForm.password().hidden()) {
-          <app-field
-            label="Contraseña"
-            type="password"
-            autocomplete="current-password"
-            [formField]="codeForm.password"
-          />
-        }
-        <app-field
-          label="Código de 6 números"
-          autocomplete="one-time-code"
-          numeric
-          [formField]="codeForm.code"
-        />
-        <button appButton type="submit" [working]="codeForm().submitting()">Confirmar</button>
-        <button appButton="secondary" type="button" [working]="resending()" (click)="resend()">
-          Pedir otro código
-        </button>
-      </form>
-      <a routerLink="/sign-in">Volver a ingresar</a>
     </main>
   `,
   styleUrl: './box.css',
@@ -107,6 +112,8 @@ export class EnterCode {
   protected readonly confirming = computed(() => this.purpose() === 'email');
   protected readonly error = signal('');
   protected readonly notice = signal('');
+  /** The mail is confirmed, but signing in failed. */
+  protected readonly confirmed = signal(false);
   protected readonly resending = signal(false);
   protected readonly codeForm = form(
     signal({ email: this.known?.email ?? '', password: this.known?.password ?? '', code: '' }),
@@ -127,24 +134,37 @@ export class EnterCode {
     { submission: { action: () => this.confirm(), onInvalid: focusFirstError } },
   );
 
-  private async confirm(): Promise<undefined> {
+  private async confirm(): Promise<TreeValidationResult> {
     const { email, password } = this.codeForm().value();
     const code = withoutSpaces(this.codeForm().value().code);
     this.clear();
     try {
-      if (this.confirming()) {
-        await firstValueFrom(
-          this.http.post('/api/v1/email-confirmations', { email, password, code }),
-        );
-        await this.session.signIn(email, password);
-      } else {
-        await this.session.enterCode(code);
-      }
+      await (this.confirming()
+        ? firstValueFrom(this.http.post('/api/v1/email-confirmations', { email, password, code }))
+        : this.session.enterCode(code));
     } catch (error) {
-      this.error.set(errorMessage(error));
-      return;
+      const errors = serverErrors(this.codeForm, error);
+      this.error.set(errors.length ? '' : this.explain(error));
+      return errors;
+    }
+    if (this.confirming()) {
+      try {
+        await this.session.signIn(email, password);
+      } catch {
+        // The code was already used: asking for it again would only confuse.
+        this.confirmed.set(true);
+        return undefined;
+      }
     }
     await this.router.navigateByUrl(this.returnTo() ?? '/');
+    return undefined;
+  }
+
+  /** The server does not say which of the two is wrong. */
+  private explain(error: unknown): string {
+    return !this.codeForm.password().hidden() && apiErrorOf(error)?.code === 'INVALID_CODE'
+      ? 'El código o la contraseña no coinciden, o el código venció.'
+      : errorMessage(error);
   }
 
   protected async resend(): Promise<void> {

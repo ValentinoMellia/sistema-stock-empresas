@@ -59,6 +59,7 @@ async function open(address: string, info?: unknown) {
     server: TestBed.inject(HttpTestingController),
     session: TestBed.inject(Session),
     stable: () => harness.fixture.whenStable(),
+    detectChanges: () => harness.detectChanges(),
     write: (label: string, text: string) => {
       box(label).value = text;
       box(label).dispatchEvent(new Event('input'));
@@ -166,6 +167,7 @@ describe('Register', () => {
     await vi.waitFor(() => expect(screen.router.url).toBe('/confirm-email'));
     await screen.stable();
     expect(screen.element().querySelector('[role=alert]')?.textContent).toContain('Pedí otro');
+    expect(screen.element().textContent).not.toContain('Lo mandamos a');
   });
 });
 
@@ -212,6 +214,48 @@ describe('EnterCode to confirm the mail', () => {
     await stable();
 
     expect(router.url).toBe('/confirm-email');
+  });
+
+  it('does not blame the code when only signing in failed', async () => {
+    const { element, server, write, press, stable } = await open('/confirm-email', account);
+    write('Código', '482017');
+    press('Confirmar');
+    server.expectOne('/api/v1/email-confirmations').flush(null, NOTHING);
+    await vi.waitFor(() =>
+      server
+        .expectOne({ method: 'POST', url: '/api/v1/session' })
+        .flush({ code: 'TOO_MANY_REQUESTS' }, { status: 429, statusText: 'Error' }),
+    );
+    await vi.waitFor(() => expect(element().textContent).toContain('Tu mail ya está confirmado.'));
+    expect(element().querySelector('form')).toBeNull();
+  });
+
+  it('says that the password can be the wrong one, if it was just written', async () => {
+    const { element, server, write, press, stable } = await open('/confirm-email');
+    write('Mail', account.email);
+    write('Contraseña', PASSWORD);
+    write('Código', '482017');
+    press('Confirmar');
+    server.expectOne('/api/v1/email-confirmations').flush({ code: 'INVALID_CODE' }, UNAUTHORIZED);
+
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent).toContain('contraseña'),
+    );
+    await stable();
+  });
+
+  it('shows the errors of the server next to the field', async () => {
+    const { server, write, press, errorOf, stable } = await open('/confirm-email', account);
+    write('Código', '482017');
+    press('Confirmar');
+    server
+      .expectOne('/api/v1/email-confirmations')
+      .flush(
+        { code: 'VALIDATION_ERROR', errors: [{ field: 'code', message: 'No es válido' }] },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await vi.waitFor(() => expect(errorOf('Código')?.textContent).toContain('No es válido'));
+    await stable();
   });
 
   it('sends another code', async () => {
@@ -264,6 +308,28 @@ describe('SignIn with a second step', () => {
     expect(screen.session.user()?.name).toBe('Ana');
   });
 
+  it('asks for another code of the second step', async () => {
+    const { element, server, press, stable } = await open('/sign-in/code');
+    press('Pedir otro código');
+
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/session/code/resend' })
+      .flush(null, { status: 202, statusText: 'Accepted' });
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=status]')?.textContent).toContain('otro código'),
+    );
+    await stable();
+  });
+
+  it('never leaves the web after the second step', async () => {
+    const { server, router, write, press } = await open('/sign-in/code?returnTo=%2F%2Fexample.com');
+    write('Código', '482017');
+    press('Confirmar');
+    server.expectOne('/api/v1/session/code').flush(ANA);
+
+    await vi.waitFor(() => expect(router.url).toBe('/example.com'));
+  });
+
   it('takes who never confirmed their mail to do it', async () => {
     const screen = await signIn(
       '/sign-in',
@@ -280,9 +346,20 @@ describe('SignIn with a second step', () => {
 describe('Invitation', () => {
   const TOKEN = 'a-made-up-token';
 
-  async function openInvitation() {
+  async function openInvitation(signedIn = false) {
     const screen = await open(`/invitation#token=${TOKEN}`);
-    const check = screen.server.expectOne({ method: 'POST', url: '/api/v1/invitations/check' });
+    // Its answer brings the protection against CSRF: without it the server refuses the next one.
+    screen.server.expectNone('/api/v1/invitations/check');
+    const session = screen.server.expectOne({ method: 'GET', url: '/api/v1/session' });
+    if (signedIn) {
+      session.flush(ANA);
+    } else {
+      session.flush({ code: 'SESSION_REQUIRED' }, UNAUTHORIZED);
+    }
+    const check = await vi.waitFor(() => {
+      screen.detectChanges();
+      return screen.server.expectOne({ method: 'POST', url: '/api/v1/invitations/check' });
+    });
     expect(check.request.body).toEqual({ token: TOKEN });
     return { ...screen, check };
   }
@@ -337,6 +414,52 @@ describe('Invitation', () => {
     await stable();
 
     server.expectNone('/api/v1/invitations/check');
-    expect(element().textContent).toContain('Este enlace ya no sirve.');
+    expect(element().textContent).toContain('Abrí de nuevo el enlace del mail.');
+  });
+
+  async function fillAndSend(signedIn = false) {
+    const screen = await openInvitation(signedIn);
+    screen.check.flush({ company: 'Kiosco Don Pepe', email: 'marta@example.com' });
+    await screen.stable();
+    screen.write('Nombre y apellido', 'Marta Ruiz');
+    screen.write('Teléfono', '3515550178');
+    screen.write('Elegí tu contraseña', PASSWORD);
+    screen.press('Crear mi cuenta');
+    return { ...screen, request: screen.server.expectOne('/api/v1/invitations/accept') };
+  }
+
+  it('explains that the link was used while the person was writing', async () => {
+    const { element, request } = await fillAndSend();
+    request.flush({ code: 'INVALID_INVITATION' }, { status: 404, statusText: 'Not Found' });
+
+    await vi.waitFor(() => expect(element().textContent).toContain('Este enlace ya no sirve.'));
+  });
+
+  it('says that the account exists when only signing in failed', async () => {
+    const { element, server, router, request } = await fillAndSend();
+    request.flush(null, NOTHING);
+    await vi.waitFor(() =>
+      server
+        .expectOne({ method: 'POST', url: '/api/v1/session' })
+        .flush({ code: 'TOO_MANY_REQUESTS' }, { status: 429, statusText: 'Error' }),
+    );
+
+    await vi.waitFor(() => expect(element().textContent).toContain('Tu cuenta ya está creada.'));
+    expect(router.url).toContain('/invitation');
+  });
+
+  it('takes out who was using the browser when signing in failed', async () => {
+    const { element, server, request } = await fillAndSend(true);
+    request.flush(null, NOTHING);
+    await vi.waitFor(() =>
+      server
+        .expectOne({ method: 'POST', url: '/api/v1/session' })
+        .flush({ code: 'TOO_MANY_REQUESTS' }, { status: 429, statusText: 'Error' }),
+    );
+    await vi.waitFor(() =>
+      server.expectOne({ method: 'DELETE', url: '/api/v1/session' }).flush(null, NOTHING),
+    );
+
+    await vi.waitFor(() => expect(element().textContent).toContain('Tu cuenta ya está creada.'));
   });
 });

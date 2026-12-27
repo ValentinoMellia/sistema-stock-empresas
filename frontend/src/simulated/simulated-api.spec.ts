@@ -50,6 +50,19 @@ describe('simulatedApi', () => {
     });
   });
 
+  it('lets a company register again while nobody confirmed it', async () => {
+    const person = { name: 'Pepe', email: 'pepe@example.com', phone: '3515550134', password: 'x' };
+    const company = { name: 'Don Pepe', cuit: '20123456786', type: 'RETAILER' };
+    await ask('POST', '/registrations', { company, person });
+
+    await ask('POST', '/registrations', { company, person });
+    expect(
+      await refused(
+        ask('POST', '/registrations', { company: { ...company, cuit: '30710000022' }, person }),
+      ),
+    ).toEqual([409, 'CUIT_TAKEN']);
+  });
+
   it('keeps each company in its own products', async () => {
     expect(await refused(ask('GET', '/products'))).toEqual([401, 'SESSION_REQUIRED']);
     await signIn('admin@kiosco.example');
@@ -59,8 +72,16 @@ describe('simulatedApi', () => {
   });
 
   it('never keeps a password', async () => {
-    await signIn('admin@kiosco.example');
+    const password = 'a made-up password';
+    const person = { name: 'Pepe', email: 'pepe@example.com', phone: '3515550134', password };
+    const company = { name: 'Don Pepe', cuit: '20123456786', type: 'RETAILER' };
+    await ask('POST', '/registrations', { company, person });
+    await ask('POST', '/email-confirmations', { email: person.email, password, code: '123456' });
+    await ask('POST', '/invitations/accept', { token: 'demo', ...person });
+    await signIn(person.email);
 
-    expect(JSON.stringify({ ...localStorage })).not.toContain('a made-up password');
+    const kept = JSON.stringify({ ...localStorage });
+    expect(kept).toContain('pepe@example.com');
+    expect(kept).not.toContain(password);
   });
 });

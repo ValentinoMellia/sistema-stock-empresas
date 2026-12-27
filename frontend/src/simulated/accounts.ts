@@ -83,13 +83,18 @@ export const ACCOUNTS: Operation[] = [
     method: 'POST',
     path: '/registrations',
     run: ({ data, body: { company, person } }) => {
-      if (data.companies.some(({ cuit }) => cuit === company.cuit)) {
+      const same = byEmail(data, person.email);
+      const replaced = same?.confirmed ? undefined : same;
+      const owner = data.companies.find(({ cuit }) => cuit === company.cuit);
+      if (owner && owner.id !== replaced?.companyId) {
         throw new Refusal(409, 'CUIT_TAKEN');
       }
       // The same answer, so nobody can find out who already has an account.
-      if (byEmail(data, person.email)) {
+      if (same?.confirmed) {
         return ACCEPTED;
       }
+      data.people = data.people.filter((other) => other !== replaced);
+      data.companies = data.companies.filter(({ id }) => id !== replaced?.companyId);
       const sells = company.type !== 'RETAILER';
       const companyId = nextId(data);
       data.companies.push({ id: companyId, ...company, sells, delivers: sells, suspended: false });

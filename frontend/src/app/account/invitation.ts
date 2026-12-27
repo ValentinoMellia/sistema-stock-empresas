@@ -32,7 +32,14 @@ import { newPasswordRules, phoneRules, withoutMarks } from './person-rules';
   template: `
     <main>
       <a routerLink="/">Pedidos y stock</a>
-      @if (broken()) {
+      @if (created()) {
+        <h1>Tu cuenta ya está creada.</h1>
+        <p>Ingresá con tu mail y la contraseña que elegiste.</p>
+        <a appButton routerLink="/sign-in">Ingresar</a>
+      } @else if (!token) {
+        <h1>Falta una parte del enlace.</h1>
+        <p>Abrí de nuevo el enlace del mail.</p>
+      } @else if (broken()) {
         <h1>Este enlace ya no sirve.</h1>
         <p>
           Vence en 48 horas y se usa una sola vez. Pedile a tu administrador que te invite de nuevo.
@@ -69,15 +76,19 @@ export class Invitation {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly session = inject(Session);
-  private readonly token =
+  protected readonly token =
     new URLSearchParams(inject(ActivatedRoute).snapshot.fragment ?? '').get('token') ?? '';
 
+  /** The first question to the server brings the protection against CSRF that any POST needs. */
+  private readonly ready = signal(false);
   protected readonly invitation = httpResource<{ company: string; email: string }>(() =>
-    this.token
+    this.token && this.ready()
       ? { url: '/api/v1/invitations/check', method: 'POST', body: { token: this.token } }
       : undefined,
   );
   private readonly used = signal(false);
+  /** The account exists, but signing in with it failed. */
+  protected readonly created = signal(false);
   protected readonly error = signal('');
   protected readonly person = form(
     signal({ name: '', phone: '', password: '' }),
@@ -94,10 +105,11 @@ export class Invitation {
     // It stays in the memory of this screen, and not in the address nor in the history.
     const location = inject(Location);
     location.replaceState(location.path());
+    this.session.whenKnown().then(() => this.ready.set(true));
   }
 
   protected broken(): boolean {
-    return !this.token || this.used() || isBroken(this.invitation.error());
+    return this.used() || isBroken(this.invitation.error());
   }
 
   private async accept(): Promise<TreeValidationResult> {
@@ -118,11 +130,16 @@ export class Invitation {
       this.error.set(errors.length ? '' : errorMessage(error));
       return errors;
     }
-    // The account already exists: if this fails, the person can sign in by hand.
-    const entered = await this.session
-      .signIn(this.invitation.value()!.email, password)
-      .catch(() => null);
-    await this.router.navigateByUrl(entered === 'signed-in' ? '/' : '/sign-in');
+    try {
+      await this.session.signIn(this.invitation.value()!.email, password);
+      await this.router.navigateByUrl('/');
+    } catch {
+      // If another person was signed in, it would open their company instead of asking.
+      if (this.session.user()) {
+        await this.session.signOut().catch(() => undefined);
+      }
+      this.created.set(true);
+    }
     return undefined;
   }
 }
