@@ -1,4 +1,7 @@
 import { Routes } from '@angular/router';
+import { EnterCode } from './account/enter-code';
+import { Invitation } from './account/invitation';
+import { Register } from './account/register';
 import { SignIn } from './account/sign-in';
 import { COMPANY_ROLES, allowOnly, guestOnly, signedInOnly } from './core/guards';
 import { Shell } from './core/shell';
@@ -26,6 +29,28 @@ export const routes: Routes = [
     component: SignIn,
     canActivate: [guestOnly],
   },
+  {
+    path: 'sign-in/code',
+    title: 'Código · Pedidos y stock',
+    component: EnterCode,
+    data: { purpose: 'two-factor' },
+    canActivate: [guestOnly],
+  },
+  {
+    path: 'register',
+    title: 'Registrar la empresa · Pedidos y stock',
+    component: Register,
+    canActivate: [guestOnly],
+  },
+  {
+    path: 'confirm-email',
+    title: 'Confirmar el mail · Pedidos y stock',
+    component: EnterCode,
+    data: { purpose: 'email' },
+    canActivate: [guestOnly],
+  },
+  // Without guestOnly: it would lose the token of whoever opens it with another account open.
+  { path: 'invitation', title: 'Invitación · Pedidos y stock', component: Invitation },
   ...(ngDevMode
     ? [{ path: 'pieces', loadComponent: () => import('./pieces/pieces').then((m) => m.Pieces) }]
     : []),

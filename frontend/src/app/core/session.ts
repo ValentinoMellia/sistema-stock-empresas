@@ -56,10 +56,24 @@ export class Session {
     });
   }
 
-  async signIn(email: string, password: string): Promise<void> {
-    this.current.set(
-      await firstValueFrom(this.http.post<SignedInUser>(ADDRESS, { email, password })),
+  /** Without a session yet when the account also asks for a code: enterCode() finishes it. */
+  async signIn(email: string, password: string): Promise<'signed-in' | 'code-required'> {
+    const answer = await firstValueFrom(
+      this.http.post<SignedInUser | { codeRequired: true }>(ADDRESS, { email, password }),
     );
+    if ('codeRequired' in answer && answer.codeRequired) {
+      return 'code-required';
+    }
+    this.enter(answer as SignedInUser);
+    return 'signed-in';
+  }
+
+  async enterCode(code: string): Promise<void> {
+    this.enter(await firstValueFrom(this.http.post<SignedInUser>(`${ADDRESS}/code`, { code })));
+  }
+
+  private enter(user: SignedInUser): void {
+    this.current.set(user);
     this.timedOut.set(false);
   }
 

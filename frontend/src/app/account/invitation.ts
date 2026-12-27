@@ -1,0 +1,130 @@
+import { Location } from '@angular/common';
+import { HttpClient, httpResource } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import {
+  FormField,
+  FormRoot,
+  TreeValidationResult,
+  form,
+  maxLength,
+  required,
+} from '@angular/forms/signals';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { apiErrorOf } from '../core/api-error.model';
+import { errorMessage } from '../core/error-messages';
+import { serverErrors } from '../core/form-errors';
+import { Session } from '../core/session';
+import { Banner } from '../ui/banner';
+import { Button } from '../ui/button';
+import { Field } from '../ui/field';
+import { focusFirstError } from '../ui/forms';
+import { PageState } from '../ui/page-state';
+import { newPasswordRules, phoneRules, withoutMarks } from './person-rules';
+
+/**
+ * Where the link of an invitation arrives, as /invitation#token=... What follows the # never
+ * leaves the browser, so the token does not end up written in the records of any server.
+ */
+@Component({
+  selector: 'app-invitation',
+  imports: [Banner, Button, Field, FormField, FormRoot, PageState, RouterLink],
+  template: `
+    <main>
+      <a routerLink="/">Pedidos y stock</a>
+      @if (broken()) {
+        <h1>Este enlace ya no sirve.</h1>
+        <p>
+          Vence en 48 horas y se usa una sola vez. Pedile a tu administrador que te invite de nuevo.
+        </p>
+        <a appButton="secondary" routerLink="/sign-in">Ingresar</a>
+      } @else if (invitation.error()) {
+        <app-page-state kind="error" (retry)="invitation.reload()" />
+      } @else if (invitation.hasValue()) {
+        <h1>Sumate a {{ invitation.value().company }}</h1>
+        <p>Tu mail: {{ invitation.value().email }}</p>
+        @if (error()) {
+          <app-banner tone="bad" [heading]="error()" />
+        }
+        <form [formRoot]="person">
+          <app-field label="Nombre y apellido" autocomplete="name" [formField]="person.name" />
+          <app-field label="Teléfono" type="tel" autocomplete="tel" [formField]="person.phone" />
+          <app-field
+            label="Elegí tu contraseña"
+            type="password"
+            autocomplete="new-password"
+            help="Al menos 12 caracteres."
+            [formField]="person.password"
+          />
+          <button appButton type="submit" [working]="person().submitting()">Crear mi cuenta</button>
+        </form>
+      } @else {
+        <app-page-state kind="loading" />
+      }
+    </main>
+  `,
+  styleUrl: './box.css',
+})
+export class Invitation {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly session = inject(Session);
+  private readonly token =
+    new URLSearchParams(inject(ActivatedRoute).snapshot.fragment ?? '').get('token') ?? '';
+
+  protected readonly invitation = httpResource<{ company: string; email: string }>(() =>
+    this.token
+      ? { url: '/api/v1/invitations/check', method: 'POST', body: { token: this.token } }
+      : undefined,
+  );
+  private readonly used = signal(false);
+  protected readonly error = signal('');
+  protected readonly person = form(
+    signal({ name: '', phone: '', password: '' }),
+    (person) => {
+      required(person.name, { message: 'Escribí tu nombre.' });
+      maxLength(person.name, 120, { message: 'Puede tener hasta 120 caracteres.' });
+      phoneRules(person.phone);
+      newPasswordRules(person.password);
+    },
+    { submission: { action: () => this.accept(), onInvalid: focusFirstError } },
+  );
+
+  constructor() {
+    // It stays in the memory of this screen, and not in the address nor in the history.
+    const location = inject(Location);
+    location.replaceState(location.path());
+  }
+
+  protected broken(): boolean {
+    return !this.token || this.used() || isBroken(this.invitation.error());
+  }
+
+  private async accept(): Promise<TreeValidationResult> {
+    const { name, phone, password } = this.person().value();
+    this.error.set('');
+    try {
+      await firstValueFrom(
+        this.http.post('/api/v1/invitations/accept', {
+          token: this.token,
+          name,
+          phone: withoutMarks(phone),
+          password,
+        }),
+      );
+    } catch (error) {
+      this.used.set(isBroken(error));
+      const errors = serverErrors(this.person, error);
+      this.error.set(errors.length ? '' : errorMessage(error));
+      return errors;
+    }
+    // The account already exists: if this fails, the person can sign in by hand.
+    const entered = await this.session
+      .signIn(this.invitation.value()!.email, password)
+      .catch(() => null);
+    await this.router.navigateByUrl(entered === 'signed-in' ? '/' : '/sign-in');
+    return undefined;
+  }
+}
+
+const isBroken = (error: unknown) => apiErrorOf(error)?.code === 'INVALID_INVITATION';
