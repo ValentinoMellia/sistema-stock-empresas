@@ -87,7 +87,7 @@
                     [label]="'Cantidad de ' + product.name"
                     [value]="basket.textOf(product)"
                     [error]="wrong"
-                    (valueChange)="basket.write(product, $event)"
+                    (valueChange)="write(product, $event)"
                   />
                 </td>
               </tr>

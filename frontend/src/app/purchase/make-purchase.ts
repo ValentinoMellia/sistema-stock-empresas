@@ -134,8 +134,10 @@ export class MakePurchase {
     })),
   );
 
+  /** What was written had nothing wrong. The address alone cannot say it: anyone can open it. */
+  private readonly reviewed = signal(false);
   protected readonly step = computed(() =>
-    this.reviewing() && this.lines().length ? 'review' : 'choose',
+    this.reviewing() && this.reviewed() ? 'review' : 'choose',
   );
   protected readonly problem = signal<Problem<CatalogProduct> | null>(null);
   /** The purchase is not as it was when this person began to change it. */
@@ -171,13 +173,19 @@ export class MakePurchase {
       this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
     } else {
       this.problem.set(null);
+      this.reviewed.set(true);
       this.goTo('review');
     }
   }
 
-  protected choose(): void {
+  protected write(product: CatalogProduct, text: string): void {
+    this.reviewed.set(false);
+    this.basket.write(product, text);
+  }
+
+  protected async choose(): Promise<void> {
     this.problem.set(null);
-    this.goTo('choose');
+    await this.goTo('choose');
     this.focusAfterRender(() => this.searchBox());
   }
 
@@ -206,8 +214,8 @@ export class MakePurchase {
     }
   }
 
-  private goTo(step: 'choose' | 'review'): void {
-    this.router.navigate([], {
+  private goTo(step: 'choose' | 'review'): Promise<boolean> {
+    return this.router.navigate([], {
       queryParams: { reviewing: step === 'review' || null },
       queryParamsHandling: 'merge',
     });

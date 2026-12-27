@@ -8,5 +8,5 @@ h1:focus {
 }
 
 .clear {
-  justify-self: start;
+  align-self: start;
 }

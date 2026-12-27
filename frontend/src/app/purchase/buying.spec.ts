@@ -109,6 +109,26 @@ describe('Making a purchase', () => {
     expect(box('Cantidad de Alfajor triple').value).toBe('24');
   });
 
+  it('does not jump to the review while the quantity is being written', async () => {
+    const { write, has, stable } = await openCatalog('/companies/1?reviewing=true');
+    write('Cantidad de Alfajor triple', '2');
+    await stable();
+
+    expect(has('Mandar pedido')).toBe(false);
+  });
+
+  it('does not go forward to the review with something wrong', async () => {
+    const { write, has, router, stable } = await openReview();
+    TestBed.inject(Location).back();
+    await vi.waitFor(() => expect(has('Revisar pedido')).toBe(true));
+    write('Cantidad de Gaseosa cola', '1,5');
+    TestBed.inject(Location).forward();
+    await vi.waitFor(() => expect(router.url).toContain('reviewing'));
+    await stable();
+
+    expect(has('Mandar pedido')).toBe(false);
+  });
+
   it('says that nothing was found, and lets clean the search', async () => {
     const { asked, element, press, router } = await openScreen(ROUTES, '/companies/1?q=x', KIOSK);
     (await asked('/api/v1/companies/1')).flush(NORTH);
@@ -127,6 +147,7 @@ describe('Making a purchase', () => {
     await stable();
 
     expect(box('Cantidad de Alfajor triple').value).toBe('24');
+    expect(document.activeElement).toBe(box('Buscar por nombre'));
   });
 
   it.each([
