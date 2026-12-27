@@ -1,0 +1,73 @@
+<h1>Pedidos</h1>
+@if (sells()) {
+  <app-tabs label="Qué pedidos" [tabs]="tabs()" />
+}
+<div class="filters">
+  <app-search-box #search label="Buscar por empresa o número" [q]="q()" />
+  <app-select
+    label="Estado"
+    [options]="statusOptions()"
+    [value]="status()"
+    (valueChange)="filterBy($event)"
+  />
+</div>
+
+<!-- Always there: a screen reader only announces what changes inside it. -->
+<p class="only-read" role="status">{{ nothing() }}</p>
+@if (purchases.error()) {
+  <app-page-state kind="error" (retry)="purchases.reload()" />
+} @else if (list(); as list) {
+  @if (list.content.length) {
+    <table appDataTable [attr.aria-busy]="purchases.isLoading()">
+      <thead>
+        <tr>
+          <th scope="col">Pedido</th>
+          <th scope="col">Empresa</th>
+          <th scope="col">Fecha</th>
+          <th scope="col" class="number">Total</th>
+          <th scope="col">Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (purchase of list.content; track purchase.id) {
+          @let state = stateOf(seenFrom(), purchase.status, purchase.shipmentStatus);
+          <tr>
+            <td data-label="Pedido">{{ purchase.id }}</td>
+            <td class="title">
+              <a
+                [routerLink]="[purchase.id]"
+                queryParamsHandling="preserve"
+                [attr.aria-label]="purchase.otherCompany + ', pedido ' + purchase.id"
+                >{{ purchase.otherCompany }}</a
+              >
+            </td>
+            <td>{{ when(purchase.createdAt) }}</td>
+            <td class="number">{{ money(purchase.total) }}</td>
+            <td class="aside">
+              <app-chip [tone]="state.tone">{{ state.label }}</app-chip>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <app-pager [page]="list.page" />
+  } @else {
+    <h2>{{ nothing() }}</h2>
+    @if (list.filtered) {
+      <a
+        appButton="secondary"
+        class="clear"
+        routerLink="."
+        [queryParams]="side() === 'sold' ? {} : { side: side() }"
+        (click)="search.reset('')"
+        >Limpiar filtros</a
+      >
+    }
+  }
+} @else {
+  <app-page-state kind="loading" />
+}
+
+<app-action-bar>
+  <a appButton routerLink="/companies">Hacer un pedido</a>
+</app-action-bar>

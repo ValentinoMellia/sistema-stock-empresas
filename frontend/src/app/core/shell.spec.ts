@@ -95,9 +95,9 @@ describe('the frame of a signed in person', () => {
   });
 
   it.each([
-    ['OPERATOR', ['Envíos', 'Stock']],
-    ['SUPERVISOR', ['Envíos', 'Stock']],
-    ['ADMIN', ['Envíos', 'Stock']],
+    ['OPERATOR', ['Pedidos', 'Empresas', 'Envíos', 'Stock']],
+    ['SUPERVISOR', ['Pedidos', 'Empresas', 'Envíos', 'Stock']],
+    ['ADMIN', ['Pedidos', 'Empresas', 'Envíos', 'Stock']],
     ['PLATFORM_ADMIN', []],
   ])('shows a %s only the places of their role: %s', async (role, places) => {
     const { element } = await openWeb('/home', { ...ANA, role });
