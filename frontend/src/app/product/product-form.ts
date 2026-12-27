@@ -1,5 +1,15 @@
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   FormField,
   FormRoot,
@@ -7,6 +17,7 @@ import {
   form,
   maxLength,
   required,
+  submit,
   validate,
 } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
@@ -86,17 +97,36 @@ export class ProductForm {
     { submission: { action: () => this.save(), onInvalid: focusFirstError } },
   );
 
+  private readonly conflict = viewChild<ElementRef<HTMLElement>>('conflict');
+
+  constructor() {
+    // The notice is at the top: in a phone it can appear out of sight.
+    afterRenderEffect(() => this.conflict()?.nativeElement.focus());
+  }
+
+  /** Only here the version moves on: nothing of another person is replaced without choosing it. */
+  protected async keepMine(product: Product): Promise<void> {
+    this.version.set(product.version);
+    this.latest.set(null);
+    await submit(this.productForm);
+  }
+
   protected takeLatest(product: Product): void {
     this.data.set(toForm(product));
+    this.version.set(product.version);
     this.productForm().reset();
     this.latest.set(null);
+    this.productForm.code().focusBoundControl();
   }
 
   private async save(): Promise<TreeValidationResult> {
+    if (this.latest()) {
+      this.conflict()?.nativeElement.focus();
+      return undefined;
+    }
     const { initialStock, ...rest } = this.productForm().value();
     const product = { ...rest, barcode: rest.barcode.trim() || null };
     this.error.set('');
-    this.latest.set(null);
     try {
       const saved = await firstValueFrom(
         this.id()
@@ -105,7 +135,7 @@ export class ProductForm {
       );
       await this.router.navigate(['/stock'], {
         queryParamsHandling: 'preserve',
-        state: { notice: `«${saved.name}» quedó guardado.` },
+        info: { notice: `«${saved.name}» quedó guardado.` },
       });
       return undefined;
     } catch (error) {
@@ -122,12 +152,9 @@ export class ProductForm {
     }
   }
 
-  /** With the new version, saving again replaces it: by then the person has seen what they replace. */
   private async showLatest(): Promise<void> {
     try {
-      const latest = await firstValueFrom(this.http.get<Product>(this.address()));
-      this.version.set(latest.version);
-      this.latest.set(latest);
+      this.latest.set(await firstValueFrom(this.http.get<Product>(this.address())));
     } catch (error) {
       this.error.set(errorMessage(error));
     }

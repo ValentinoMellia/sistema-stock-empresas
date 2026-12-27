@@ -6,8 +6,8 @@
   <app-field
     label="Buscar por nombre, código o código de barras"
     type="search"
-    [value]="q()"
-    (valueChange)="typed.next($event)"
+    [value]="text()"
+    (valueChange)="type($event)"
   />
   <app-select
     label="Mostrar"
@@ -23,6 +23,8 @@
   />
 </div>
 
+<!-- Always there: a screen reader only announces what changes inside it. -->
+<p class="only-read" role="status">{{ nothing() }}</p>
 @if (products.error()) {
   <app-page-state kind="error" (retry)="products.reload()" />
 } @else if (list(); as list) {
@@ -64,11 +66,13 @@
       </tbody>
     </table>
     <app-pager [page]="list.page" />
-  } @else if (filtered()) {
-    <h2>No encontramos nada con esos filtros</h2>
-    <a appButton="secondary" class="clear" routerLink="/stock">Limpiar filtros</a>
+  } @else if (list.filtered) {
+    <h2>{{ nothing() }}</h2>
+    <a appButton="secondary" class="clear" routerLink="/stock" (click)="reset('')"
+      >Limpiar filtros</a
+    >
   } @else {
-    <h2>Todavía no tenés productos</h2>
+    <h2>{{ nothing() }}</h2>
     <p>Agregá el primero, o se cargan solos cuando recibas un envío.</p>
   }
 } @else {

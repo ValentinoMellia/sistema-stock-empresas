@@ -8,3 +8,9 @@ form {
   gap: 16px;
   max-width: 640px;
 }
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

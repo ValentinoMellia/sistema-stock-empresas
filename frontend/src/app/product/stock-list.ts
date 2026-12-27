@@ -1,9 +1,18 @@
 import { DecimalPipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Subject, debounceTime } from 'rxjs';
+import { Subject, debounceTime, filter } from 'rxjs';
 import { Session } from '../core/session';
 import { ActionBar } from '../ui/action-bar';
 import { Banner } from '../ui/banner';
@@ -18,6 +27,10 @@ import { Product } from './product.model';
 interface ProductPage {
   content: Product[];
   page: PageInfo;
+}
+
+interface ShownPage extends ProductPage {
+  filtered: boolean;
 }
 
 const FILTERS: Option[] = [
@@ -71,9 +84,11 @@ export class StockList {
   protected readonly sells = computed(() => this.user()?.sellsToCompanies ?? false);
   protected readonly filters = FILTERS;
   protected readonly sorts = SORTS;
-  protected readonly notice = this.router.currentNavigation()?.extras.state?.['notice'] as
-    string | undefined;
-  protected readonly filtered = computed(() => !!this.q() || !!this.show() || this.page() > 1);
+  /** It comes with the navigation and not with the history, which would repeat it when going back. */
+  protected readonly notice = (
+    this.router.currentNavigation()?.extras.info as { notice?: string } | undefined
+  )?.notice;
+  private readonly filtered = computed(() => !!this.q() || !!this.show() || this.page() > 1);
 
   /** When the question changes, the resource drops the answer of the previous one. */
   protected readonly products = httpResource<ProductPage>(() => ({
@@ -85,18 +100,63 @@ export class StockList {
       page: this.page() - 1,
     },
   }));
-  /** Keeps the previous rows until the new ones arrive, so the screen does not jump. */
-  protected readonly list = linkedSignal<ProductPage | undefined, ProductPage | undefined>({
+  /**
+   * Keeps the previous rows until the new ones arrive, so the screen does not jump. Each answer
+   * remembers if it was filtered: the address may already say something else.
+   */
+  protected readonly list = linkedSignal<ProductPage | undefined, ShownPage | undefined>({
     source: () => (this.products.hasValue() ? this.products.value() : undefined),
-    computation: (arrived, previous) => arrived ?? previous?.value,
+    computation: (arrived, previous) =>
+      arrived ? { ...arrived, filtered: untracked(this.filtered) } : previous?.value,
+  });
+  protected readonly nothing = computed(() => {
+    const list = this.list();
+    if (this.products.error() || !list || list.content.length) {
+      return '';
+    }
+    return list.filtered ? 'No encontramos nada con esos filtros' : 'Todavía no tenés productos';
   });
 
-  protected readonly typed = new Subject<string>();
+  /** What is in the search box. It runs ahead of the address while the person types. */
+  protected readonly text = signal('');
+  /** A null forgets what was waiting. */
+  private readonly typed = new Subject<string | null>();
+  private sent?: string;
 
   constructor() {
     this.typed
-      .pipe(debounceTime(300), takeUntilDestroyed())
-      .subscribe((text) => this.change({ q: text.trim() || null }));
+      .pipe(
+        debounceTime(300),
+        filter((text) => text !== null),
+        takeUntilDestroyed(),
+      )
+      .subscribe((text) => this.search(text.trim()));
+    effect(() => {
+      const q = this.q();
+      // The search of this box coming back: writing it again would erase what was typed since.
+      if (q !== this.sent) {
+        this.reset(q);
+      }
+      this.sent = undefined;
+    });
+  }
+
+  protected type(text: string): void {
+    this.text.set(text);
+    this.typed.next(text);
+  }
+
+  /** Leaves the box with this text and forgets what was waiting to be searched. */
+  protected reset(text: string): void {
+    this.text.set(text);
+    this.typed.next(null);
+  }
+
+  private search(q: string): void {
+    if (q !== this.q()) {
+      this.sent = q;
+      this.change({ q: q || null });
+    }
   }
 
   /** A null takes it out of the address. Any change goes back to the first page. */

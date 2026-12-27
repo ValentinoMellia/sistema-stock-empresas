@@ -4,11 +4,16 @@ import {
   TestRequest,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
+import { Location } from '@angular/common';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Session } from '../core/session';
 import { StockList } from './stock-list';
+
+@Component({ template: '' })
+class Screen {}
 
 const product = (name: string) => ({
   id: 7,
@@ -33,7 +38,13 @@ async function openList(address = '/stock', sellsToCompanies = false) {
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
-      provideRouter([{ path: 'stock', component: StockList }], withComponentInputBinding()),
+      provideRouter(
+        [
+          { path: 'stock', component: StockList },
+          { path: 'other', component: Screen },
+        ],
+        withComponentInputBinding(),
+      ),
     ],
   });
   const server = TestBed.inject(HttpTestingController);
@@ -45,15 +56,22 @@ async function openList(address = '/stock', sellsToCompanies = false) {
 
   const harness = await RouterTestingHarness.create();
   const router = TestBed.inject(Router);
+  // The real web does it when it starts: without it, going back is not heard.
+  router.setUpLocationChangeListener();
   await router.navigateByUrl(address);
   harness.detectChanges();
+  document.body.append(harness.fixture.nativeElement);
   const element = () => harness.routeNativeElement!;
   const asked = (): Promise<TestRequest> =>
     vi.waitFor(() => {
       harness.detectChanges();
       return server.expectOne((request) => request.url === '/api/v1/products');
     });
-  return { server, router, element, asked, stable: () => harness.fixture.whenStable() };
+  const press = (text: string) =>
+    [...element().querySelectorAll<HTMLElement>('a, button')]
+      .find((e) => (e.getAttribute('aria-label') ?? e.textContent)?.includes(text))!
+      .click();
+  return { server, router, element, asked, press, stable: () => harness.fixture.whenStable() };
 }
 
 const params = (request: TestRequest) =>
@@ -68,7 +86,7 @@ function search(element: HTMLElement, text: string) {
 }
 
 describe('StockList', () => {
-  it('asks for what the address says, so going back keeps the filters', async () => {
+  it('asks for what the address says', async () => {
     const { asked, element, stable } = await openList(
       '/stock?q=alfajor&show=without-stock&sort=stock,desc&page=2',
     );
@@ -139,6 +157,7 @@ describe('StockList', () => {
 
     expect(element().textContent).toContain(heading);
     expect(element().textContent).toContain(wayOut);
+    expect(element().querySelector('[role=status]')?.textContent).toContain(heading);
     expect(element().querySelector('table')).toBeNull();
   });
 
@@ -150,6 +169,112 @@ describe('StockList', () => {
 
     expect(element().querySelector('thead')?.textContent?.includes('Reservado')).toBe(sells);
     expect(element().querySelector('thead')?.textContent?.includes('Disponible')).toBe(sells);
+  });
+
+  it('keeps the space just typed when the search reaches the address', async () => {
+    const { asked, element, router, stable } = await openList();
+    (await asked()).flush(page(['Gaseosa cola']));
+    await stable();
+
+    search(element(), 'coca ');
+    await vi.waitFor(() => expect(router.url).toBe('/stock?q=coca'));
+    (await asked()).flush(page([]));
+    await stable();
+
+    expect(element().querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('coca ');
+  });
+
+  it('forgets what was being typed when the filters are cleared', async () => {
+    const { asked, element, router, press, stable } = await openList('/stock?q=xyz');
+    (await asked()).flush(page([]));
+    await stable();
+
+    search(element(), 'xyzz');
+    press('Limpiar filtros');
+    (await asked()).flush(page(['Gaseosa cola']));
+    await stable();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+
+    expect(router.url).toBe('/stock');
+    expect(element().querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('');
+  });
+
+  it('does not say the stock is empty while it clears the filters', async () => {
+    const { asked, element, press, stable } = await openList('/stock?q=xyz');
+    (await asked()).flush(page([]));
+    await stable();
+
+    press('Limpiar filtros');
+    const request = await asked();
+
+    expect(element().textContent).not.toContain('Todavía no tenés productos');
+    request.flush(page(['Gaseosa cola']));
+  });
+
+  it('goes through the pages, and going back returns to the previous one', async () => {
+    const { asked, element, router, press, stable } = await openList('/stock?q=gaseosa');
+    (await asked()).flush(page(['Gaseosa cola'], 45));
+    await stable();
+    expect(element().textContent).toContain('1 a 20 de 45');
+
+    press('Página siguiente');
+    let request = await asked();
+    expect(params(request)).toEqual({ q: 'gaseosa', sort: 'name,asc', page: '1' });
+    request.flush(page(['Gaseosa lima'], 45, 1));
+    await stable();
+    expect(router.url).toBe('/stock?q=gaseosa&page=2');
+    expect(element().textContent).toContain('21 a 40 de 45');
+
+    press('Página siguiente');
+    (await asked()).flush(page(['Gaseosa uva'], 45, 2));
+    await stable();
+    expect(element().textContent).toContain('41 a 45 de 45');
+    expect(element().querySelector('[aria-label="Página siguiente"]')).toBeNull();
+    // Its link is gone: the focus stays in the pages instead of getting lost.
+    expect(element().querySelector('app-pager')?.contains(document.activeElement)).toBe(true);
+
+    TestBed.inject(Location).back();
+    request = await asked();
+    expect(params(request)).toEqual({ q: 'gaseosa', sort: 'name,asc', page: '1' });
+    request.flush(page(['Gaseosa lima'], 45, 1));
+    await stable();
+
+    press('Página anterior');
+    request = await asked();
+    expect(params(request)['page']).toBe('0');
+    request.flush(page(['Gaseosa cola'], 45));
+  });
+
+  it.each([
+    [0, 'without-stock', { withoutStock: 'true', sort: 'name,asc', page: '0' }],
+    [1, 'stock,desc', { sort: 'stock,desc', page: '0' }],
+  ])('goes back to the first page when list %s changes to %s', async (index, value, sent) => {
+    const { asked, element, stable } = await openList('/stock?page=2');
+    (await asked()).flush(page(['Alfajor triple'], 21, 1));
+    await stable();
+
+    const select = element().querySelectorAll('select')[index];
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+
+    const request = await asked();
+    expect(params(request)).toEqual(sent);
+    request.flush(page([]));
+  });
+
+  it('says once what was saved, not again when going back', async () => {
+    const { asked, element, router, stable } = await openList('/other');
+    router.navigateByUrl('/stock', { info: { notice: '«Turrón» quedó guardado.' } });
+    (await asked()).flush(page(['Turrón']));
+    await stable();
+    expect(element().textContent).toContain('«Turrón» quedó guardado.');
+
+    await router.navigateByUrl('/other');
+    TestBed.inject(Location).back();
+    (await asked()).flush(page(['Turrón']));
+    await stable();
+
+    expect(element().textContent).not.toContain('quedó guardado');
   });
 
   it('lets the person try again after a failure', async () => {

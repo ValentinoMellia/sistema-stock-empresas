@@ -11,7 +11,10 @@ export interface PageInfo {
   totalPages: number;
 }
 
-/** Goes below a list. The page stays in the address, counted from 1 as people do. */
+/**
+ * Goes below a list. The page stays in the address, counted from 1 as people do. In the first and
+ * in the last page a link disappears, so the focus moves to the text beside it.
+ */
 @Component({
   selector: 'app-pager',
   imports: [DecimalPipe, Icon, RouterLink],
@@ -27,17 +30,21 @@ export interface PageInfo {
             [queryParams]="{ page: page().number > 1 ? page().number : null }"
             queryParamsHandling="merge"
             aria-label="Página anterior"
+            (click)="page().number === 1 && here.focus()"
           >
             <app-icon name="prev" />
           </a>
         }
-        <strong>Página {{ page().number + 1 | number }} de {{ page().totalPages | number }}</strong>
+        <strong #here tabindex="-1"
+          >Página {{ page().number + 1 | number }} de {{ page().totalPages | number }}</strong
+        >
         @if (page().number + 1 < page().totalPages) {
           <a
             routerLink="."
             [queryParams]="{ page: page().number + 2 }"
             queryParamsHandling="merge"
             aria-label="Página siguiente"
+            (click)="page().number + 2 === page().totalPages && here.focus()"
           >
             <app-icon name="next" />
           </a>

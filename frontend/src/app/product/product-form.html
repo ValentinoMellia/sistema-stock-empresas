@@ -8,16 +8,23 @@
 } @else {
   <h1>{{ id() ? 'Editar producto' : 'Producto nuevo' }}</h1>
   @if (latest(); as latest) {
-    <app-banner tone="warn" heading="Otra persona cambió este producto mientras lo editabas.">
-      <p>
-        Ahora es «{{ latest.name }}», con código {{ latest.code }} y
-        {{ latest.barcode ? 'código de barras ' + latest.barcode : 'sin código de barras' }}.
-      </p>
-      <p>Lo que escribiste sigue acá. Si guardás, reemplaza esos datos.</p>
-      <button appButton="secondary" type="button" (click)="takeLatest(latest)">
-        Usar esos datos
-      </button>
-    </app-banner>
+    <div #conflict tabindex="-1">
+      <app-banner tone="warn" heading="Otra persona cambió este producto mientras lo editabas.">
+        <p>
+          Ahora es «{{ latest.name }}», con código {{ latest.code }} y
+          {{ latest.barcode ? 'código de barras ' + latest.barcode : 'sin código de barras' }}.
+        </p>
+        <p>Lo que escribiste sigue acá. Elegí con cuál te quedás.</p>
+        <div class="choices">
+          <button appButton="secondary" type="button" (click)="keepMine(latest)">
+            Guardar lo mío
+          </button>
+          <button appButton="secondary" type="button" (click)="takeLatest(latest)">
+            Usar esos datos
+          </button>
+        </div>
+      </app-banner>
+    </div>
   }
   @if (error()) {
     <app-banner tone="bad" [heading]="error()" />

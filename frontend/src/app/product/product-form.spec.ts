@@ -187,8 +187,14 @@ describe('ProductForm', () => {
 
     expect(element().querySelector('[role=alert]')?.textContent).toContain('Alfajor negro');
     expect(box('Nombre').value).toBe('Alfajor triple 70 g');
+    expect(document.activeElement?.textContent).toContain('Alfajor negro');
 
+    // The second click of a double one: nobody chose to replace anything yet.
     press('Guardar producto');
+    await stable();
+    server.expectNone('/api/v1/products/7');
+
+    press('Guardar lo mío');
     const second = server.expectOne({ method: 'PUT', url: '/api/v1/products/7' });
     expect(second.request.body).toEqual({
       code: 'A-03',
@@ -219,6 +225,7 @@ describe('ProductForm', () => {
 
     expect(box('Nombre').value).toBe('Alfajor negro');
     expect(element().querySelector('[role=alert]')).toBeNull();
+    expect(document.activeElement).toBe(box('Tu código'));
   });
 
   it('does not offer the stock when editing: it changes with its movements', async () => {
