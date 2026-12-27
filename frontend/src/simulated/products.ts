@@ -210,6 +210,7 @@ export const PRODUCTS: Operation[] = [
         throw new Refusal(409, 'BELOW_RESERVED');
       }
       const quantity = body.newStock - product.stock;
+      product.version++;
       return new Answer(
         201,
         moveStock(data, product, 'CORRECTION', quantity, me.name, body.reason),

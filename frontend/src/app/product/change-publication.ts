@@ -72,7 +72,7 @@ import { ProductDialog } from './product-dialog';
 })
 export class ChangePublication extends ProductDialog {
   private readonly injector = inject(Injector);
-  private readonly main = viewChild<ElementRef<HTMLElement>>('main');
+  private readonly main = viewChild('main', { read: ElementRef<HTMLElement> });
   protected readonly working = signal(false);
   protected readonly replaced = signal(false);
   protected readonly price = computed(() => {

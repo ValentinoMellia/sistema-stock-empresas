@@ -210,6 +210,16 @@ describe('ProductDetail', () => {
     expect(third).not.toBe(first);
   });
 
+  it('does not add more than a million at once', async () => {
+    const { server, press, write, box } = await openProduct();
+    await press('Registrar entrada');
+    write('Cantidad', '1000001');
+    await press('Sumar');
+
+    expect(box('Cantidad').closest('app-field')?.textContent).toContain('1.000.000');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/movements' });
+  });
+
   it.each(['291', '0', '-1', '1,5', ''])('does not take out %s units of 290', async (quantity) => {
     const { server, press, write, box, stable } = await openProduct();
     await press('Registrar salida');
@@ -395,6 +405,8 @@ describe('ProductDetail', () => {
     expect(dialog()?.textContent).toContain('$ 1.700');
     expect(document.activeElement?.tagName).toBe('APP-BANNER');
     await press('Entendido');
+    await stable();
+    expect(document.activeElement?.textContent?.trim()).toBe('Publicar');
     await press('Publicar');
     expect(
       server.expectOne({ method: 'PUT', url: '/api/v1/products/7/publication' }).request.body,
