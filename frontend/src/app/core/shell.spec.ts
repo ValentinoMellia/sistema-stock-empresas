@@ -54,11 +54,16 @@ describe('the frame of a signed in person', () => {
     },
   );
 
-  it.each(['/', '/sign-in'])('takes the place of %s', async (address) => {
-    const { router, element } = await openWeb(address, PLATFORM);
+  it.each([
+    ['/', ANA, '/home'],
+    ['/sign-in', ANA, '/home'],
+    ['/sign-in', PLATFORM, '/platform/companies'],
+    ['/home', PLATFORM, '/platform/companies'],
+  ])('opens instead of %s for %o the place %s', async (address, person, start) => {
+    openWeb(address, person);
 
-    expect(router.url).toBe('/home');
-    expect(element.querySelector('app-layout')).not.toBeNull();
+    const router = TestBed.inject(Router);
+    await vi.waitFor(() => expect(router.url).toBe(start));
   });
 
   it('opens the note of a shipment by its address', async () => {
@@ -98,7 +103,7 @@ describe('the frame of a signed in person', () => {
     ['OPERATOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
     ['SUPERVISOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
     ['ADMIN', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Mi empresa', 'Más']],
-    ['PLATFORM_ADMIN', []],
+    ['PLATFORM_ADMIN', ['Empresas']],
   ])('shows a %s only the places of their role: %s', async (role, places) => {
     const { element } = await openWeb('/not-allowed', { ...ANA, role });
 
@@ -155,6 +160,14 @@ describe('the frame of a signed in person', () => {
 
     await vi.waitFor(() => expect(router.url.startsWith('/sign-in')).toBe(true));
   });
+  it.each(['OPERATOR', 'SUPERVISOR', 'ADMIN'])(
+    'does not open the platform to a %s',
+    async (role) => {
+      const { element } = await openWeb('/platform/companies', { ...ANA, role });
+
+      expect(element.textContent).toContain('Tu rol no permite hacer esto.');
+    },
+  );
 
   it('opens the account from the name of the person, also to the platform', async () => {
     const { element } = await openWeb('/not-allowed', PLATFORM);

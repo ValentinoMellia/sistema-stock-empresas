@@ -3,7 +3,7 @@ import { EnterCode } from './account/enter-code';
 import { Invitation } from './account/invitation';
 import { Register } from './account/register';
 import { SignIn } from './account/sign-in';
-import { COMPANY_ROLES, allowOnly, guestOnly, signedInOnly } from './core/guards';
+import { COMPANY_ROLES, allowOnly, companyHome, guestOnly, signedInOnly } from './core/guards';
 import { Shell } from './core/shell';
 import { Home } from './home/home';
 import { More } from './home/more';
@@ -67,7 +67,12 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [signedInOnly],
     children: [
-      { path: 'home', title: 'Inicio · Pedidos y stock', component: Home },
+      {
+        path: 'home',
+        title: 'Inicio · Pedidos y stock',
+        component: Home,
+        canActivate: [companyHome],
+      },
       {
         path: 'more',
         title: 'Más · Pedidos y stock',
@@ -104,6 +109,11 @@ export const routes: Routes = [
         path: 'team',
         canActivate: [allowOnly('ADMIN')],
         loadChildren: async () => (await import('./team/team.routes')).TEAM_ROUTES,
+      },
+      {
+        path: 'platform',
+        canActivate: [allowOnly('PLATFORM_ADMIN')],
+        loadChildren: async () => (await import('./platform/platform.routes')).PLATFORM_ROUTES,
       },
       {
         path: 'account',

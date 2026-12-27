@@ -8,6 +8,7 @@ import { delay, dematerialize, materialize, of, throwError } from 'rxjs';
 import { ACCOUNTS } from './accounts';
 import { COMPANIES } from './companies';
 import { Company, Data, Person, initialData } from './data';
+import { PLATFORM } from './platform';
 import { PRODUCTS } from './products';
 import { Answer, Operation, Refusal } from './server';
 import { PURCHASES } from './purchases';
@@ -21,9 +22,10 @@ const OPERATIONS: Operation[] = [
   ...SHIPMENTS,
   ...PURCHASES,
   ...TEAM_OPERATIONS,
+  ...PLATFORM,
 ];
 const API = '/api/v1';
-const STORED = 'simulated-api-5';
+const STORED = 'simulated-api-6';
 /** Long enough to see a button working. */
 export const network = { wait: 350 };
 

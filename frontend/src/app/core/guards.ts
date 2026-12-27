@@ -22,6 +22,14 @@ export const guestOnly: CanActivateFn = async () => {
   return session.user() === null || router.parseUrl('/home');
 };
 
+/** The platform has no purchases nor shipments waiting: it starts in the companies. */
+export const companyHome: CanActivateFn = async () => {
+  const session = inject(Session);
+  const router = inject(Router);
+  await session.whenKnown();
+  return session.user()?.role !== 'PLATFORM_ADMIN' || router.parseUrl('/platform/companies');
+};
+
 /**
  * Goes with signedInOnly or under it. It waits too: Angular starts all the guards of a route at
  * once. The address stays as the person wrote it.

@@ -1,7 +1,6 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { COMPANY_ROLES } from '../core/guards';
 import { Session } from '../core/session';
 import { ActionBar } from '../ui/action-bar';
 import { Button } from '../ui/button';
@@ -28,17 +27,15 @@ import { BUYING, Pending, SELLING, Task, detailOf, nameOf } from './tasks';
 })
 export class Home {
   private readonly user = inject(Session).user()!;
-  /** The platform has no purchases. Its screens are built by F13. */
-  protected readonly inCompany = COMPANY_ROLES.includes(this.user.role);
   protected readonly sells = this.user.sellsToCompanies;
   protected readonly nameOf = nameOf;
   protected readonly detailOf = detailOf;
 
   /** A company that stopped selling still has to close what it had sent. */
-  private readonly lists = (this.inCompany
-    ? [...SELLING.filter(({ list }) => this.sells || list === 'shipments'), ...BUYING]
-    : []
-  ).map((task) => ({
+  private readonly lists = [
+    ...SELLING.filter(({ list }) => this.sells || list === 'shipments'),
+    ...BUYING,
+  ].map((task) => ({
     task,
     page: httpResource<ListPage<Pending>>(() => ({
       url: `/api/v1/${task.list}`,
