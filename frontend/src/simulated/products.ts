@@ -1,5 +1,5 @@
-import { Data, Product } from './data';
-import { Answer, Call, Operation, Refusal, TEAM, nextId, pageOf } from './server';
+import { Data, Movement, Product } from './data';
+import { Answer, Call, MANAGERS, Operation, Refusal, TEAM, nextId, pageOf, wrong } from './server';
 
 const answer = ({ companyId, ...product }: Product) => ({
   ...product,
@@ -32,6 +32,38 @@ function checkRepeated(data: Data, companyId: number, body: Product, id?: number
     throw new Refusal(409, 'BARCODE_TAKEN');
   }
 }
+
+function setPrice(data: Data, product: Product, newPrice: number, user: string): void {
+  data.prices.push({
+    ...{ id: nextId(data), productId: product.id, oldPrice: product.price, newPrice, user },
+    createdAt: new Date().toISOString(),
+  });
+  product.price = newPrice;
+}
+
+/** Every change of stock leaves its movement. */
+export function moveStock(
+  data: Data,
+  product: Product,
+  type: string,
+  quantity: number,
+  user: string,
+  reason: string | null = null,
+): Movement {
+  product.stock += quantity;
+  const movement = {
+    ...{ id: nextId(data), productId: product.id, type, quantity, reason, user },
+    ...{ resultingStock: product.stock, createdAt: new Date().toISOString() },
+  };
+  data.movements.push(movement);
+  return movement;
+}
+
+const newestFirst = <T extends { id: number; productId: number }>(rows: T[], { id }: Product) =>
+  rows
+    .filter(({ productId }) => productId === id)
+    .sort((a, b) => b.id - a.id)
+    .map(({ productId, ...row }) => row);
 
 export const PRODUCTS: Operation[] = [
   {
@@ -73,10 +105,13 @@ export const PRODUCTS: Operation[] = [
         ...{ price: null, published: false, version: 0 },
       };
       data.products.push(product);
+      if (body.price) {
+        setPrice(data, product, body.price, me.name);
+      }
       if (stock) {
         data.movements.push({
-          ...{ id: nextId(data), productId: product.id, type: 'INITIAL', quantity: stock },
-          ...{ stockAfter: stock, reason: null, user: me.name },
+          ...{ id: nextId(data), productId: product.id, type: 'INITIAL_STOCK', quantity: stock },
+          ...{ resultingStock: stock, reason: null, user: me.name },
           createdAt: new Date().toISOString(),
         });
       }
@@ -98,5 +133,99 @@ export const PRODUCTS: Operation[] = [
       });
       return answer(product);
     },
+  },
+  {
+    method: 'PUT',
+    path: '/products/:id/price',
+    roles: TEAM,
+    run: (call) => {
+      const product = find(call);
+      const { data, me, body } = call;
+      if (!(body.price > 0)) {
+        throw wrong('price', 'Tiene que ser mayor a cero');
+      }
+      checkVersion(product, body.version);
+      if (body.price !== product.price) {
+        setPrice(data, product, body.price, me.name);
+        product.version++;
+      }
+      return answer(product);
+    },
+  },
+  {
+    method: 'PUT',
+    path: '/products/:id/publication',
+    roles: TEAM,
+    run: (call) => {
+      const product = find(call);
+      const { company, body } = call;
+      // To stop offering is always possible.
+      if (body.published && !company.sells) {
+        throw new Refusal(403, 'COMPANY_DOES_NOT_SELL');
+      }
+      checkVersion(product, body.version);
+      if (body.published && product.price === null) {
+        throw new Refusal(409, 'PRICE_REQUIRED');
+      }
+      product.published = body.published;
+      product.version++;
+      return answer(product);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/products/:id/movements',
+    roles: TEAM,
+    key: true,
+    run: (call) => {
+      const product = find(call);
+      const { data, me, body } = call;
+      if (!Number.isInteger(body.quantity) || body.quantity < 1) {
+        throw wrong('quantity', 'Tiene que ser mayor a cero');
+      }
+      const out = body.type === 'OUTBOUND';
+      if (out && body.quantity > product.stock - product.reserved) {
+        throw new Refusal(409, 'NOT_ENOUGH_STOCK');
+      }
+      const quantity = out ? -body.quantity : body.quantity;
+      return new Answer(201, moveStock(data, product, body.type, quantity, me.name, body.reason));
+    },
+  },
+  {
+    method: 'POST',
+    path: '/products/:id/corrections',
+    roles: MANAGERS,
+    key: true,
+    run: (call) => {
+      const product = find(call);
+      const { data, me, body } = call;
+      if (!body.reason?.trim()) {
+        throw wrong('reason', 'Escribí el motivo');
+      }
+      if (body.seenStock !== product.stock) {
+        throw new Refusal(409, 'STOCK_CHANGED', { data: { stock: product.stock } });
+      }
+      checkVersion(product, body.version);
+      if (body.newStock < product.reserved) {
+        throw new Refusal(409, 'BELOW_RESERVED');
+      }
+      const quantity = body.newStock - product.stock;
+      return new Answer(
+        201,
+        moveStock(data, product, 'CORRECTION', quantity, me.name, body.reason),
+      );
+    },
+  },
+  {
+    method: 'GET',
+    path: '/products/:id/movements',
+    roles: TEAM,
+    run: (call) => pageOf(newestFirst(call.data.movements, find(call)), call.params),
+  },
+  {
+    method: 'GET',
+    path: '/products/:id/price-changes',
+    roles: TEAM,
+    run: (call) => pageOf(newestFirst(call.data.prices, find(call)), call.params),
   },
 ];

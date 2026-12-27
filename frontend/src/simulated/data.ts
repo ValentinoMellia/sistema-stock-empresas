@@ -12,6 +12,8 @@ export interface Data {
   products: Product[];
   movements: Movement[];
   prices: Price[];
+  /** The answers already given, by key. */
+  answered: Record<string, { sent: string; status: number; body: unknown }>;
 }
 
 export interface Company {
@@ -54,7 +56,7 @@ export interface Movement {
   productId: number;
   type: string;
   quantity: number;
-  stockAfter: number;
+  resultingStock: number;
   reason: string | null;
   user: string;
   createdAt: string;
@@ -116,6 +118,7 @@ export function initialData(): Data {
   );
   return {
     lastId: 1000,
+    answered: {},
     signedIn: null,
     halfSignedIn: null,
     companies: [
@@ -143,15 +146,15 @@ export function initialData(): Data {
     ],
     movements: [
       {
-        ...{ id: 1, productId: 10, type: 'INBOUND', quantity: 182, stockAfter: 182 },
+        ...{ id: 1, productId: 10, type: 'INBOUND', quantity: 182, resultingStock: 182 },
         ...{ reason: 'Compra a la fábrica', user: 'Martín Ficticio', createdAt: daysAgo(4) },
       },
       {
-        ...{ id: 2, productId: 10, type: 'CORRECTION', quantity: -2, stockAfter: 180 },
+        ...{ id: 2, productId: 10, type: 'CORRECTION', quantity: -2, resultingStock: 180 },
         ...{ reason: 'Dos botellas rotas', user: 'Martín Ficticio', createdAt: daysAgo(1) },
       },
       {
-        ...{ id: 3, productId: 10, type: 'INBOUND', quantity: 120, stockAfter: 300 },
+        ...{ id: 3, productId: 10, type: 'INBOUND', quantity: 120, resultingStock: 300 },
         ...{ reason: 'Compra a la fábrica', user: 'Lucía Ejemplo', createdAt: daysAgo(0) },
       },
     ],

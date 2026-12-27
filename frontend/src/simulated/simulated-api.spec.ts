@@ -20,8 +20,13 @@ describe('simulatedApi', () => {
     http = TestBed.inject(HttpClient);
   });
 
-  const ask = <T = unknown>(method: string, path: string, body?: object) =>
-    firstValueFrom(http.request<T>(method, `/api/v1${path}`, { body }));
+  const ask = <T = unknown>(method: string, path: string, body?: object, key?: string) =>
+    firstValueFrom(
+      http.request<T>(method, `/api/v1${path}`, {
+        body,
+        headers: key ? { 'Idempotency-Key': key } : {},
+      }),
+    );
   const signIn = (email: string) =>
     ask<{ name: string }>('POST', '/session', { email, password: 'a made-up password' });
   const refused = async (question: Promise<unknown>) => {
@@ -83,5 +88,45 @@ describe('simulatedApi', () => {
     const kept = JSON.stringify({ ...localStorage });
     expect(kept).toContain('pepe@example.com');
     expect(kept).not.toContain(password);
+  });
+
+  it('takes out the stock once for each key, and never what is reserved', async () => {
+    await signIn('operador@distribuidora.example');
+    const sell = (quantity: number, key?: string) =>
+      ask('POST', '/products/10/movements', { type: 'OUTBOUND', quantity, reason: null }, key);
+
+    await sell(6, 'a');
+    await sell(6, 'a');
+    expect(await ask('GET', '/products/10')).toMatchObject({ stock: 294, available: 284 });
+    expect(await refused(sell(7, 'a'))).toEqual([422, 'KEY_REUSED']);
+    expect(await refused(sell(6))).toEqual([400, 'VALIDATION_ERROR']);
+    expect(await refused(sell(285, 'b'))).toEqual([409, 'NOT_ENOUGH_STOCK']);
+  });
+
+  it('lets only some correct the stock, and only the one they saw', async () => {
+    const correct = (seenStock: number, newStock: number, key: string) => {
+      const body = { newStock, seenStock, reason: 'conteo', version: 0 };
+      return ask('POST', '/products/10/corrections', body, key);
+    };
+    await signIn('operador@distribuidora.example');
+    expect(await refused(correct(300, 298, 'a'))).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn('supervisor@distribuidora.example');
+    expect(await refused(correct(299, 298, 'b'))).toEqual([409, 'STOCK_CHANGED']);
+    expect(await refused(correct(300, 9, 'c'))).toEqual([409, 'BELOW_RESERVED']);
+    await correct(300, 298, 'd');
+    expect(await ask('GET', '/products/10/movements')).toMatchObject({
+      content: [{ type: 'CORRECTION', quantity: -2, resultingStock: 298 }, {}, {}, {}],
+    });
+  });
+
+  it('does not offer a product without a price, nor from a company that does not sell', async () => {
+    const publish = (id: number) =>
+      ask('PUT', `/products/${id}/publication`, { published: true, version: 0 });
+    await signIn('operador@distribuidora.example');
+    expect(await refused(publish(12))).toEqual([409, 'PRICE_REQUIRED']);
+
+    await signIn('admin@kiosco.example');
+    expect(await refused(publish(20))).toEqual([403, 'COMPANY_DOES_NOT_SELL']);
   });
 });
