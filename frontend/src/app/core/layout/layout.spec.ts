@@ -43,6 +43,21 @@ describe('Layout', () => {
     expect(links().map((link) => link.getAttribute('aria-current'))).toEqual(['page', null]);
   });
 
+  it('marks "Más" while the person is in a place that is there', async () => {
+    const names = ['home', 'stock', 'orders', 'shipments', 'companies'] as const;
+    const five = names.map((icon) => ({ label: icon, icon, path: `/${icon}` }));
+    const { fixture, links } = await createLayout(five);
+    expect(links().length).toBe(6);
+
+    await TestBed.inject(Router).navigateByUrl('/companies/1');
+    await fixture.whenStable();
+    expect(links().at(-1)?.getAttribute('aria-current')).toBe('page');
+
+    await TestBed.inject(Router).navigateByUrl('/stock');
+    await fixture.whenStable();
+    expect(links().at(-1)?.getAttribute('aria-current')).toBeNull();
+  });
+
   it('does not mark the first page while the person is in another place', async () => {
     const { fixture, links } = await createLayout([HOME, STOCK]);
 

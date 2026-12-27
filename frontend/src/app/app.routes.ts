@@ -6,6 +6,7 @@ import { SignIn } from './account/sign-in';
 import { COMPANY_ROLES, allowOnly, guestOnly, signedInOnly } from './core/guards';
 import { Shell } from './core/shell';
 import { Home } from './home/home';
+import { More } from './home/more';
 import { Landing } from './landing/landing';
 import { NotFound } from './not-found';
 import { ProductDetail } from './product/product-detail';
@@ -67,6 +68,12 @@ export const routes: Routes = [
     canActivate: [signedInOnly],
     children: [
       { path: 'home', title: 'Inicio · Pedidos y stock', component: Home },
+      {
+        path: 'more',
+        title: 'Más · Pedidos y stock',
+        component: More,
+        canActivate: [allowOnly(...COMPANY_ROLES)],
+      },
       {
         path: 'stock',
         canActivate: [allowOnly(...COMPANY_ROLES)],

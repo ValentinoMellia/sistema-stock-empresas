@@ -88,22 +88,29 @@ describe('the frame of a signed in person', () => {
     [ANA, ['Kiosco Don Pepe', 'Ana', 'Operador']],
     [PLATFORM, ['Pedidos y stock', 'Sol', 'Administrador de la plataforma']],
   ])('says who is using it', async (person, texts) => {
-    const { element } = await openWeb('/home', person);
+    const { element } = await openWeb('/not-allowed', person);
 
     const side = element.querySelector('.side')?.textContent;
     texts.forEach((text) => expect(side).toContain(text));
   });
 
   it.each([
-    ['OPERATOR', ['Pedidos', 'Empresas', 'Envíos', 'Stock']],
-    ['SUPERVISOR', ['Pedidos', 'Empresas', 'Envíos', 'Stock']],
-    ['ADMIN', ['Pedidos', 'Empresas', 'Envíos', 'Stock']],
+    ['OPERATOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
+    ['SUPERVISOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
+    ['ADMIN', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
     ['PLATFORM_ADMIN', []],
   ])('shows a %s only the places of their role: %s', async (role, places) => {
-    const { element } = await openWeb('/home', { ...ANA, role });
+    const { element } = await openWeb('/not-allowed', { ...ANA, role });
 
     const shown = [...element.querySelectorAll('.side nav a')].map((a) => a.textContent?.trim());
     expect(shown).toEqual(places);
+  });
+
+  it('keeps in "Más" the places that do not fit in a phone', async () => {
+    const { element } = await openWeb('/more', ANA);
+
+    const links = [...element.querySelectorAll('main a')].map((a) => a.textContent?.trim());
+    expect(links).toEqual(['Empresas']);
   });
 
   it.each(['/stock', '/stock/new', '/stock/7/edit'])(
@@ -116,7 +123,7 @@ describe('the frame of a signed in person', () => {
   );
 
   it('forgets the person when they sign out, and does it only once', async () => {
-    const { server, router, fixture, element, signOut, session } = await openWeb('/home', ANA);
+    const { server, router, fixture, element, signOut, session } = await openWeb('/more', ANA);
 
     signOut().click();
     fixture.detectChanges();
@@ -131,7 +138,7 @@ describe('the frame of a signed in person', () => {
   });
 
   it('says so when it could not sign out, because the session is still open', async () => {
-    const { server, router, fixture, element, signOut, session } = await openWeb('/home', ANA);
+    const { server, router, fixture, element, signOut, session } = await openWeb('/more', ANA);
 
     signOut().click();
     server
@@ -144,7 +151,7 @@ describe('the frame of a signed in person', () => {
     );
     await fixture.whenStable();
 
-    expect(router.url).toBe('/home');
+    expect(router.url).toBe('/more');
     expect(session.user()).not.toBeNull();
     expect(signOut().disabled).toBe(false);
   });

@@ -42,6 +42,10 @@ nav a {
   text-decoration: none;
 }
 
+nav .more {
+  display: none;
+}
+
 nav a[aria-current] {
   background: var(--surface);
   color: var(--ink);
@@ -139,7 +143,12 @@ main {
     background: var(--side);
   }
 
-  nav a {
+  nav .rest {
+    display: none;
+  }
+
+  nav a:not(.rest) {
+    display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 2px;

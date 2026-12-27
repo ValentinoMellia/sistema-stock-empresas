@@ -3,6 +3,7 @@
   <nav aria-label="Menú principal">
     @for (place of places(); track place.path) {
       <a
+        [class.rest]="$index >= inSight"
         [routerLink]="place.path"
         routerLinkActive
         [routerLinkActiveOptions]="{ exact: place.path === '/' }"
@@ -10,6 +11,12 @@
       >
         <app-icon [name]="place.icon" />
         {{ place.label }}
+      </a>
+    }
+    @if (places().length > inSight) {
+      <a class="more" routerLink="/more" [attr.aria-current]="inMore() ? 'page' : null">
+        <app-icon name="more" />
+        Más
       </a>
     }
   </nav>

@@ -1,5 +1,5 @@
-import { Component, input, output } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { Component, computed, inject, input, output } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { Icon } from '../../ui/icon';
 import { IconName } from '../../ui/icons';
 
@@ -9,6 +9,9 @@ export interface Place {
   icon: IconName;
   path: string;
 }
+
+/** How many places fit in the menu of a phone, next to "Más". */
+export const IN_SIGHT = 4;
 
 /**
  * The frame around the screens: the menu goes on the left in a computer and below in a phone.
@@ -25,6 +28,18 @@ export class Layout {
   readonly person = input.required<string>();
   readonly personRole = input.required<string>();
   readonly places = input.required<Place[]>();
+  protected readonly inSight = IN_SIGHT;
+  private readonly navigation = inject(Router).lastSuccessfulNavigation;
+  /** Marked also inside the places that are there: in a phone they are not in sight. */
+  protected readonly inMore = computed(() => {
+    const url = this.navigation()?.finalUrl?.toString() ?? '';
+    return [
+      '/more',
+      ...this.places()
+        .slice(IN_SIGHT)
+        .map(({ path }) => path),
+    ].some((path) => url.startsWith(path));
+  });
   /** Turns off the button to sign out while it works. */
   readonly leaving = input(false);
   readonly signOut = output<void>();
