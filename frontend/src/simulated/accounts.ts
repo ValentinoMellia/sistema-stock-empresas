@@ -1,0 +1,147 @@
+import { Data, Person } from './data';
+import { Answer, Operation, Refusal, TEAM, nextId } from './server';
+
+export const CODE = '123456';
+
+const NO_CONTENT = new Answer(204);
+const ACCEPTED = new Answer(202);
+
+const describe = (data: Data, person: Person) => {
+  const company = data.companies.find(({ id }) => id === person.companyId);
+  return {
+    name: person.name,
+    role: person.role,
+    company: company?.name ?? null,
+    sellsToCompanies: company?.sells ?? false,
+  };
+};
+
+const byEmail = (data: Data, email: string) =>
+  data.people.find((person) => person.email === email.trim().toLowerCase());
+
+function checkCode(code: string): void {
+  if (code !== CODE) {
+    throw new Refusal(401, 'INVALID_CODE');
+  }
+}
+
+export const ACCOUNTS: Operation[] = [
+  {
+    method: 'GET',
+    path: '/session',
+    roles: [...TEAM, 'PLATFORM_ADMIN'],
+    run: ({ data, me }) => describe(data, me),
+  },
+  {
+    method: 'POST',
+    path: '/session',
+    run: ({ data, body }) => {
+      const person = byEmail(data, body.email);
+      // Any password works, except this one: there has to be a way to see the mistake.
+      if (!person?.active || body.password === 'mal') {
+        throw new Refusal(401, 'BAD_CREDENTIALS');
+      }
+      if (!person.confirmed) {
+        throw new Refusal(403, 'EMAIL_NOT_CONFIRMED');
+      }
+      if (data.companies.find(({ id }) => id === person.companyId)?.suspended) {
+        throw new Refusal(403, 'COMPANY_SUSPENDED');
+      }
+      if (person.twoFactor) {
+        data.halfSignedIn = person.id;
+        return { codeRequired: true };
+      }
+      data.signedIn = person.id;
+      return describe(data, person);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/session/code',
+    run: ({ data, body }) => {
+      const person = data.people.find(({ id }) => id === data.halfSignedIn);
+      if (!person) {
+        throw new Refusal(401, 'SESSION_REQUIRED');
+      }
+      checkCode(body.code);
+      data.signedIn = person.id;
+      data.halfSignedIn = null;
+      return describe(data, person);
+    },
+  },
+  { method: 'POST', path: '/session/code/resend', run: () => ACCEPTED },
+  {
+    method: 'DELETE',
+    path: '/session',
+    roles: [...TEAM, 'PLATFORM_ADMIN'],
+    run: ({ data }) => {
+      data.signedIn = null;
+      return NO_CONTENT;
+    },
+  },
+  {
+    method: 'POST',
+    path: '/registrations',
+    run: ({ data, body: { company, person } }) => {
+      if (data.companies.some(({ cuit }) => cuit === company.cuit)) {
+        throw new Refusal(409, 'CUIT_TAKEN');
+      }
+      // The same answer, so nobody can find out who already has an account.
+      if (byEmail(data, person.email)) {
+        return ACCEPTED;
+      }
+      const sells = company.type !== 'RETAILER';
+      const companyId = nextId(data);
+      data.companies.push({ id: companyId, ...company, sells, delivers: sells, suspended: false });
+      data.people.push({
+        ...{ id: nextId(data), companyId, name: person.name },
+        ...{ email: person.email.trim().toLowerCase(), role: 'ADMIN' },
+        ...{ confirmed: false, active: true, twoFactor: false },
+      });
+      return ACCEPTED;
+    },
+  },
+  {
+    method: 'POST',
+    path: '/email-confirmations',
+    run: ({ data, body }) => {
+      checkCode(body.code);
+      const person = byEmail(data, body.email);
+      if (!person || person.confirmed) {
+        throw new Refusal(401, 'INVALID_CODE');
+      }
+      person.confirmed = true;
+      return NO_CONTENT;
+    },
+  },
+  { method: 'POST', path: '/email-confirmations/resend', run: () => ACCEPTED },
+  {
+    method: 'POST',
+    path: '/invitations/check',
+    run: ({ data, body }) => {
+      const invitation = data.invitations.find(({ token }) => token === body.token);
+      if (!invitation) {
+        throw new Refusal(404, 'INVALID_INVITATION');
+      }
+      const company = data.companies.find(({ id }) => id === invitation.companyId)!;
+      return { company: company.name, email: invitation.email };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/invitations/accept',
+    run: ({ data, body }) => {
+      const invitation = data.invitations.find(({ token }) => token === body.token);
+      if (!invitation) {
+        throw new Refusal(404, 'INVALID_INVITATION');
+      }
+      data.invitations = data.invitations.filter((other) => other !== invitation);
+      data.people.push({
+        ...{ id: nextId(data), companyId: invitation.companyId, name: body.name },
+        ...{ email: invitation.email, role: invitation.role },
+        ...{ confirmed: true, active: true, twoFactor: false },
+      });
+      return NO_CONTENT;
+    },
+  },
+];

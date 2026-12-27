@@ -4,6 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "simulated": "ng serve --configuration simulated",
     "build": "ng build",
     "test": "ng test"
   },
