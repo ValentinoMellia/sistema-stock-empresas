@@ -1,4 +1,13 @@
-import { Component, ElementRef, computed, input, model, output, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  booleanAttribute,
+  computed,
+  input,
+  model,
+  output,
+  viewChild,
+} from '@angular/core';
 import { FormValueControl, ValidationError } from '@angular/forms/signals';
 import { Icon } from './icon';
 
@@ -17,6 +26,7 @@ let created = 0;
       #box
       [id]="id"
       [type]="type()"
+      [attr.inputmode]="numeric() ? 'numeric' : null"
       [attr.autocomplete]="autocomplete()"
       [value]="value()"
       [attr.aria-invalid]="message() ? true : null"
@@ -70,6 +80,8 @@ export class Field implements FormValueControl<string> {
   readonly value = model('');
   readonly type = input<'text' | 'email' | 'password' | 'tel' | 'search'>('text');
   readonly autocomplete = input<string>();
+  /** Opens the numbers keyboard in a phone. */
+  readonly numeric = input(false, { transform: booleanAttribute });
   readonly help = input('');
   readonly error = input('');
   readonly errors = input<readonly ValidationError.WithOptionalFieldTree[]>([]);
