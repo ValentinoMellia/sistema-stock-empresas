@@ -47,7 +47,9 @@ export interface Arrival {
       } @else {
         <h1>Escribí el código</h1>
         <p>
-          @if (known && !known.mailFailed) {
+          @if (!known) {
+            {{ confirming() ? 'Lo mandamos a tu mail.' : 'Lo mandamos al mail de tu cuenta.' }}
+          } @else if (!known.mailFailed) {
             Lo mandamos a {{ known.email }}.
           }
           Vence en 5 minutos y sirve una sola vez.

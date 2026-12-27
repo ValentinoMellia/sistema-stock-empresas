@@ -310,6 +310,7 @@ describe('SignIn with a second step', () => {
 
   it('asks for another code of the second step', async () => {
     const { element, server, press, stable } = await open('/sign-in/code');
+    expect(element().textContent).toContain('Lo mandamos al mail de tu cuenta.');
     press('Pedir otro código');
 
     server
