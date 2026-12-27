@@ -155,6 +155,23 @@ class SignInTest extends AbstractAccountTest {
 		assertThat(browser.send("DELETE", SESSION, "").status()).isEqualTo(204);
 	}
 
+	// The API takes only JSON. A broken form must not reach the log as our failure.
+	@Test
+	void rejectsABrokenFormWithoutLoggingAnError(CapturedOutput output) {
+		String brokenForm = "multipart/form-data";
+		browser.get(SESSION);
+
+		var anonymous = browser.sendAs(brokenForm, "POST", SESSION, "bad");
+
+		assertThat(anonymous.error()).isEqualTo("415 UNEXPECTED_ERROR");
+		assertThat(anonymous.response().headers().firstValue("Content-Type")).hasValue("application/problem+json");
+		assertThat(anonymous.body()).containsEntry("detail", "No pudimos completar la operación. Probá de nuevo.")
+			.containsKey("traceId");
+		browser.signIn(EMAIL, PASSWORD);
+		assertThat(browser.sendAs(brokenForm, "GET", SESSION, "bad").status()).isEqualTo(200);
+		assertThat(output).doesNotContain(" ERROR ");
+	}
+
 	@Test
 	void answersADatabaseFailureAs500(CapturedOutput output) {
 		jdbc.execute("ALTER TABLE app_user RENAME TO app_user_away");
