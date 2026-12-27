@@ -7,22 +7,30 @@ import java.util.UUID;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.InputCoercionException;
+import tools.jackson.databind.DatabindException;
 
 /**
  * The only place that builds an error response. The base class already recognizes the
@@ -32,6 +40,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+	private static final String INVALID_VALUE = "El valor no es válido.";
 
 	@ExceptionHandler(BusinessException.class)
 	ResponseEntity<Object> business(BusinessException ex, WebRequest request) {
@@ -89,6 +99,39 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return send(ex, problem, headers, request);
 	}
 
+	/** A parameter of the address or a header, such as "abc" where a number goes. */
+	@Override
+	protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		return sendWrongField(ex, ex.getPropertyName(), INVALID_VALUE, headers, status, request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleServletRequestBindingException(ServletRequestBindingException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		String header = ex instanceof MissingRequestHeaderException missing ? missing.getHeaderName() : null;
+		return sendWrongField(ex, header, "Falta este dato.", headers, status, request);
+	}
+
+	/** Names the field of the JSON whose value has another type. Broken JSON has no field to name. */
+	@Override
+	protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		// InputCoercionException is a number that does not fit, such as 99999999999.
+		String field = ex.getCause() instanceof JacksonException wrong && !wrong.getPath().isEmpty()
+				&& (wrong instanceof DatabindException || wrong instanceof InputCoercionException)
+						? wrong.getPath().getFirst().getPropertyName() : null;
+		return sendWrongField(ex, field, INVALID_VALUE, headers, status, request);
+	}
+
+	private ResponseEntity<Object> sendWrongField(Exception ex, String field, String message, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		if (field == null) {
+			return handleExceptionInternal(ex, null, headers, status, request);
+		}
+		return send(ex, wrongFields(status, List.of(new WrongField(field, message))), headers, request);
+	}
+
 	private ProblemDetail wrongFields(HttpStatusCode status, List<WrongField> errors) {
 		ProblemDetail problem = problem(ErrorCode.VALIDATION_ERROR, status, ErrorCode.VALIDATION_ERROR.detail(), null);
 		problem.setProperty("errors", errors);
@@ -97,7 +140,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	// When a value cannot be converted, the message of Spring names Java types and repeats the value.
 	private String messageFor(FieldError error) {
-		return error.isBindingFailure() ? "El valor no es válido." : error.getDefaultMessage();
+		return error.isBindingFailure() ? INVALID_VALUE : error.getDefaultMessage();
 	}
 
 	// Every other error of Spring MVC ends here. Its own body is in English and may carry
