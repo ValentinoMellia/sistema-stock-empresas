@@ -1,0 +1,139 @@
+import { CONFLICT, CREATED, openScreen, pageOf, paramsOf } from '../../testing/screen';
+import { MyNetwork } from './my-network';
+
+const ROUTES = [{ path: 'team/network', component: MyNetwork }];
+const NETWORK = '/api/v1/network';
+const MEMBERS = `${NETWORK}/members`;
+const COMPANIES = '/api/v1/companies';
+const MISSING = { status: 404, statusText: 'Not Found' };
+const member = (companyId: number, company: string, status: string) => ({
+  ...{ companyId, company, type: 'RETAILER', status },
+});
+const LIST = [member(2, 'Kiosco Don Pepe', 'ACTIVE'), member(3, 'Almacén Rosa', 'INVITED')];
+const PLAZA = { id: 5, name: 'Kiosco La Plaza', type: 'RETAILER', delivers: false };
+
+const open = (sells = true) => openScreen(ROUTES, '/team/network', { role: 'ADMIN', sells });
+
+async function openNetwork(members: object[] = LIST) {
+  const screen = await open();
+  (await screen.asked(NETWORK)).flush({ id: 60, name: 'Avisos Norte' });
+  (await screen.asked(MEMBERS)).flush(pageOf(members));
+  await screen.stable();
+  return screen;
+}
+
+describe('MyNetwork', () => {
+  it('creates the network of a company that has none', async () => {
+    const { asked, write, press, text, stable, server } = await open();
+    (await asked(NETWORK)).flush({ code: 'NOT_FOUND' }, MISSING);
+    await stable();
+    server.expectNone((request) => request.url === MEMBERS);
+    press('Crear mi red');
+    expect(text()).toContain('Escribí un nombre.');
+
+    write('Nombre', 'Avisos Norte');
+    press('Crear mi red');
+    const request = await asked(NETWORK, 'POST');
+    expect(request.request.body).toEqual({ name: 'Avisos Norte' });
+    request.flush({ id: 60, name: 'Avisos Norte' }, CREATED);
+    (await asked(NETWORK)).flush({ id: 60, name: 'Avisos Norte' });
+    (await asked(MEMBERS)).flush(pageOf([]));
+    await stable();
+
+    expect(text()).toContain('Todavía no invitaste a nadie');
+  });
+
+  it('shows the network when somebody else created it first', async () => {
+    const { asked, write, press, text, stable } = await open();
+    (await asked(NETWORK)).flush({ code: 'NOT_FOUND' }, MISSING);
+    await stable();
+    write('Nombre', 'Otro nombre');
+    press('Crear mi red');
+    (await asked(NETWORK, 'POST')).flush({ code: 'NETWORK_EXISTS' }, CONFLICT);
+    (await asked(NETWORK)).flush({ id: 60, name: 'Avisos Norte' });
+    (await asked(MEMBERS)).flush(pageOf(LIST));
+    await stable();
+
+    expect(text()).toContain('Avisos Norte');
+  });
+
+  it('explains to who does not sell how to have one', async () => {
+    const { text, has, server } = await open(false);
+
+    expect(text()).toContain('Tu empresa no le vende a otras.');
+    expect(has('Ir a Mi cuenta')).toBe(true);
+    server.expectNone(NETWORK);
+  });
+
+  it('invites a company by its CUIT, showing its name before', async () => {
+    const { press, write, asked, text, stable } = await openNetwork();
+    press('Invitar a la red');
+    write('CUIT', '20-12345678-6');
+    const search = await asked(COMPANIES);
+    expect(paramsOf(search)).toEqual({ q: '20123456786' });
+    search.flush(pageOf([PLAZA]));
+    await stable();
+    expect(text()).toContain('Encontramos: Kiosco La Plaza.');
+
+    press('Mandar invitación');
+    const request = await asked(MEMBERS, 'POST');
+    expect(request.request.body).toEqual({ companyId: 5 });
+    request.flush(null, CREATED);
+    (await asked(MEMBERS)).flush(pageOf([...LIST, member(5, 'Kiosco La Plaza', 'INVITED')]));
+    await stable();
+    expect(text()).toContain('Invitaste a Kiosco La Plaza.');
+  });
+
+  it('does not ask for a CUIT that is wrong, nor invites who does not exist', async () => {
+    const { press, write, asked, text, server, stable } = await openNetwork();
+    press('Invitar a la red');
+    write('CUIT', '20-12345678-1');
+    press('Mandar invitación');
+    await stable();
+    expect(text()).toContain('El último número no coincide.');
+    server.expectNone((request) => request.url === COMPANIES);
+
+    write('CUIT', '20-12345678-6');
+    (await asked(COMPANIES)).flush(pageOf([]));
+    await stable();
+    press('Mandar invitación');
+    await stable();
+    expect(text()).toContain('No encontramos ninguna empresa con ese CUIT.');
+    server.expectNone({ url: MEMBERS, method: 'POST' });
+  });
+
+  it('says that the company was already invited', async () => {
+    const { press, write, asked, text, stable } = await openNetwork();
+    press('Invitar a la red');
+    write('CUIT', '20-12345678-6');
+    (await asked(COMPANIES)).flush(pageOf([PLAZA]));
+    await stable();
+    press('Mandar invitación');
+    (await asked(MEMBERS, 'POST')).flush({ code: 'ALREADY_INVITED' }, CONFLICT);
+
+    await vi.waitFor(() => expect(text()).toContain('Ya invitaste a esa empresa.'));
+  });
+
+  it('takes a member out, after saying what it changes', async () => {
+    const { press, asked, text, stable } = await openNetwork();
+    press('Sacar a Kiosco Don Pepe');
+    expect(text()).toContain('Puede seguir pidiéndote.');
+    press('Sacar de la red');
+    (await asked(`${MEMBERS}/2`, 'DELETE')).flush(null);
+    (await asked(MEMBERS)).flush(pageOf([LIST[1]]));
+    await stable();
+
+    expect(text()).toContain('Kiosco Don Pepe ya no está en tu red.');
+  });
+
+  it('cancels an invitation, also when it was already gone', async () => {
+    const { press, asked, text, stable } = await openNetwork();
+    press('Cancelar la invitación de Almacén Rosa');
+    press('Cancelar invitación');
+    (await asked(`${MEMBERS}/3`, 'DELETE')).flush({ code: 'NOT_FOUND' }, MISSING);
+    (await asked(MEMBERS)).flush(pageOf([LIST[0]]));
+    await stable();
+
+    expect(text()).toContain('Cancelaste la invitación de Almacén Rosa.');
+  });
+});

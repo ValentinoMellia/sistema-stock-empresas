@@ -2,6 +2,9 @@
   <h1>Mi empresa</h1>
   <button appButton type="button" (click)="ask({ kind: 'invite' })">Invitar empleado</button>
 </div>
+@if (sells()) {
+  <app-tabs label="Mi empresa" [tabs]="tabs" />
+}
 @if (notice(); as notice) {
   <app-banner appTakeFocus tone="ok" [heading]="notice" />
 }

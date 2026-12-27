@@ -1,0 +1,93 @@
+<div class="top">
+  <h1>Novedades</h1>
+  <div class="others">
+    @if (newest()) {
+      <button appButton="secondary" type="button" [disabled]="working()" (click)="markSeen()">
+        Marcar como vistas
+      </button>
+    }
+    @if (isAdmin) {
+      <a appButton="secondary" routerLink="/news/networks">Mis redes</a>
+    }
+  </div>
+</div>
+@if (notice(); as notice) {
+  <app-banner appTakeFocus tone="ok" [heading]="notice" />
+}
+@if (warning(); as warning) {
+  <app-banner appTakeFocus tone="warn" [heading]="warning" />
+}
+@if (invitations.error()) {
+  <app-banner tone="warn" heading="No pudimos ver si te invitaron a una red.">
+    <button appButton="secondary" type="button" (click)="invitations.reload()">
+      Probar de nuevo
+    </button>
+  </app-banner>
+}
+@for (invitation of invited()?.content; track invitation.networkId) {
+  <app-banner tone="info" [heading]="invitation.company + ' te invitó a su red'">
+    Vas a ver sus cambios de precio y de catálogo.
+    <div class="others">
+      <button
+        appButton="secondary"
+        type="button"
+        [disabled]="working()"
+        [attr.aria-label]="'Rechazar la invitación de ' + invitation.company"
+        (click)="answer(invitation, false)"
+      >
+        Rechazar
+      </button>
+      <button
+        appButton
+        type="button"
+        [disabled]="working()"
+        [attr.aria-label]="'Aceptar la invitación de ' + invitation.company"
+        (click)="answer(invitation, true)"
+      >
+        Aceptar
+      </button>
+    </div>
+  </app-banner>
+}
+@if (news.error()) {
+  <app-page-state kind="error" (retry)="news.reload()" />
+} @else if (list(); as list) {
+  @if (list.content.length) {
+    <table appDataTable [attr.aria-busy]="news.isLoading()">
+      <thead>
+        <tr>
+          <th scope="col">Producto</th>
+          <th scope="col">Proveedor</th>
+          <th scope="col">Qué cambió</th>
+          <th scope="col" class="number">Antes</th>
+          <th scope="col" class="number">Ahora</th>
+          <th scope="col">Cuándo</th>
+          <th scope="col"><span class="only-read">Si es nueva</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (change of list.content; track change.id) {
+          <tr>
+            <td class="title">{{ change.product }}</td>
+            <td>{{ change.company }}</td>
+            <td>{{ changes[change.type] }}</td>
+            <td class="number" data-label="Antes">{{ money(change.oldPrice) }}</td>
+            <td class="number" data-label="Ahora">{{ money(change.newPrice) }}</td>
+            <td>{{ when(change.createdAt) }}</td>
+            <td class="aside">
+              @if (change.isNew) {
+                <app-chip tone="info">Nueva</app-chip>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <app-pager [page]="list.page" />
+  } @else {
+    <h2>Todavía no hay novedades</h2>
+    <p>Cuando estés en la red de un proveedor, sus cambios de precio y de catálogo aparecen acá.</p>
+  }
+} @else {
+  <app-page-state kind="loading" />
+}

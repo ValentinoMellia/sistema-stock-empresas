@@ -1,5 +1,5 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mayBeDone } from '../core/api-error.model';
@@ -15,10 +15,12 @@ import { DataTable } from '../ui/data-table';
 import { ListPage, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
+import { Tabs } from '../ui/tabs';
 import { TakeFocus } from '../ui/take-focus';
 import { ChangeRole } from './change-role';
 import { Invite } from './invite';
 import { Invited, Member } from './member.model';
+import { TEAM_TABS } from './team-tabs';
 
 type Dialog = { kind: 'invite' } | { kind: 'role' | 'deactivate'; member: Member };
 
@@ -27,7 +29,7 @@ type Dialog = { kind: 'invite' } | { kind: 'role' | 'deactivate'; member: Member
   selector: 'app-team',
   imports: [
     ...[ActionDialog, Banner, Button, ChangeRole, Chip, DataTable, Invite, PageState, Pager],
-    TakeFocus,
+    ...[Tabs, TakeFocus],
   ],
   templateUrl: './team.html',
   styleUrls: ['../ui/detail.css', '../ui/row-button.css'],
@@ -46,6 +48,8 @@ export class Team {
   /** The page of the second list. */
   readonly invitations = input(1, { transform: pageNumber });
 
+  protected readonly sells = computed(() => this.session.user()?.sellsToCompanies);
+  protected readonly tabs = TEAM_TABS;
   protected readonly roleNames = ROLE_NAMES;
   protected readonly whenText = whenText;
   protected readonly users = httpResource<ListPage<Member>>(() => ({
