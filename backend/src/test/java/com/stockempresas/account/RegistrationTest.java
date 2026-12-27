@@ -203,6 +203,23 @@ class RegistrationTest extends AbstractAccountTest {
 		assertThat(registered()).hasSize(1);
 	}
 
+	// Without locking the row, the registration would still see it unconfirmed and delete it.
+	@Test
+	void keepsAnAccountConfirmedWhileAnotherRegistrationWaits() {
+		register(CUIT, PEDRO, PASSWORD);
+		String account = "SELECT id || ' ' || password_hash FROM app_user WHERE email = '" + PEDRO + "'";
+		String before = jdbc.queryForObject(account, String.class);
+
+		var answers = overlapping("UPDATE app_user SET email_confirmed_at = now() WHERE email = '" + PEDRO + "'",
+				() -> register(OTHER_CUIT, PEDRO, "second-password"));
+
+		assertThat(answers.getFirst().status()).isEqualTo(202);
+		assertThat(jdbc.queryForObject(account, String.class)).isEqualTo(before);
+		assertThat(registered()).hasSize(1).first().asString().contains(CUIT).endsWith("|confirmed");
+		assertThat(count("company")).isEqualTo(2);
+		assertThat(lastMailTo(PEDRO)).startsWith("Ya tenés una cuenta");
+	}
+
 	// A quick answer would tell that nothing was stored, and a slow transaction would hold a connection.
 	@Test
 	void alwaysHashesThePasswordAndNeverInsideATransaction() {
