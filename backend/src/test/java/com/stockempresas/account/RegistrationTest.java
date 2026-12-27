@@ -16,63 +16,19 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.client.RestClient;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
 
-@Testcontainers
-class RegistrationTest extends AbstractAccountTest {
-
-	private static final String REGISTRATIONS = "/api/v1/registrations";
-
-	private static final String CONFIRMATIONS = "/api/v1/email-confirmations";
-
-	private static final String CUIT = "30111111118";
-
-	private static final String OTHER_CUIT = "30222222229";
-
-	private static final String PEDRO = "pedro@prueba.example";
-
-	@Container
-	static final GenericContainer<?> MAILPIT = new GenericContainer<>("axllent/mailpit:v1.35.1")
-		.withExposedPorts(1025, 8025)
-		.withEnv("MP_ENABLE_CHAOS", "true")
-		.waitingFor(Wait.forHttp("/readyz").forPort(8025));
-
-	private RestClient mailpit;
-
-	@DynamicPropertySource
-	static void mailServer(DynamicPropertyRegistry properties) {
-		properties.add("spring.mail.host", MAILPIT::getHost);
-		properties.add("spring.mail.port", () -> MAILPIT.getMappedPort(1025));
-		// The failures of one test must not open the circuit breaker for the next ones.
-		properties.add("app.mail.window-size", () -> 1000);
-	}
-
-	@BeforeEach
-	void startWithAnEmptyInbox() {
-		mailpit = RestClient.create("http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025) + "/api/v1");
-		mailpit.delete().uri("/messages").retrieve().toBodilessEntity();
-		browser.get("/api/v1/session");
-	}
+class RegistrationTest extends AbstractRegistrationTest {
 
 	@Test
 	void storesTheCompanyAndItsAdministratorWithoutConfirming() {
@@ -514,29 +470,6 @@ class RegistrationTest extends AbstractAccountTest {
 		assertThat(answers).allSatisfy(answer -> assertThat(answer.response().body()).doesNotContain(secrets));
 	}
 
-	private Answer register(String cuit, String email, String password) {
-		return send(json(cuit, email, password));
-	}
-
-	private Answer send(String json) {
-		return browser.send("POST", REGISTRATIONS, json);
-	}
-
-	private static String json(String cuit, String email, String password) {
-		return """
-				{"company":{"name":" Kiosco Los Pinos ","cuit":"%s","type":"RETAILER"},
-				"person":{"name":"Pedro Prueba","email":"%s","phone":"+5493510000000","password":"%s"}}"""
-			.formatted(cuit, email, password);
-	}
-
-	private Answer confirm(String email, String code, String password) {
-		return browser.send("POST", CONFIRMATIONS, confirmation(email, code, password));
-	}
-
-	private static String confirmation(String email, String code, String password) {
-		return "{\"email\":\"%s\",\"code\":\"%s\",\"password\":\"%s\"}".formatted(email, code, password);
-	}
-
 	private void assertNotConfirmed(String email, String code, String password) {
 		assertThat(confirm(email, code, password).error()).isEqualTo("401 INVALID_CODE");
 		assertThat(registered()).allMatch(row -> !row.contains(email) || row.endsWith("|unconfirmed"));
@@ -563,45 +496,6 @@ class RegistrationTest extends AbstractAccountTest {
 		assertThat(answer.body().get("errors")).asInstanceOf(LIST).isNotEmpty()
 			.allSatisfy(error -> assertThat(new HashMap<>((Map<?, ?>) error).get("field")).isEqualTo(field));
 		assertThat(registered()).isEmpty();
-	}
-
-	/** What the registrations stored, without the company that every test starts with. */
-	private List<String> registered() {
-		return jdbc.queryForList("""
-				SELECT concat_ws('|', c.name, c.cuit, c.type, c.sells_to_companies, c.delivers, u.name, u.email, u.phone,
-				  u.role, u.active, CASE WHEN u.email_confirmed_at IS NULL THEN 'unconfirmed' ELSE 'confirmed' END)
-				FROM company c JOIN app_user u ON u.company_id = c.id WHERE c.id <> ?
-				""", String.class, companyId);
-	}
-
-	private int count(String table) {
-		return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
-	}
-
-	private void mailServerFails(int probability) {
-		mailpit.put().uri("/chaos").contentType(MediaType.APPLICATION_JSON)
-			.body(Map.of("Sender", Map.of("ErrorCode", 451, "Probability", probability))).retrieve().toBodilessEntity();
-	}
-
-	private String codeSentTo(String email) {
-		var code = Pattern.compile("\\b[0-9]{6}\\b").matcher(lastMailTo(email));
-		assertThat(code.find()).as("a code of six digits").isTrue();
-		return code.group();
-	}
-
-	/** Subject and text of the newest one. */
-	private String lastMailTo(String email) {
-		var messages = mailsTo(email);
-		assertThat(messages).as("mails to " + email).isNotEmpty();
-		var mail = mailpit.get().uri("/message/" + messages.getFirst().get("ID")).retrieve().body(Map.class);
-		return mail.get("Subject") + "\n" + mail.get("Text");
-	}
-
-	/** The newest one goes first. */
-	@SuppressWarnings("unchecked")
-	private List<Map<String, Object>> mailsTo(String email) {
-		var found = mailpit.get().uri("/search?query={query}", "to:\"" + email + "\"").retrieve().body(Map.class);
-		return (List<Map<String, Object>>) found.get("messages");
 	}
 
 }
