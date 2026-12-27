@@ -258,4 +258,12 @@ describe('simulatedApi', () => {
 
     expect(await refused(ask('PUT', '/company/settings', body))).toEqual([409, 'OPEN_PURCHASES']);
   });
+
+  it('does not tell in the list of invitations who already has an account', async () => {
+    await signIn('admin@distribuidora.example');
+    await ask('POST', '/invitations', { email: 'admin@kiosco.example', role: 'OPERATOR' });
+
+    const { content } = await ask<{ content: object[] }>('GET', '/invitations');
+    expect(content).toEqual([expect.objectContaining({ email: 'admin@kiosco.example' })]);
+  });
 });

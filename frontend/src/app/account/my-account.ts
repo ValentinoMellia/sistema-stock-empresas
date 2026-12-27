@@ -26,7 +26,7 @@ import { CompanySettings, SETTINGS, Settings } from './company-settings';
         <app-banner tone="bad" [heading]="error()" />
       }
       @if (unknown()) {
-        <p>No sabemos si el cambio se hizo.</p>
+        <p>No sabemos si está activada.</p>
         <button appButton="secondary" type="button" [working]="working()" (click)="check()">
           Probar de nuevo
         </button>
@@ -84,8 +84,7 @@ export class MyAccount {
   );
   protected readonly working = signal(false);
   protected readonly error = signal('');
-  /** The answer was lost, and so was the question of how it is now. */
-  protected readonly unknown = signal(false);
+  protected readonly unknown = computed(() => this.user()?.twoFactor === undefined);
 
   protected async change(): Promise<void> {
     if (this.working()) {
@@ -100,8 +99,8 @@ export class MyAccount {
     } catch (error) {
       this.error.set(errorMessage(error));
       // Saying that it is on when it is off would leave the person less protected than they think.
-      if (mayBeDone(error)) {
-        this.unknown.set(!(await this.session.refresh()));
+      if (mayBeDone(error) && !(await this.session.refresh())) {
+        this.session.update({ twoFactor: undefined });
       }
     } finally {
       this.working.set(false);
@@ -110,9 +109,9 @@ export class MyAccount {
 
   protected async check(): Promise<void> {
     this.working.set(true);
-    const answered = await this.session.refresh();
-    this.unknown.set(!answered);
-    this.error.set(answered ? '' : this.error());
+    if (await this.session.refresh()) {
+      this.error.set('');
+    }
     this.working.set(false);
   }
 }

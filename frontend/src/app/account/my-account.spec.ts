@@ -7,7 +7,10 @@ const ROUTES = [{ path: 'account', component: MyAccount }];
 const SETTINGS = '/api/v1/company/settings';
 const TWO_FACTOR = '/api/v1/session/two-factor';
 const SESSION = '/api/v1/session';
-const ME = { name: 'Ana Pérez', role: 'OPERATOR', company: 'Kiosco', sellsToCompanies: false };
+const ME = {
+  ...{ name: 'Ana Pérez', role: 'OPERATOR', company: 'Kiosco', sellsToCompanies: false },
+  twoFactor: false,
+};
 const KIOSK = { type: 'RETAILER', sellsToCompanies: false, delivers: false };
 
 const open = (role: Role) => openScreen(ROUTES, '/account', { role, sells: false });
@@ -76,6 +79,7 @@ describe('MyAccount', () => {
     await vi.waitFor(() => expect(has('Probar de nuevo')).toBe(true));
     expect(text()).not.toContain('Está apagada');
     expect(text()).not.toContain('Está activada');
+    expect(TestBed.inject(Session).user()?.twoFactor).toBeUndefined();
 
     press('Probar de nuevo');
     (await asked(SESSION)).flush({ ...ME, twoFactor: true });
