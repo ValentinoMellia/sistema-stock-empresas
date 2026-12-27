@@ -97,7 +97,7 @@ describe('the frame of a signed in person', () => {
   it.each([
     ['OPERATOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
     ['SUPERVISOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
-    ['ADMIN', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
+    ['ADMIN', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Mi empresa', 'Más']],
     ['PLATFORM_ADMIN', []],
   ])('shows a %s only the places of their role: %s', async (role, places) => {
     const { element } = await openWeb('/not-allowed', { ...ANA, role });
@@ -110,7 +110,25 @@ describe('the frame of a signed in person', () => {
     const { element } = await openWeb('/more', ANA);
 
     const links = [...element.querySelectorAll('main a')].map((a) => a.textContent?.trim());
-    expect(links).toEqual(['Empresas']);
+    expect(links).toEqual(['Empresas', 'Mi cuenta']);
+  });
+
+  it.each(['OPERATOR', 'SUPERVISOR', 'PLATFORM_ADMIN'])(
+    'does not open the team to a %s',
+    async (role) => {
+      const { element } = await openWeb('/team', { ...ANA, role });
+
+      expect(element.textContent).toContain('Tu rol no permite hacer esto.');
+    },
+  );
+
+  it('opens the account from the name of the person, also to the platform', async () => {
+    const { element } = await openWeb('/not-allowed', PLATFORM);
+
+    const link = [...element.querySelectorAll('.side a')].find((a) =>
+      a.textContent?.includes('Sol'),
+    );
+    expect(link?.getAttribute('href')).toBe('/account');
   });
 
   it.each(['/more', '/stock', '/stock/new', '/stock/7/edit'])(

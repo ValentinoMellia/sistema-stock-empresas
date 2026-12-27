@@ -21,10 +21,10 @@
     }
   </nav>
   <div class="person">
-    <p>
+    <a routerLink="/account" title="Mi cuenta">
       {{ person() }}
       <span>{{ personRole() }}</span>
-    </p>
+    </a>
     <button type="button" [disabled]="leaving()" (click)="signOut.emit()">Salir</button>
   </div>
 </div>

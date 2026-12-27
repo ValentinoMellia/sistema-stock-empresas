@@ -18,6 +18,7 @@ const user = (role: Role): SignedInUser => ({
   role,
   company: 'Kiosco Don Pepe',
   sellsToCompanies: false,
+  twoFactor: false,
 });
 
 async function openWeb(address: string) {

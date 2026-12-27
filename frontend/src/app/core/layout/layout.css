@@ -67,6 +67,18 @@ nav a:focus-visible {
   font-weight: 700;
 }
 
+.person a {
+  display: grid;
+  align-content: center;
+  min-height: var(--touch);
+  color: inherit;
+  text-decoration: none;
+}
+
+.person a:hover {
+  text-decoration: underline;
+}
+
 .person span {
   display: block;
   color: var(--side-muted);
@@ -84,6 +96,7 @@ nav a:focus-visible {
   cursor: pointer;
 }
 
+.person a:focus-visible,
 .person button:focus-visible {
   outline-color: var(--surface);
 }

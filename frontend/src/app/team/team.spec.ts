@@ -1,0 +1,195 @@
+import { Component } from '@angular/core';
+import { openScreen, pageOf, paramsOf } from '../../testing/screen';
+import { Team } from './team';
+
+@Component({ template: 'Inicio' })
+class Home {}
+
+const ROUTES = [
+  { path: 'team', component: Team },
+  { path: 'home', component: Home },
+];
+const PEPE = { id: 1, name: 'Pepe García', email: 'pepe@a.example', role: 'ADMIN', active: true };
+const MARTA = {
+  id: 2,
+  name: 'Marta Ruiz',
+  email: 'marta@a.example',
+  role: 'OPERATOR',
+  active: true,
+};
+const JUAN = { email: 'juan@a.example', role: 'SUPERVISOR', expiresAt: '2099-01-10T12:00:00Z' };
+const ACCEPTED = { status: 202, statusText: 'Accepted' };
+const LAST_ADMIN = [{ code: 'LAST_ADMIN' }, { status: 409, statusText: 'Conflict' }] as const;
+const ME = { name: 'Ana Pérez', role: 'ADMIN', company: 'Kiosco', sellsToCompanies: false };
+
+async function openTeam(people: object[] = [PEPE, MARTA], invitations: object[] = [JUAN]) {
+  const screen = await openScreen(ROUTES, '/team', { role: 'ADMIN' });
+  const answerInvitations = async () => {
+    const again = { email: 'nuevo@a.example', role: 'SUPERVISOR', expiresAt: JUAN.expiresAt };
+    (await screen.asked('/api/v1/invitations')).flush(pageOf([JUAN, again]));
+    await screen.stable();
+  };
+  const answer = async (newPeople = people, newInvitations = invitations) => {
+    (await screen.asked('/api/v1/users')).flush(pageOf(newPeople));
+    (await screen.asked('/api/v1/invitations')).flush(pageOf(newInvitations));
+    await screen.stable();
+  };
+  await answer();
+  const choose = (label: string) => {
+    const found = [...screen.element().querySelectorAll('dialog label')].find((l) =>
+      l.textContent!.trim().startsWith(label),
+    )!;
+    found.querySelector('input')!.click();
+  };
+  return { ...screen, answer, answerInvitations, choose };
+}
+
+describe('Team', () => {
+  it('shows who works here, and who was invited', async () => {
+    const { text, has } = await openTeam([PEPE, { ...MARTA, active: false }]);
+
+    ['Pepe García', 'Administrador', 'Activo', 'Desactivado', 'juan@a.example'].forEach((part) =>
+      expect(text()).toContain(part),
+    );
+    expect(has('Cambiar rol o desactivar a Pepe García')).toBe(true);
+    // The contract has no way to bring them back.
+    expect(has('Cambiar rol o desactivar a Marta Ruiz')).toBe(false);
+  });
+
+  it('asks for the page of each list by itself', async () => {
+    const { router, asked } = await openTeam();
+    router.navigateByUrl('/team?page=2');
+
+    expect(paramsOf(await asked('/api/v1/users'))).toEqual({ page: '1' });
+  });
+
+  it('invites with a mail and a role', async () => {
+    const { press, write, choose, asked, answerInvitations, dialog, text } = await openTeam();
+    press('Invitar empleado');
+    write('Mail', 'nuevo@a.example');
+    choose('Supervisor');
+    press('Mandar invitación');
+    const request = await asked('/api/v1/invitations', 'POST');
+    expect(request.request.body).toEqual({ email: 'nuevo@a.example', role: 'SUPERVISOR' });
+    request.flush(null, ACCEPTED);
+    await answerInvitations();
+
+    expect(dialog()).toBeNull();
+    expect(text()).toContain('nuevo@a.example');
+  });
+
+  it('does not invite without a mail nor a role', async () => {
+    const { press, write, text, server } = await openTeam();
+    press('Invitar empleado');
+    write('Mail', 'nuevo');
+    press('Mandar invitación');
+
+    expect(text()).toContain('Tiene que ser como nombre@empresa.com.');
+    expect(text()).toContain('Elegí un rol.');
+    server.expectNone({ method: 'POST', url: '/api/v1/invitations' });
+  });
+
+  it('keeps what was written when the mail could not be sent', async () => {
+    const { press, write, choose, asked, box, text } = await openTeam();
+    press('Invitar empleado');
+    write('Mail', 'nuevo@a.example');
+    choose('Operador');
+    press('Mandar invitación');
+    (await asked('/api/v1/invitations', 'POST')).flush(
+      { code: 'MAIL_UNAVAILABLE' },
+      { status: 503, statusText: 'Unavailable' },
+    );
+
+    await vi.waitFor(() => expect(text()).toContain('No pudimos mandar el mail.'));
+    expect(box('Mail').value).toBe('nuevo@a.example');
+  });
+
+  it('sends the link again with the same role, and only once', async () => {
+    const { press, asked, answerInvitations, text } = await openTeam();
+    press('Invitar de nuevo a juan@a.example');
+    press('Invitar de nuevo a juan@a.example');
+    const request = await asked('/api/v1/invitations', 'POST');
+    expect(request.request.body).toEqual({ email: 'juan@a.example', role: 'SUPERVISOR' });
+    request.flush(null, ACCEPTED);
+    await answerInvitations();
+
+    expect(text()).toContain('vence en 48 horas');
+  });
+
+  it('changes the role', async () => {
+    const { press, choose, asked, answer, text } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    choose('Supervisor');
+    press('Guardar rol');
+    const request = await asked('/api/v1/users/2/role', 'PUT');
+    expect(request.request.body).toEqual({ role: 'SUPERVISOR' });
+    request.flush({ ...MARTA, role: 'SUPERVISOR' });
+    (await asked('/api/v1/session')).flush(ME);
+    await answer([PEPE, { ...MARTA, role: 'SUPERVISOR' }]);
+
+    expect(text()).toContain('Marta Ruiz ahora es supervisor.');
+  });
+
+  it('explains that somebody has to be the administrator', async () => {
+    const { press, choose, asked, dialog, text } = await openTeam();
+    press('Cambiar rol o desactivar a Pepe García');
+    choose('Operador');
+    press('Guardar rol');
+    (await asked('/api/v1/users/1/role', 'PUT')).flush(...LAST_ADMIN);
+
+    await vi.waitFor(() => expect(text()).toContain('Tiene que quedar al menos un administrador.'));
+    expect(dialog()).not.toBeNull();
+  });
+
+  it('deactivates, after asking', async () => {
+    const { press, asked, answer, text, server, stable } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    press('Desactivar a Marta Ruiz');
+    await stable();
+    expect(text()).toContain('¿Desactivar a Marta Ruiz?');
+    server.expectNone('/api/v1/users/2/deactivate');
+    press('Desactivar');
+    (await asked('/api/v1/users/2/deactivate', 'POST')).flush(null);
+    (await asked('/api/v1/session')).flush(ME);
+    await answer([PEPE, { ...MARTA, active: false }]);
+
+    expect(text()).toContain('Marta Ruiz ya no puede entrar.');
+  });
+
+  it('explains that the last administrator cannot be deactivated', async () => {
+    const { press, asked, text, stable } = await openTeam();
+    press('Cambiar rol o desactivar a Pepe García');
+    press('Desactivar a Pepe García');
+    await stable();
+    press('Desactivar');
+    (await asked('/api/v1/users/1/deactivate', 'POST')).flush(...LAST_ADMIN);
+
+    await vi.waitFor(() => expect(text()).toContain('Tiene que quedar al menos un administrador.'));
+  });
+
+  it('takes to the home whoever stops being an administrator', async () => {
+    const { press, choose, asked, router } = await openTeam();
+    press('Cambiar rol o desactivar a Pepe García');
+    choose('Operador');
+    press('Guardar rol');
+    (await asked('/api/v1/users/1/role', 'PUT')).flush({ ...PEPE, role: 'OPERATOR' });
+    (await asked('/api/v1/session')).flush({ ...ME, role: 'OPERATOR' });
+
+    await vi.waitFor(() => expect(router.url).toBe('/home'));
+  });
+
+  it('reads the list again when nobody knows if it was done', async () => {
+    const { press, asked, answer, text, stable } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    press('Desactivar a Marta Ruiz');
+    await stable();
+    press('Desactivar');
+    (await asked('/api/v1/users/2/deactivate', 'POST')).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
+    press('Volver');
+    (await asked('/api/v1/session')).flush(ME);
+    await answer([PEPE, { ...MARTA, active: false }]);
+
+    expect(text()).toContain('Desactivado');
+  });
+});

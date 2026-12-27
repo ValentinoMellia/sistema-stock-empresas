@@ -12,6 +12,7 @@ const PLACES: (Place & { roles: Role[] })[] = [
   { label: 'Pedidos', icon: 'orders', path: '/purchases', roles: COMPANY_ROLES },
   { label: 'Envíos', icon: 'shipments', path: '/shipments', roles: COMPANY_ROLES },
   { label: 'Empresas', icon: 'companies', path: '/companies', roles: COMPANY_ROLES },
+  { label: 'Mi empresa', icon: 'company', path: '/team', roles: ['ADMIN'] },
 ];
 
 export const placesOf = (role: Role): Place[] => PLACES.filter(({ roles }) => roles.includes(role));

@@ -12,6 +12,7 @@ import { PRODUCTS } from './products';
 import { Answer, Operation, Refusal } from './server';
 import { PURCHASES } from './purchases';
 import { SHIPMENTS } from './shipments';
+import { TEAM_OPERATIONS } from './team';
 
 const OPERATIONS: Operation[] = [
   ...ACCOUNTS,
@@ -19,9 +20,10 @@ const OPERATIONS: Operation[] = [
   ...PRODUCTS,
   ...SHIPMENTS,
   ...PURCHASES,
+  ...TEAM_OPERATIONS,
 ];
 const API = '/api/v1';
-const STORED = 'simulated-api-4';
+const STORED = 'simulated-api-5';
 /** Long enough to see a button working. */
 export const network = { wait: 350 };
 

@@ -101,6 +101,16 @@ export const routes: Routes = [
         loadChildren: async () => (await import('./shipment/shipment.routes')).SHIPMENT_ROUTES,
       },
       {
+        path: 'team',
+        canActivate: [allowOnly('ADMIN')],
+        loadChildren: async () => (await import('./team/team.routes')).TEAM_ROUTES,
+      },
+      {
+        path: 'account',
+        title: 'Mi cuenta · Pedidos y stock',
+        loadComponent: async () => (await import('./account/my-account')).MyAccount,
+      },
+      {
         path: 'not-allowed',
         title: 'Sin permiso · Pedidos y stock',
         component: PageState,

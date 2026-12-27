@@ -3,8 +3,8 @@ import { Answer, Operation, Refusal, TEAM, nextId } from './server';
 
 export const CODE = '123456';
 
-const NO_CONTENT = new Answer(204);
-const ACCEPTED = new Answer(202);
+export const NO_CONTENT = new Answer(204);
+export const ACCEPTED = new Answer(202);
 
 const describe = (data: Data, person: Person) => {
   const company = data.companies.find(({ id }) => id === person.companyId);
@@ -13,10 +13,11 @@ const describe = (data: Data, person: Person) => {
     role: person.role,
     company: company?.name ?? null,
     sellsToCompanies: company?.sells ?? false,
+    twoFactor: person.twoFactor,
   };
 };
 
-const byEmail = (data: Data, email: string) =>
+export const byEmail = (data: Data, email: string) =>
   data.people.find((person) => person.email === email.trim().toLowerCase());
 
 function checkCode(code: string): void {
@@ -80,6 +81,15 @@ export const ACCOUNTS: Operation[] = [
     },
   },
   {
+    method: 'PUT',
+    path: '/session/two-factor',
+    roles: [...TEAM, 'PLATFORM_ADMIN'],
+    run: ({ me, body }) => {
+      me.twoFactor = body.enabled;
+      return NO_CONTENT;
+    },
+  },
+  {
     method: 'POST',
     path: '/registrations',
     run: ({ data, body: { company, person } }) => {
@@ -124,7 +134,9 @@ export const ACCOUNTS: Operation[] = [
     method: 'POST',
     path: '/invitations/check',
     run: ({ data, body }) => {
-      const invitation = data.invitations.find(({ token }) => token === body.token);
+      const invitation = data.invitations.find(
+        ({ token, expiresAt }) => token === body.token && new Date(expiresAt) > new Date(),
+      );
       if (!invitation) {
         throw new Refusal(404, 'INVALID_INVITATION');
       }
@@ -136,7 +148,9 @@ export const ACCOUNTS: Operation[] = [
     method: 'POST',
     path: '/invitations/accept',
     run: ({ data, body }) => {
-      const invitation = data.invitations.find(({ token }) => token === body.token);
+      const invitation = data.invitations.find(
+        ({ token, expiresAt }) => token === body.token && new Date(expiresAt) > new Date(),
+      );
       if (!invitation) {
         throw new Refusal(404, 'INVALID_INVITATION');
       }
