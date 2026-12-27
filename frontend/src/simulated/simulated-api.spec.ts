@@ -311,7 +311,7 @@ describe('simulatedApi', () => {
   it('shows the activity of the company to who can see it, and only theirs', async () => {
     interface Row {
       type: string;
-      user: string;
+      user: string | null;
       otherCompany: string | null;
     }
     const activity = async (params: Record<string, string> = {}) =>
@@ -321,9 +321,7 @@ describe('simulatedApi', () => {
 
     await signIn('supervisor@distribuidora.example');
     const rows = await activity();
-    expect(rows.find(({ user }) => user === 'Pedro Prueba')?.otherCompany).toBe(
-      'Kiosco La Esquina',
-    );
+    expect(rows.filter(({ otherCompany }) => otherCompany).map(({ user }) => user)).toContain(null);
     const mine = await activity({ userId: '2' });
     expect(new Set(mine.map(({ user }) => user))).toEqual(new Set(['Martín Ficticio']));
     // Somebody of another company is not a filter.
@@ -333,6 +331,7 @@ describe('simulatedApi', () => {
 
     await signIn('admin@kiosco.example');
     const theirs = await activity();
-    expect(theirs.map(({ user }) => user)).not.toContain('Rosa Inventada');
+    expect(theirs.map(({ otherCompany }) => otherCompany)).toContain('Distribuidora del Centro');
+    expect(theirs.map(({ otherCompany }) => otherCompany)).not.toContain('Almacén Don Pepe');
   });
 });

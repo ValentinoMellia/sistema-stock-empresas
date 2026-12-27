@@ -95,6 +95,19 @@ describe('Activity', () => {
     expect(row).not.toContain('Pedro');
   });
 
+  it.each([
+    [done('PRICE', 'PRICE', { product: 'Yerba', newPrice: 900 }), 'Yerba: $ 900'],
+    [
+      done('MOVEMENT', 'OUTBOUND', { product: 'Yerba', quantity: -24 }),
+      'Restó stock de Yerba: 24 unidades',
+    ],
+    [done('SHIPMENT', 'SOMETHING_NEW', {}), 'Cambió el envío 61'],
+  ])('puts it into words: %o', async (row, words) => {
+    const { element } = await openAll('/activity', [row]);
+
+    expect(element().querySelector('.title')?.textContent).toBe(words);
+  });
+
   it('shows the last seven days, whole', async () => {
     const { params, box } = await openAll();
 
@@ -155,16 +168,40 @@ describe('Activity', () => {
   });
 
   it('waits until the date is whole', async () => {
-    const { write, text, stable, router, server } = await openAll(
+    const { write, box, text, stable, router, server } = await openAll(
       '/activity?from=2026-01-01&to=2026-01-05',
     );
     write('Desde', '');
+    await vi.waitFor(() => expect(text()).toContain('Elegí las dos fechas.'));
+    expect(box('Desde').getAttribute('aria-invalid')).toBe('true');
     await stable();
-    expect(text()).toContain('Elegí las dos fechas.');
     server.verify();
 
     write('Desde', '2026-01-03');
     await vi.waitFor(() => expect(router.url).toContain('from=2026-01-03'));
+  });
+
+  it('asks once for a date typed quickly, and for its first page', async () => {
+    const { write, list, totals, stable, server } = await openAll(
+      '/activity?from=2026-01-01&to=2026-01-20&page=2',
+    );
+    ['2026-01-01', '2026-01-10', '2026-01-15'].forEach((day) => write('Desde', day));
+    write('Hasta', '2026-01-18');
+
+    const params = await list();
+    expect(params['page']).toBe('0');
+    expect(new Date(params['from']!).getDate()).toBe(15);
+    expect(new Date(params['to']!).getDate()).toBe(18);
+    await totals();
+    await stable();
+    server.verify();
+  });
+
+  it('says so when the person of the address is not in the list', async () => {
+    const { element } = await openAll('/activity?userId=999');
+
+    const chosen = element().querySelector('select')!.selectedOptions[0];
+    expect(chosen.textContent).toContain('Persona no encontrada');
   });
 
   it('forgets an address that makes no sense', async () => {
@@ -183,7 +220,7 @@ describe('Activity', () => {
   });
 
   it('still shows the list if the totals or the people fail', async () => {
-    const { server, asked, list, text, stable } = await openActivity();
+    const { server, asked, list, totals, people, press, text, stable } = await openActivity();
     const broken = { status: 500, statusText: 'Server Error' };
     (await asked('/api/v1/users')).flush(null, broken);
     server
@@ -194,5 +231,13 @@ describe('Activity', () => {
 
     expect(text()).toContain('Recibió el envío 61');
     expect(text()).toContain('No pudimos traer las personas');
+
+    press('Probar de nuevo');
+    await totals();
+    await people();
+    await stable();
+    expect(text()).toContain('Envíos 14');
+    expect(text()).not.toContain('No pudimos');
+    server.verify();
   });
 });

@@ -57,7 +57,9 @@ export const ACTIVITY: Operation[] = [
         .map((row) => {
           const { companyId } = data.people.find(({ name }) => name === row.user)!;
           const other = data.companies.find(({ id }) => id === companyId)!;
-          return { ...row, otherCompany: companyId === company.id ? null : other.name };
+          return companyId === company.id
+            ? { ...row, otherCompany: null }
+            : { ...row, user: null, otherCompany: other.name };
         });
       return pageOf(rows, params);
     },

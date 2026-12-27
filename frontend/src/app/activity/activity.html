@@ -11,6 +11,7 @@
     label="Desde"
     type="date"
     [value]="days().from"
+    [error]="problem()"
     (valueChange)="chooseDays({ from: $event })"
   />
   <app-field
@@ -28,7 +29,7 @@
 </div>
 
 <!-- Always there: a screen reader only announces what changes inside it. -->
-<p class="problem" role="status">{{ problem() }}</p>
+<p class="only-read" role="status">{{ problem() }}</p>
 <p class="only-read" role="status">{{ nothing() }}</p>
 @if (!problem()) {
   <nav class="totals" aria-label="Cuántos hay de cada tipo">
@@ -46,8 +47,13 @@
       </a>
     }
   </nav>
+  @if (incomplete() && !activity.error()) {
+    <app-banner tone="warn" heading="No pudimos traer todo.">
+      <button appButton="secondary" type="button" (click)="retry()">Probar de nuevo</button>
+    </app-banner>
+  }
   @if (activity.error()) {
-    <app-page-state kind="error" (retry)="activity.reload()" />
+    <app-page-state kind="error" (retry)="retry()" />
   } @else if (list(); as list) {
     @if (list.content.length) {
       <table appDataTable [attr.aria-busy]="activity.isLoading()">

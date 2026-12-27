@@ -41,11 +41,12 @@ export function nothingIn<T>(
   resource: HttpResourceRef<ListPage<T> | undefined>,
   list: ShownPage<T> | undefined,
   empty: string,
+  noMatch = 'No encontramos nada con esos filtros',
 ): string {
   if (resource.error() || !list || list.content.length) {
     return '';
   }
-  return list.filtered ? 'No encontramos nada con esos filtros' : empty;
+  return list.filtered ? noMatch : empty;
 }
 
 /** Leaves the filters in the address, and goes back to the first page. An empty one is taken out. */

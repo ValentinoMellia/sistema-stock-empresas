@@ -32,7 +32,7 @@ let created = 0;
       [value]="value()"
       [attr.aria-invalid]="message() ? true : null"
       [attr.aria-describedby]="describedBy()"
-      (input)="value.set(box.value)"
+      (input)="write(box)"
       (blur)="touch.emit()"
     />
     @if (message()) {
@@ -104,6 +104,13 @@ export class Field implements FormValueControl<string> {
     return ids.filter((id) => id).join(' ') || null;
   });
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
+
+  /** A date that is half written has no value: giving that back would erase the rest of it. */
+  protected write({ value, validity }: HTMLInputElement): void {
+    if (!validity.badInput) {
+      this.value.set(value);
+    }
+  }
 
   focus(): void {
     this.box().nativeElement.focus();

@@ -33,6 +33,16 @@ describe('Field', () => {
     expect(box.labels?.[0]?.textContent).toContain('Código');
   });
 
+  it('leaves alone a date that is half written', async () => {
+    const { box, value } = await createField();
+    // What Chrome does with the 31 of February: it has no value, and writing one erases the rest.
+    Object.defineProperty(box, 'validity', { value: { badInput: true } });
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+
+    expect(value()).toBe('A-03');
+  });
+
   it('shows its value and gives back what is typed', async () => {
     const { box, value } = await createField();
     expect(box.value).toBe('A-03');

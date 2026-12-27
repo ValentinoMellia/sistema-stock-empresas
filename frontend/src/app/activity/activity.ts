@@ -1,8 +1,11 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { Subject, debounceTime } from 'rxjs';
 import { whenText } from '../core/formats';
 import { Member } from '../team/member.model';
+import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
@@ -20,7 +23,7 @@ const dayOrNothing = (value: string | undefined) => (isDay(value ?? '') ? value!
 /** Who did what. For a supervisor or an administrator. It does not measure anybody. */
 @Component({
   selector: 'app-activity',
-  imports: [Button, Chip, DataTable, Field, PageState, Pager, RouterLink, Select],
+  imports: [Banner, Button, Chip, DataTable, Field, PageState, Pager, RouterLink, Select],
   templateUrl: './activity.html',
   styleUrls: ['../ui/list.css', './activity.css'],
 })
@@ -41,19 +44,23 @@ export class Activity {
   protected readonly whatOf = whatOf;
   protected readonly whoOf = whoOf;
 
-  /** What the boxes say, which may be half written. Without an address, the last seven days. */
-  protected readonly days = linkedSignal(() => {
-    const today = dayOf(new Date());
-    const to = this.to() || today;
+  /** What is being shown. Without an address, the last seven days. */
+  private readonly shown = computed(() => {
+    const to = this.to() || dayOf(new Date());
     return { from: this.from() || dayOf(startOf(to, -6)), to };
   });
+  /** What the boxes say. */
+  protected readonly days = linkedSignal(() => this.shown());
   protected readonly problem = computed(() => daysProblem(this.days().from, this.days().to));
+  /** Each key gives a whole date: without waiting, writing one would ask for several. */
+  private readonly written = new Subject<void>();
+  private waiting: { from?: string; to?: string } = {};
 
   /** The person and the days. The totals do not look at the type: they are there to choose it. */
   private readonly filters = computed(
     () => {
-      const { from, to } = this.days();
-      return this.problem()
+      const { from, to } = this.shown();
+      return daysProblem(from, to)
         ? undefined
         : {
             ...(this.userId() && { userId: this.userId() }),
@@ -93,21 +100,45 @@ export class Activity {
     url: '/api/v1/users',
     params: { size: 100 },
   }));
-  protected readonly peopleOptions = computed<Option[]>(() => [
-    { value: '', label: 'Todas' },
-    ...(this.people.hasValue() ? this.people.value().content : []).map(({ id, name }) => ({
+  private readonly names = computed<Option[]>(() =>
+    (this.people.hasValue() ? this.people.value().content : []).map(({ id, name }) => ({
       ...{ value: String(id), label: name },
     })),
+  );
+  protected readonly peopleOptions = computed<Option[]>(() => [
+    { value: '', label: 'Todas' },
+    ...this.names(),
+    // The list is filtered by them, so the box cannot say that it shows everybody.
+    ...(this.userId() &&
+    !this.people.isLoading() &&
+    !this.names().some(({ value }) => value === this.userId())
+      ? [{ value: this.userId(), label: 'Persona no encontrada' }]
+      : []),
   ]);
+
+  private readonly optional = [this.people, ...this.totals.map(({ page }) => page)];
+  protected readonly incomplete = computed(() => this.optional.some((one) => one.error()));
+
+  constructor() {
+    this.written.pipe(debounceTime(300), takeUntilDestroyed()).subscribe(() => {
+      this.days.update((days) => ({ ...days, ...this.waiting }));
+      this.waiting = {};
+      if (!this.problem()) {
+        this.filterBy(this.days());
+      }
+    });
+  }
+
+  protected retry(): void {
+    [this.activity, ...this.optional].filter((one) => one.error()).forEach((one) => one.reload());
+  }
 
   protected filterBy(filters: Record<string, string>): void {
     filterList(this.router, filters);
   }
 
   protected chooseDays(change: { from?: string; to?: string }): void {
-    this.days.update((days) => ({ ...days, ...change }));
-    if (!this.problem()) {
-      this.filterBy(this.days());
-    }
+    this.waiting = { ...this.waiting, ...change };
+    this.written.next();
   }
 }

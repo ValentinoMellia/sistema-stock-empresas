@@ -8,7 +8,8 @@ export interface Done {
   type: 'SHIPMENT' | 'PURCHASE' | 'MOVEMENT' | 'PRICE';
   /** Which event or which movement. */
   action: string;
-  user: string;
+  /** Null if it was somebody of another company: here they are nobody. */
+  user: string | null;
   /** Null if it was somebody of this company. */
   otherCompany: string | null;
   /** The shipment, the purchase or the product. */
@@ -80,13 +81,14 @@ function sentenceOf({ type, action, targetId, product, quantity, oldPrice, newPr
     return `${product}: ${prices.join(' a ')}`;
   }
   const [before, after] = (SENTENCES[type].get(action) ?? UNKNOWN[type]).split('#');
+  // Only a correction goes both ways. In the rest the verb already says it.
+  const units = action === 'CORRECTION' ? quantity! : Math.abs(quantity ?? 0);
   return type === 'MOVEMENT'
-    ? `${before}${product}${after}: ${unitsText(quantity ?? 0)}`
+    ? `${before}${product}${after}: ${unitsText(units)}`
     : `${before}${targetId}${after}`;
 }
 
 export const whatOf = (done: Done): string =>
   sentenceOf(done) + (done.reason ? ` «${done.reason}»` : '');
 
-/** The other company answers for its people: here they are nobody. */
-export const whoOf = ({ user, otherCompany }: Done): string => otherCompany ?? user;
+export const whoOf = ({ user, otherCompany }: Done): string => otherCompany ?? user ?? '';

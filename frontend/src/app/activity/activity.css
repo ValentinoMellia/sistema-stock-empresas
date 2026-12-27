@@ -1,9 +1,6 @@
 .filters {
+  align-items: start;
   grid-template-columns: 2fr 1fr 1fr 2fr;
-}
-
-.problem {
-  color: var(--bad-ink);
 }
 
 .totals {
