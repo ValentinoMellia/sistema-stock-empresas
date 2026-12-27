@@ -40,9 +40,11 @@ public class Browser {
 	}
 
 	public Answer send(String method, String path, String json) {
-		String token = cookie("XSRF-TOKEN");
-		return send(token == null ? request(method, path, json)
-				: request(method, path, json).header("X-XSRF-TOKEN", token));
+		return send(withToken(request(method, path, json)));
+	}
+
+	public Answer sendAs(String contentType, String method, String path, String body) {
+		return send(withToken(request(method, path, body).setHeader("Content-Type", contentType)));
 	}
 
 	public Answer sendWithoutCsrf(String method, String path, String json) {
@@ -59,6 +61,11 @@ public class Browser {
 		cookie.setPath("/");
 		cookie.setVersion(0);
 		cookies.getCookieStore().add(URI.create(server), cookie);
+	}
+
+	private HttpRequest.Builder withToken(HttpRequest.Builder request) {
+		String token = cookie("XSRF-TOKEN");
+		return token == null ? request : request.header("X-XSRF-TOKEN", token);
 	}
 
 	private HttpRequest.Builder request(String method, String path, String json) {
