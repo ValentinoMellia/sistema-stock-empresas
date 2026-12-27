@@ -8,10 +8,10 @@
     (valueChange)="filterBy($event)"
   />
 </div>
-@if (notice(); as notice) {
+@if (act.notice(); as notice) {
   <app-banner appTakeFocus tone="ok" [heading]="notice" />
 }
-@if (warning(); as warning) {
+@if (act.warning(); as warning) {
   <app-banner appTakeFocus tone="warn" [heading]="warning" />
 }
 
@@ -52,7 +52,7 @@
                 [attr.aria-label]="
                   (company.suspended ? 'Reactivar a ' : 'Suspender a ') + company.name
                 "
-                (click)="ask(company)"
+                (click)="act.ask(company)"
               >
                 {{ company.suspended ? 'Reactivar' : 'Suspender' }}
               </button>
@@ -73,14 +73,14 @@
 } @else {
   <app-page-state kind="loading" />
 }
-@if (chosen(); as company) {
+@if (act.chosen(); as company) {
   <app-action-dialog
     [heading]="(company.suspended ? '¿Reactivar a ' : '¿Suspender a ') + company.name + '?'"
     [button]="company.suspended ? 'Reactivar' : 'Suspender'"
     [reason]="company.suspended ? '' : 'Motivo'"
     [run]="change"
-    (outdated)="warning.set($event)"
-    (closed)="closed($event)"
+    (outdated)="act.warning.set($event)"
+    (closed)="act.closed($event)"
   >
     <p>
       @if (company.suspended) {

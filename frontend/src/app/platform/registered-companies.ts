@@ -1,5 +1,5 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { cuitText } from '../account/cuit';
@@ -10,6 +10,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
+import { ListActions } from '../ui/list-actions';
 import { ListPage, oneOf, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
@@ -77,39 +78,19 @@ export class RegisteredCompanies {
       : 'Todavía no hay empresas registradas';
   });
 
-  /** The one that is being suspended or brought back. */
-  protected readonly chosen = signal<RegisteredCompany | null>(null);
-  protected readonly notice = signal('');
-  protected readonly warning = signal('');
-  /** It is shown when the dialog is closed and gave the focus back. */
-  private done = '';
-
-  protected ask(company: RegisteredCompany): void {
-    this.notice.set('');
-    this.warning.set('');
-    this.chosen.set(company);
-  }
+  protected readonly act = new ListActions<RegisteredCompany>(() => this.companies.reload());
 
   protected readonly change = async (reason: string) => {
-    const { id, name, suspended } = this.chosen()!;
+    const { id, name, suspended } = this.act.chosen()!;
     const address = `/api/v1/platform/companies/${id}`;
     if (suspended) {
       await firstValueFrom(this.http.post(`${address}/reactivate`, null));
-      this.done = `${name} ya puede volver a trabajar.`;
+      this.act.finish(`${name} ya puede volver a trabajar.`);
     } else {
       await firstValueFrom(this.http.post(`${address}/suspend`, { reason }));
-      this.done = `${name} quedó suspendida.`;
+      this.act.finish(`${name} quedó suspendida.`);
     }
   };
-
-  protected closed(uncertain: boolean): void {
-    this.chosen.set(null);
-    this.notice.set(this.done);
-    if (this.done || this.warning() || uncertain) {
-      this.companies.reload();
-    }
-    this.done = '';
-  }
 
   protected filterBy(status: string): void {
     this.router.navigate([], {

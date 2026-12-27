@@ -57,6 +57,7 @@ describe('the frame of a signed in person', () => {
   it.each([
     ['/', ANA, '/home'],
     ['/sign-in', ANA, '/home'],
+    ['/', PLATFORM, '/platform/companies'],
     ['/sign-in', PLATFORM, '/platform/companies'],
     ['/home', PLATFORM, '/platform/companies'],
   ])('opens instead of %s for %o the place %s', async (address, person, start) => {
@@ -64,6 +65,7 @@ describe('the frame of a signed in person', () => {
 
     const router = TestBed.inject(Router);
     await vi.waitFor(() => expect(router.url).toBe(start));
+    await vi.waitFor(() => expect(document.querySelector('app-layout')).not.toBeNull());
   });
 
   it('opens the note of a shipment by its address', async () => {

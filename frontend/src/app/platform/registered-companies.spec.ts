@@ -52,6 +52,7 @@ describe('RegisteredCompanies', () => {
     await stable();
 
     expect(text()).toContain('Kiosco Don Pepe quedó suspendida.');
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
   });
 
   it('brings a company back', async () => {
@@ -80,7 +81,7 @@ describe('RegisteredCompanies', () => {
   });
 
   it('reads the list again when nobody knows if it was done', async () => {
-    const { press, asked, text, has, stable } = await open(STOPPED);
+    const { press, asked, text, has, element, stable } = await open(STOPPED);
     press('Reactivar a Kiosco Don Pepe');
     press('Reactivar');
     (await asked(`${COMPANIES}/2/reactivate`, 'POST')).error(new ProgressEvent('error'));
@@ -90,5 +91,20 @@ describe('RegisteredCompanies', () => {
     await stable();
 
     expect(has('Suspender a Kiosco Don Pepe')).toBe(true);
+    expect(element().querySelector('[role=alert]')?.textContent).toContain('No sabemos si se hizo');
+  });
+
+  it('filters by those who can work, and offers to clear when there are none', async () => {
+    const { element, asked, has, text, stable } = await open();
+    const select = element().querySelector('select')!;
+    select.value = 'active';
+    select.dispatchEvent(new Event('change'));
+    const request = await asked(COMPANIES);
+    expect(paramsOf(request)).toEqual({ suspended: 'false', page: '0' });
+    request.flush(pageOf([]));
+    await stable();
+
+    expect(text()).toContain('No encontramos nada con esos filtros');
+    expect(has('Limpiar filtros')).toBe(true);
   });
 });
