@@ -4,6 +4,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { doesNotExist } from '../core/api-error.model';
 import { firstValueFrom } from 'rxjs';
+import { totalOf } from '../core/basket';
 import { moneyText, unitsText } from '../core/formats';
 import { ActionBar } from '../ui/action-bar';
 import { ActionDialog } from '../ui/action-dialog';
@@ -13,9 +14,10 @@ import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
 import { PageState } from '../ui/page-state';
+import { PricedLines } from '../ui/priced-lines';
 import { TakeFocus } from '../ui/take-focus';
 import { Timeline } from '../ui/timeline';
-import { REASONS, STATUSES, Shipment, missingOf, stepsOf, totalOf } from './shipment.model';
+import { REASONS, STATUSES, Shipment, missingOf, stepsOf } from './shipment.model';
 
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
 
@@ -31,12 +33,13 @@ const sum = (numbers: number[]) => numbers.reduce((total, number) => total + num
     DataTable,
     DecimalPipe,
     PageState,
+    PricedLines,
     RouterLink,
     TakeFocus,
     Timeline,
   ],
   templateUrl: './shipment-detail.html',
-  styleUrl: './shipment-detail.css',
+  styleUrl: '../ui/detail.css',
 })
 export class ShipmentDetail {
   readonly id = input.required<string>();
@@ -72,6 +75,9 @@ export class ShipmentDetail {
     }
     return side === 'SENT' ? 'sent' : 'names';
   });
+  protected readonly lines = computed(() =>
+    this.current()!.lines.map((line) => ({ ...line, quantity: line.sentQuantity })),
+  );
   /** What happens if the difference is accepted. Only to explain it: the server does the sums. */
   protected readonly ifAccepted = computed(() => {
     const { lines } = this.current()!;

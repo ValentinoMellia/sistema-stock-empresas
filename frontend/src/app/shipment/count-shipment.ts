@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { doesNotExist } from '../core/api-error.model';
 import { unitsText } from '../core/formats';
-import { wholeNumber } from '../product/quantity';
+import { wholeNumber } from '../core/basket';
 import { ActionBar } from '../ui/action-bar';
 import { ActionDialog } from '../ui/action-dialog';
 import { Back } from '../ui/back';

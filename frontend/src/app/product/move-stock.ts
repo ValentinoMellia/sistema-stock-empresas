@@ -20,7 +20,8 @@ import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { Modal } from '../ui/modal';
 import { ProductDialog } from './product-dialog';
-import { MOST_STOCK, wholeNumber } from './quantity';
+import { wholeNumber } from '../core/basket';
+import { MOST_STOCK } from './quantity';
 
 /** Adds what came in, or takes out what was sold. */
 @Component({

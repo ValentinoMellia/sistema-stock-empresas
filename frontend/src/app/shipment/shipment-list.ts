@@ -12,7 +12,7 @@ import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 import { Option, Select } from '../ui/select';
-import { Tab, Tabs } from '../ui/tabs';
+import { Tabs, sideTabs } from '../ui/tabs';
 import { STATUSES, ShipmentSummary } from './shipment.model';
 
 const SIDES: Option[] = [
@@ -39,7 +39,7 @@ const STATUS_OPTIONS: Option[] = [
     Tabs,
   ],
   templateUrl: './shipment-list.html',
-  styleUrl: './shipment-list.css',
+  styleUrl: '../ui/list.css',
 })
 export class ShipmentList {
   readonly side = input(SIDES[0].value, { transform: oneOf(SIDES) });
@@ -54,13 +54,7 @@ export class ShipmentList {
   protected readonly statuses = STATUSES;
   protected readonly money = moneyText;
   protected readonly when = whenText;
-  protected readonly tabs = computed<Tab[]>(() =>
-    SIDES.map(({ value, label }) => ({
-      label,
-      params: value === SIDES[0].value ? {} : { side: value },
-      current: value === this.side(),
-    })),
-  );
+  protected readonly tabs = computed(() => sideTabs(SIDES, this.side()));
 
   /**
    * Who does not sell sees all together: they only receive, but if they stopped selling with

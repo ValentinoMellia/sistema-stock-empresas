@@ -1,18 +1,18 @@
-import { DecimalPipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { doesNotExist } from '../core/api-error.model';
+import { totalOf } from '../core/basket';
 import { dateText, moneyText } from '../core/formats';
 import { Button } from '../ui/button';
-import { DataTable } from '../ui/data-table';
 import { PageState } from '../ui/page-state';
-import { Shipment, totalOf } from './shipment.model';
+import { PricedLines } from '../ui/priced-lines';
+import { Shipment } from './shipment.model';
 
 /** What travels with the goods. Without the menu: it is to print, or to save as a PDF. */
 @Component({
   selector: 'app-delivery-note',
-  imports: [Button, DataTable, DecimalPipe, PageState, RouterLink],
+  imports: [Button, PageState, PricedLines, RouterLink],
   template: `
     <main>
       @if (missing()) {
@@ -29,32 +29,7 @@ import { Shipment, totalOf } from './shipment.model';
           el {{ date(item.createdAt) }}.
           {{ item.purchaseId ? 'Pedido ' + item.purchaseId + '.' : '' }}
         </p>
-        <table appDataTable>
-          <thead>
-            <tr>
-              <th scope="col">Producto</th>
-              <th scope="col">Código de barras</th>
-              <th scope="col" class="number">Cantidad</th>
-              <th scope="col" class="number">Precio</th>
-              <th scope="col" class="number">Subtotal</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (line of item.lines; track line.id) {
-              <tr>
-                <td class="title">{{ line.name }}</td>
-                <td>{{ line.barcode ?? 'Sin código de barras' }}</td>
-                <td class="number aside">{{ line.sentQuantity | number }}</td>
-                <td class="number">
-                  {{ line.unitPrice === null ? 'Sin precio' : money(line.unitPrice) }}
-                </td>
-                <td class="number" data-label="subtotal">
-                  {{ line.unitPrice === null ? '-' : money(line.unitPrice * line.sentQuantity) }}
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
+        <app-priced-lines [lines]="lines()" />
         @if (total() !== null) {
           <p class="total">Total: {{ money(total()!) }}</p>
         }
@@ -112,14 +87,12 @@ export class DeliveryNote {
     () => `/api/v1/shipments/${encodeURIComponent(this.id())}`,
   );
   protected readonly missing = computed(() => doesNotExist(this.shipment.error()));
+  protected readonly lines = computed(() =>
+    (this.shipment.value()?.lines ?? []).map((line) => ({ ...line, quantity: line.sentQuantity })),
+  );
   /** Of what left: the total of the shipment goes down if less was received, and a note does not. */
   protected readonly total = computed(() =>
-    totalOf(
-      (this.shipment.value()?.lines ?? []).map(({ unitPrice, sentQuantity }) => ({
-        price: unitPrice,
-        quantity: sentQuantity,
-      })),
-    ),
+    totalOf(this.lines().map(({ unitPrice, quantity }) => ({ price: unitPrice, quantity }))),
   );
   protected readonly money = moneyText;
   protected readonly date = dateText;
