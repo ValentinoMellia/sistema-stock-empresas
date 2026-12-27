@@ -145,6 +145,16 @@ describe('Answering a purchase', () => {
     expect(box('Vas a mandar de Alfajor triple').value).toBe('12');
   });
 
+  it('does not take what was written to another purchase', async () => {
+    const { write, router, asked, box, stable } = await open();
+    write('Vas a mandar de Alfajor triple', '12');
+    router.navigateByUrl('/purchases/127');
+    (await asked('/api/v1/purchases/127')).flush({ ...SENT, id: 127 });
+    await stable();
+
+    expect(box('Vas a mandar de Alfajor triple').value).toBe('24');
+  });
+
   it('cannot be changed nor rejected while the answer is on its way', async () => {
     const { write, press, asked, box, dialog, stable } = await open();
     write('Vas a mandar de Alfajor triple', '12');
