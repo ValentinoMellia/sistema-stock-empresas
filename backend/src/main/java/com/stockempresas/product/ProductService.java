@@ -5,6 +5,8 @@ import java.time.Clock;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,10 +14,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
+import com.stockempresas.shared.PageQuery;
+import com.stockempresas.shared.PageRequestFactory;
 
 /** The company and the person always come from the session, never from the screen. */
 @Service
 class ProductService {
+
+	private static final PageRequestFactory PAGES = new PageRequestFactory(Sort.Order.asc("name"),
+			Sort.Order.asc("code"), Sort.Order.asc("stock"), Sort.Order.asc("price").nullsLast());
 
 	private final ProductRepository products;
 
@@ -48,6 +55,12 @@ class ProductService {
 	Product find(SignedInUser user, Long id) {
 		return products.findByIdAndCompanyId(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<Product> list(SignedInUser user, ProductFilter filter, PageQuery page) {
+		return products.findAll(ProductSpecifications.matching(user.companyId(), filter), PAGES.create(page));
 	}
 
 	/**

@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -42,6 +43,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return send(ex, problem, headers, request);
 	}
 
+	@ExceptionHandler(InvalidFieldException.class)
+	ResponseEntity<Object> invalidField(InvalidFieldException ex, WebRequest request) {
+		return send(ex, wrongFields(HttpStatus.BAD_REQUEST, List.of(new WrongField(ex.field(), ex.getMessage()))),
+				new HttpHeaders(), request);
+	}
+
 	@ExceptionHandler(AuthenticationException.class)
 	ResponseEntity<Object> notSignedIn(AuthenticationException ex, WebRequest request) {
 		return send(ex, ErrorCode.SESSION_REQUIRED, request);
@@ -62,6 +69,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return send(ex, ErrorCode.VALIDATION_ERROR, request);
 	}
 
+	// Tomcat throws it when the parameters cannot be read, such as "%ZZ". Its message repeats what was sent.
+	@ExceptionHandler(InvalidParameterException.class)
+	ResponseEntity<Object> unreadableParameters(InvalidParameterException ex, WebRequest request) {
+		return send(ex, ErrorCode.VALIDATION_ERROR, request);
+	}
+
 	@ExceptionHandler(Exception.class)
 	ResponseEntity<Object> unexpected(Exception ex, WebRequest request) {
 		return send(ex, ErrorCode.UNEXPECTED_ERROR, request);
@@ -70,11 +83,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@Override
 	protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-		ProblemDetail problem = problem(ErrorCode.VALIDATION_ERROR, status, ErrorCode.VALIDATION_ERROR.detail(), null);
-		problem.setProperty("errors", ex.getBindingResult().getFieldErrors().stream()
+		ProblemDetail problem = wrongFields(status, ex.getBindingResult().getFieldErrors().stream()
 			.map(error -> new WrongField(error.getField(), messageFor(error)))
 			.toList());
 		return send(ex, problem, headers, request);
+	}
+
+	private ProblemDetail wrongFields(HttpStatusCode status, List<WrongField> errors) {
+		ProblemDetail problem = problem(ErrorCode.VALIDATION_ERROR, status, ErrorCode.VALIDATION_ERROR.detail(), null);
+		problem.setProperty("errors", errors);
+		return problem;
 	}
 
 	// When a value cannot be converted, the message of Spring names Java types and repeats the value.

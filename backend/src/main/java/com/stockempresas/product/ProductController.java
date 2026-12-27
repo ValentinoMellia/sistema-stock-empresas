@@ -2,6 +2,7 @@ package com.stockempresas.product;
 
 import jakarta.validation.Valid;
 
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.PageQuery;
 
 @RestController
 @RequestMapping("/api/v1/products")
@@ -29,6 +31,12 @@ class ProductController {
 	@ResponseStatus(HttpStatus.CREATED)
 	ProductResponse create(@AuthenticationPrincipal SignedInUser user, @Valid @RequestBody CreateProductRequest request) {
 		return ProductResponse.of(products.create(user, request));
+	}
+
+	@GetMapping
+	PagedModel<ProductResponse> list(@AuthenticationPrincipal SignedInUser user, @Valid ProductFilter filter,
+			@Valid PageQuery page) {
+		return new PagedModel<>(products.list(user, filter, page).map(ProductResponse::of));
 	}
 
 	@GetMapping("/{id}")
