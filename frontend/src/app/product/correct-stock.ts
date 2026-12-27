@@ -28,7 +28,12 @@ import { MOST_STOCK, wholeNumber } from './quantity';
   selector: 'app-correct-stock',
   imports: [Banner, Button, DecimalPipe, Field, FormField, FormRoot, Modal],
   template: `
-    <app-modal heading="Corregir stock" [(open)]="open" (closed)="closed.emit()">
+    <app-modal
+      heading="Corregir stock"
+      [(open)]="open"
+      [busy]="correctionForm().submitting()"
+      (closed)="closed.emit(uncertain)"
+    >
       <p>{{ product().name }} · el sistema dice {{ product().stock | number }}</p>
       @if (changed()) {
         <app-banner
@@ -50,7 +55,13 @@ import { MOST_STOCK, wholeNumber } from './quantity';
         <app-field label="Motivo" [formField]="correctionForm.reason" />
       </form>
       <p role="status">{{ effect() }}</p>
-      <button actions appButton="secondary" type="button" (click)="open.set(false)">
+      <button
+        actions
+        appButton="secondary"
+        type="button"
+        [disabled]="correctionForm().submitting()"
+        (click)="open.set(false)"
+      >
         Cancelar
       </button>
       <button
@@ -105,7 +116,7 @@ export class CorrectStock extends ProductDialog {
     if (newStock === stock) {
       return 'Es lo mismo que dice el sistema.';
     }
-    return newStock > MOST_STOCK ? 'Puede ser hasta 1.000.000.' : '';
+    return newStock > Math.max(MOST_STOCK, stock) ? 'Puede ser hasta 1.000.000.' : '';
   }
 
   private async save(): Promise<TreeValidationResult> {
@@ -129,7 +140,7 @@ export class CorrectStock extends ProductDialog {
         return undefined;
       }
       const errors = serverErrors(this.correctionForm, error, { BELOW_RESERVED: 'newStock' });
-      this.error.set(errors.length ? '' : errorMessage(error));
+      this.error.set(errors.length ? '' : this.explain(error));
       return errors;
     }
     this.finish(`Corregiste el stock: ahora hay ${unitsText(body.newStock)}.`);

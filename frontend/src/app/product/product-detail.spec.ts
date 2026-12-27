@@ -330,4 +330,83 @@ describe('ProductDetail', () => {
     expect(dialog()?.querySelector('h2')?.textContent).toContain('Poner precio');
     expect(dialog()?.textContent).toContain('Sin precio no se puede publicar');
   });
+
+  it('cannot be closed while it saves: the person would think it was cancelled', async () => {
+    const { server, press, write, dialog, refresh } = await openProduct();
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    await press('Descontar 6');
+    const request = server.expectOne({ method: 'POST', url: '/api/v1/products/7/movements' });
+
+    const escape = new Event('cancel', { cancelable: true });
+    dialog()!.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    await press('Cancelar');
+    expect(dialog()?.open).toBe(true);
+    // The second click of a double one.
+    await press('Descontar 6');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/movements' });
+
+    request.flush(MOVEMENT, CREATED);
+    await refresh({ stock: 294, available: 284 });
+    expect(dialog()).toBeNull();
+  });
+
+  it('looks again at the product when closing after an answer that was lost', async () => {
+    const { element, server, press, write, dialog, refresh, stable } = await openProduct();
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    await press('Descontar 6');
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/movements' })
+      .error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')).toBeTruthy());
+    await stable();
+
+    await press('Cancelar');
+    await refresh({ stock: 294, available: 284 });
+    expect(element().querySelector('dl')?.textContent).toContain('294');
+  });
+
+  it('says how much there is when the server has less than the screen', async () => {
+    const { server, press, write, box, refresh, stable } = await openProduct();
+    await press('Registrar salida');
+    write('Cantidad', '100');
+    await press('Descontar 100');
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/movements' })
+      .flush({ code: 'NOT_ENOUGH_STOCK' }, CONFLICT);
+    await refresh({ stock: 20, available: 10 });
+    await stable();
+
+    expect(box('Cantidad').closest('app-field')?.textContent).toContain('10 unidades');
+  });
+
+  it('shows the change of another person before publishing', async () => {
+    const { server, press, dialog, has, refresh, stable } = await openProduct({ published: false });
+    await press('Publicar');
+    await press('Publicar');
+    server
+      .expectOne({ method: 'PUT', url: '/api/v1/products/7/publication' })
+      .flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    await refresh({ published: false, price: 1700, version: 5 });
+    await stable();
+
+    expect(dialog()?.textContent).toContain('$ 1.700');
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
+    await press('Entendido');
+    await press('Publicar');
+    expect(
+      server.expectOne({ method: 'PUT', url: '/api/v1/products/7/publication' }).request.body,
+    ).toEqual({ published: true, version: 5 });
+    expect(has('Entendido')).toBe(false);
+  });
+
+  it('explains a price that cannot be read, also in a product without one', async () => {
+    const { press, write, box } = await openProduct({ price: null });
+    await press('Cambiar precio');
+    write('Precio nuevo', 'abc');
+
+    expect(box('Precio nuevo').closest('app-field')?.textContent).toContain('1.650,50');
+  });
 });

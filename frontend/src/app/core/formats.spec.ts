@@ -14,6 +14,8 @@ describe('formats', () => {
     ['1,234', null],
     ['-5', null],
     ['abc', null],
+    ['0.500', null],
+    ['16$50', null],
   ])('reads %s as %s', (text, amount) => {
     expect(parseMoney(text)).toBe(amount);
   });

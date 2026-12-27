@@ -1,6 +1,15 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { moneyText, whenText } from '../core/formats';
 import { Session } from '../core/session';
@@ -108,6 +117,13 @@ export class ProductDetail {
   protected readonly whatHappened = ({ type, reason }: Movement) =>
     [TYPES.get(type) ?? 'Cambio de stock', reason].filter((part) => part).join(': ');
 
+  private readonly done = viewChild('done', { read: ElementRef<HTMLElement> });
+
+  constructor() {
+    // In a phone the buttons can be used far below the notice. The browser of the tests cannot scroll.
+    afterRenderEffect(() => this.done()?.nativeElement.scrollIntoView?.({ block: 'nearest' }));
+  }
+
   protected show(dialog: Dialog): void {
     this.notice.set(undefined);
     this.dialog.set(dialog);
@@ -117,8 +133,19 @@ export class ProductDetail {
     this.show(published || price !== null ? 'publication' : 'price-to-publish');
   }
 
+  protected close(uncertain: boolean): void {
+    this.dialog.set(null);
+    if (uncertain) {
+      this.reload();
+    }
+  }
+
   protected saved(notice: string): void {
     this.notice.set(notice);
+    this.reload();
+  }
+
+  private reload(): void {
     this.product.reload();
     this.reloadHistory();
   }

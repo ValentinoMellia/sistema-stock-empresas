@@ -9,7 +9,6 @@ import {
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorOf } from '../core/api-error.model';
-import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { moneyText, parseMoney } from '../core/formats';
 import { Banner } from '../ui/banner';
@@ -18,27 +17,31 @@ import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { Modal } from '../ui/modal';
 import { priceProblem } from './price';
+import { TakeFocus } from '../ui/take-focus';
 import { ProductDialog } from './product-dialog';
 
 @Component({
   selector: 'app-change-price',
-  imports: [Banner, Button, Field, FormField, FormRoot, Modal],
+  imports: [Banner, Button, Field, FormField, FormRoot, Modal, TakeFocus],
   template: `
     <app-modal
       [heading]="product().price === null ? 'Poner precio' : 'Cambiar precio'"
       [(open)]="open"
-      (closed)="closed.emit()"
+      [busy]="priceForm().submitting()"
+      (closed)="closed.emit(uncertain)"
     >
       <p>{{ product().name }} · {{ today() }}</p>
       @if (toPublish()) {
         <p>Sin precio no se puede publicar. Ponele uno y después publicalo.</p>
       }
       @if (replaced()) {
-        <app-banner tone="warn" [heading]="'Otra persona cambió este producto: ' + today() + '.'">
+        <app-banner
+          appTakeFocus
+          tone="warn"
+          [heading]="'Otra persona cambió este producto: ' + today() + '.'"
+        >
           <p>Lo que escribiste sigue acá.</p>
-          <button appButton="secondary" type="button" (click)="replaced.set(false)">
-            Entendido
-          </button>
+          <button appButton="secondary" type="button" (click)="understood()">Entendido</button>
         </app-banner>
       }
       @if (error()) {
@@ -55,7 +58,13 @@ import { ProductDialog } from './product-dialog';
       @if (product().published) {
         <p>Tus clientes lo ven en el catálogo y tu red recibe el aviso.</p>
       }
-      <button actions appButton="secondary" type="button" (click)="open.set(false)">
+      <button
+        actions
+        appButton="secondary"
+        type="button"
+        [disabled]="priceForm().submitting()"
+        (click)="open.set(false)"
+      >
         Cancelar
       </button>
       @if (!replaced()) {
@@ -90,14 +99,18 @@ export class ChangePrice extends ProductDialog {
       validate(change.price, ({ value }) => {
         const message =
           value().trim() &&
-          (parseMoney(value()) === this.product().price
-            ? 'Es el precio que ya tiene.'
-            : priceProblem(value()));
+          (priceProblem(value()) ||
+            (parseMoney(value()) === this.product().price ? 'Es el precio que ya tiene.' : ''));
         return message ? { kind: 'price', message } : undefined;
       });
     },
     { submission: { action: () => this.save(), onInvalid: focusFirstError } },
   );
+
+  protected understood(): void {
+    this.replaced.set(false);
+    this.priceForm.price().focusBoundControl();
+  }
 
   private async save(): Promise<TreeValidationResult> {
     if (this.replaced()) {
@@ -114,7 +127,7 @@ export class ChangePrice extends ProductDialog {
         return undefined;
       }
       const errors = serverErrors(this.priceForm, error);
-      this.error.set(errors.length ? '' : errorMessage(error));
+      this.error.set(errors.length ? '' : this.explain(error));
       return errors;
     }
     this.finish(

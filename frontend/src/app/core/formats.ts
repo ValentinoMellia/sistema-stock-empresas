@@ -7,8 +7,8 @@ const cents = new Intl.NumberFormat('es-AR', {
 
 /** "1.650", "1.650,50" and "1650.50", as people write them here. Null if it is none of them. */
 export function parseMoney(text: string): number | null {
-  const amount = text.replace('$', '').trim();
-  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(amount)) {
+  const amount = text.trim().replace(/^\$\s*/, '');
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d{1,2})?$/.test(amount)) {
     return Number(amount.replaceAll('.', '').replace(',', '.'));
   }
   return /^\d+([.,]\d{1,2})?$/.test(amount) ? Number(amount.replace(',', '.')) : null;

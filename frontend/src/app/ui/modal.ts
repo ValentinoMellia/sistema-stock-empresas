@@ -17,7 +17,13 @@ let created = 0;
 @Component({
   selector: 'app-modal',
   template: `
-    <dialog #dialog [attr.aria-labelledby]="headingId" (close)="open.set(false); closed.emit()">
+    <dialog
+      #dialog
+      [attr.aria-labelledby]="headingId"
+      [attr.closedby]="busy() ? 'none' : null"
+      (cancel)="busy() && $event.preventDefault()"
+      (close)="open.set(false); closed.emit()"
+    >
       <h2 [id]="headingId">{{ heading() }}</h2>
       <ng-content />
       <div class="actions"><ng-content select="[actions]" /></div>
@@ -56,6 +62,8 @@ let created = 0;
 export class Modal {
   readonly heading = input.required<string>();
   readonly open = model(false);
+  /** It is saving: closing now would look like cancelling something that is being done. */
+  readonly busy = input(false);
   /** Already closed, and with the focus back where it was: now it can be removed. */
   readonly closed = output<void>();
 

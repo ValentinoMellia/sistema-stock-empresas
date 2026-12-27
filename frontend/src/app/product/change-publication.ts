@@ -1,30 +1,42 @@
-import { Component, computed, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorOf } from '../core/api-error.model';
-import { errorMessage } from '../core/error-messages';
 import { moneyText } from '../core/formats';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/modal';
+import { TakeFocus } from '../ui/take-focus';
 import { ProductDialog } from './product-dialog';
 
 /** Puts the product in the catalog that other companies see, or takes it out. */
 @Component({
   selector: 'app-change-publication',
-  imports: [Banner, Button, Modal],
+  imports: [Banner, Button, Modal, TakeFocus],
   template: `
     <app-modal
       [heading]="
         product().published ? '¿Dejar de ofrecer este producto?' : '¿Publicar este producto?'
       "
       [(open)]="open"
-      (closed)="closed.emit()"
+      [busy]="working()"
+      (closed)="closed.emit(uncertain)"
     >
       @if (replaced()) {
-        <app-banner tone="warn" heading="Otra persona cambió este producto. Mirá cómo quedó.">
-          <button appButton="secondary" type="button" (click)="replaced.set(false)">
-            Entendido
-          </button>
+        <app-banner
+          appTakeFocus
+          tone="warn"
+          heading="Otra persona cambió este producto. Mirá cómo quedó."
+        >
+          <button appButton="secondary" type="button" (click)="understood()">Entendido</button>
         </app-banner>
       }
       @if (error()) {
@@ -40,11 +52,17 @@ import { ProductDialog } from './product-dialog';
           stock no se muestra.
         </p>
       }
-      <button actions appButton="secondary" type="button" (click)="open.set(false)">
+      <button
+        actions
+        appButton="secondary"
+        type="button"
+        [disabled]="working()"
+        (click)="open.set(false)"
+      >
         Cancelar
       </button>
       @if (!replaced()) {
-        <button actions appButton type="button" [working]="working()" (click)="save()">
+        <button #main actions appButton type="button" [working]="working()" (click)="save()">
           {{ product().published ? 'Dejar de ofrecer' : 'Publicar' }}
         </button>
       }
@@ -53,12 +71,19 @@ import { ProductDialog } from './product-dialog';
   styleUrl: './product-dialog.css',
 })
 export class ChangePublication extends ProductDialog {
+  private readonly injector = inject(Injector);
+  private readonly main = viewChild<ElementRef<HTMLElement>>('main');
   protected readonly working = signal(false);
   protected readonly replaced = signal(false);
   protected readonly price = computed(() => {
     const { price } = this.product();
     return price === null ? 'un precio que falta poner' : moneyText(price);
   });
+
+  protected understood(): void {
+    this.replaced.set(false);
+    afterNextRender(() => this.main()?.nativeElement.focus(), { injector: this.injector });
+  }
 
   protected async save(): Promise<void> {
     if (this.working()) {
@@ -75,7 +100,7 @@ export class ChangePublication extends ProductDialog {
       if (apiErrorOf(error)?.code === 'VERSION_CONFLICT') {
         this.replaced.set(!!(await this.refresh()));
       } else {
-        this.error.set(errorMessage(error));
+        this.error.set(this.explain(error));
       }
     } finally {
       this.working.set(false);

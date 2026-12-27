@@ -34,7 +34,7 @@
     </div>
   </div>
   @if (notice(); as notice) {
-    <app-banner tone="ok" [heading]="notice" />
+    <app-banner #done tone="ok" [heading]="notice" />
   }
   <dl>
     <div>
@@ -151,7 +151,7 @@
         [product]="item"
         (saved)="saved($event)"
         (refreshed)="refreshed($event)"
-        (closed)="dialog.set(null)"
+        (closed)="close($event)"
       />
     }
     @case ('out') {
@@ -160,7 +160,7 @@
         [product]="item"
         (saved)="saved($event)"
         (refreshed)="refreshed($event)"
-        (closed)="dialog.set(null)"
+        (closed)="close($event)"
       />
     }
     @case ('correction') {
@@ -168,7 +168,7 @@
         [product]="item"
         (saved)="saved($event)"
         (refreshed)="refreshed($event)"
-        (closed)="dialog.set(null)"
+        (closed)="close($event)"
       />
     }
     @case ('publication') {
@@ -176,7 +176,7 @@
         [product]="item"
         (saved)="saved($event)"
         (refreshed)="refreshed($event)"
-        (closed)="dialog.set(null)"
+        (closed)="close($event)"
       />
     }
   }
@@ -186,7 +186,7 @@
       [product]="item"
       (saved)="saved($event)"
       (refreshed)="refreshed($event)"
-      (closed)="dialog.set(null)"
+      (closed)="close($event)"
     />
   }
 

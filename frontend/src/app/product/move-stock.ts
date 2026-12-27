@@ -11,7 +11,6 @@ import {
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorOf } from '../core/api-error.model';
-import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
@@ -31,7 +30,8 @@ import { MOST_STOCK, wholeNumber } from './quantity';
     <app-modal
       [heading]="incoming() ? 'Registrar entrada (compra)' : 'Registrar salida (venta)'"
       [(open)]="open"
-      (closed)="closed.emit()"
+      [busy]="moveForm().submitting()"
+      (closed)="closed.emit(uncertain)"
     >
       <p>
         {{ product().name }} · hay {{ product().stock | number }}
@@ -56,7 +56,13 @@ import { MOST_STOCK, wholeNumber } from './quantity';
           Van a quedar {{ result() | number }}.
         }
       </p>
-      <button actions appButton="secondary" type="button" (click)="open.set(false)">
+      <button
+        actions
+        appButton="secondary"
+        type="button"
+        [disabled]="moveForm().submitting()"
+        (click)="open.set(false)"
+      >
         Cancelar
       </button>
       <button actions appButton type="submit" form="move-stock" [working]="moveForm().submitting()">
@@ -121,7 +127,7 @@ export class MoveStock extends ProductDialog {
         await this.refresh();
       }
       const errors = serverErrors(this.moveForm, error, { NOT_ENOUGH_STOCK: 'quantity' });
-      this.error.set(errors.length ? '' : errorMessage(error));
+      this.error.set(errors.length ? '' : this.explain(error));
       return errors;
     }
     this.finish(`${this.incoming() ? 'Sumaste' : 'Descontaste'} ${unitsText(quantity)}.`);

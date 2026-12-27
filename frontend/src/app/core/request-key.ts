@@ -3,16 +3,13 @@
  * repeats the key, so a sale is not taken out twice when only the answer was lost.
  */
 export class RequestKey {
-  private key = '';
-  private sent = '';
+  private readonly keys = new Map<string, string>();
 
   headersFor(body: object): { 'Idempotency-Key': string } {
     const sent = JSON.stringify(body);
-    if (sent !== this.sent) {
-      this.key = uuid();
-      this.sent = sent;
-    }
-    return { 'Idempotency-Key': this.key };
+    const key = this.keys.get(sent) ?? uuid();
+    this.keys.set(sent, key);
+    return { 'Idempotency-Key': key };
   }
 }
 
