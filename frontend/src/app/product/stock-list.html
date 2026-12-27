@@ -3,12 +3,7 @@
   <app-banner tone="ok" [heading]="notice" />
 }
 <div class="filters">
-  <app-field
-    label="Buscar por nombre, código o código de barras"
-    type="search"
-    [value]="text()"
-    (valueChange)="type($event)"
-  />
+  <app-search-box #search label="Buscar por nombre, código o código de barras" [q]="q()" />
   <app-select
     label="Mostrar"
     [options]="filters()"
@@ -76,7 +71,7 @@
     <app-pager [page]="list.page" />
   } @else if (list.filtered) {
     <h2>{{ nothing() }}</h2>
-    <a appButton="secondary" class="clear" routerLink="/stock" (click)="reset('')"
+    <a appButton="secondary" class="clear" routerLink="/stock" (click)="search.reset('')"
       >Limpiar filtros</a
     >
   } @else {
