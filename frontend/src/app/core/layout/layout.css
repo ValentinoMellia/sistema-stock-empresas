@@ -98,7 +98,7 @@ main {
     /* Height of the menu, so that the action bar stops above it. */
     --below: 64px;
 
-    grid-template: minmax(52px, auto) 1fr var(--below) / minmax(0, 1fr) auto;
+    grid-template: minmax(52px, auto) 1fr var(--below) / minmax(0, 1fr) fit-content(60%);
   }
 
   .side {

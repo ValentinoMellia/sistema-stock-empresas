@@ -93,6 +93,9 @@ describe('ProductForm', () => {
     request.flush({ ...ALFAJOR, name: 'Turrón 25 g' }, { status: 201, statusText: 'Created' });
 
     await vi.waitFor(() => expect(router.url).toBe('/stock'));
+    expect(router.lastSuccessfulNavigation()?.extras.info).toEqual({
+      notice: '«Turrón 25 g» quedó guardado.',
+    });
   });
 
   it('turns off the button while it saves', async () => {
