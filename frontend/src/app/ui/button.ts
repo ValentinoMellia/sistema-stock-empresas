@@ -18,6 +18,7 @@ import { Component, booleanAttribute, input } from '@angular/core';
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      text-align: center;
       min-height: var(--touch);
       padding: 0 20px;
       border: 1px solid transparent;
