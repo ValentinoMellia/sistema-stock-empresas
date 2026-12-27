@@ -127,6 +127,7 @@ export class CountShipment {
   }
 
   protected countAgain(): void {
+    this.problems.set({});
     this.step.set('count');
     this.focusAfterRender(() => this.fields()[0]);
   }

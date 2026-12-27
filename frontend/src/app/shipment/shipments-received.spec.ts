@@ -256,6 +256,20 @@ describe('Counting what arrived', () => {
     expect(element().querySelector('select')!.value).toBe('');
   });
 
+  it('does not bring the missing reason to the quantities', async () => {
+    const { press, write, box, stable } = await open('/shipments/57/count');
+    write('Cuántas llegaron de Alfajor', '20');
+    write('Cuántas llegaron de Gaseosa', '10');
+    press('Revisar lo contado');
+    await stable();
+    press('Avisar la diferencia');
+    await stable();
+    press('Volver a contar');
+    await stable();
+
+    expect(box('Cuántas llegaron de Alfajor').getAttribute('aria-invalid')).toBeNull();
+  });
+
   async function countEverything() {
     const screen = await open('/shipments/57/count');
     screen.write('Cuántas llegaron de Alfajor', '24');
