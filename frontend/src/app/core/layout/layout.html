@@ -1,10 +1,13 @@
 <div class="side">
   <header>
     <strong class="company">{{ company() }}</strong>
-    <p class="person">
-      {{ person() }}
-      <span>{{ personRole() }}</span>
-    </p>
+    <div class="person">
+      <p>
+        {{ person() }}
+        <span>{{ personRole() }}</span>
+      </p>
+      <button type="button" (click)="signOut.emit()">Salir</button>
+    </div>
   </header>
   <nav aria-label="Menú principal">
     @for (place of places(); track place.path) {

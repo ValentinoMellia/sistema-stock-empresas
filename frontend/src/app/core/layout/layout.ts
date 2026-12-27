@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Icon } from '../../ui/icon';
 import { IconName } from '../../ui/icons';
@@ -25,4 +25,5 @@ export class Layout {
   readonly person = input.required<string>();
   readonly personRole = input.required<string>();
   readonly places = input.required<Place[]>();
+  readonly signOut = output<void>();
 }

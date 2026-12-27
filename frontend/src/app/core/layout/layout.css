@@ -58,6 +58,10 @@ nav a:focus-visible {
 
 .person {
   order: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-top: auto;
   padding: 24px 26px;
   font-size: 0.875rem;
@@ -68,6 +72,21 @@ nav a:focus-visible {
   display: block;
   color: var(--side-muted);
   font-weight: 400;
+}
+
+.person button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0 12px;
+  border: 1px solid var(--side-muted);
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.person button:focus-visible {
+  outline-color: var(--surface);
 }
 
 main {

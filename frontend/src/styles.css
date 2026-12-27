@@ -26,6 +26,7 @@
   --side: #2b2828;
   --side-ink: #e8e4e4;
   --side-muted: #bdb6b6;
+  --backdrop: #3a3636;
   --veil: rgb(31 29 29 / 65%);
 
   --ok-bg: #dff5e6;
@@ -80,6 +81,11 @@ input {
 :focus-visible {
   outline: 3px solid var(--info-ink);
   outline-offset: 2px;
+}
+
+/* The screens fill the frame themselves: their parts follow the layout of its main. */
+main > router-outlet + * {
+  display: contents;
 }
 
 @media (max-width: 767px) {

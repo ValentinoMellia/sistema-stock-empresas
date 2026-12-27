@@ -1,0 +1,36 @@
+/* The screens of an account: a white box in the middle, without a menu. */
+:host {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 16px;
+  background: var(--backdrop);
+}
+
+main,
+form {
+  display: grid;
+  gap: 14px;
+}
+
+main {
+  width: min(440px, 100%);
+  padding: 32px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+main > a {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+@media (max-width: 767px) {
+  main {
+    padding: 24px 20px;
+  }
+}

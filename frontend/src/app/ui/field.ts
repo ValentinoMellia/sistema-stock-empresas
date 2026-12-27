@@ -1,9 +1,13 @@
-import { Component, ElementRef, computed, input, model, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, input, model, output, viewChild } from '@angular/core';
+import { FormValueControl, ValidationError } from '@angular/forms/signals';
 import { Icon } from './icon';
 
 let created = 0;
 
-/** A box to write in, with its label, its help and its error always next to it. */
+/**
+ * A box to write in, with its label, its help and its error always next to it.
+ * With [formField] it receives its value and its errors from a form.
+ */
 @Component({
   selector: 'app-field',
   imports: [Icon],
@@ -15,12 +19,13 @@ let created = 0;
       [type]="type()"
       [attr.autocomplete]="autocomplete()"
       [value]="value()"
-      [attr.aria-invalid]="error() ? true : null"
+      [attr.aria-invalid]="message() ? true : null"
       [attr.aria-describedby]="describedBy()"
       (input)="value.set(box.value)"
+      (blur)="touch.emit()"
     />
-    @if (error()) {
-      <p class="error" [id]="id + '-error'"><app-icon name="alert" [size]="18" />{{ error() }}</p>
+    @if (message()) {
+      <p class="error" [id]="id + '-error'"><app-icon name="alert" [size]="18" />{{ message() }}</p>
     }
     @if (help()) {
       <p class="help" [id]="id + '-help'">{{ help() }}</p>
@@ -60,17 +65,24 @@ let created = 0;
     }
   `,
 })
-export class Field {
+export class Field implements FormValueControl<string> {
   readonly label = input.required<string>();
   readonly value = model('');
   readonly type = input<'text' | 'email' | 'password' | 'tel' | 'search'>('text');
   readonly autocomplete = input<string>();
   readonly help = input('');
   readonly error = input('');
+  readonly errors = input<readonly ValidationError.WithOptionalFieldTree[]>([]);
+  readonly touched = input(false);
+  readonly touch = output<void>();
 
   protected readonly id = `field-${++created}`;
+  /** The errors of a form wait until the person leaves the box: nobody likes to be corrected while typing. */
+  protected readonly message = computed(
+    () => this.error() || (this.touched() && this.errors()[0]?.message) || '',
+  );
   protected readonly describedBy = computed(() => {
-    const ids = [this.error() && `${this.id}-error`, this.help() && `${this.id}-help`];
+    const ids = [this.message() && `${this.id}-error`, this.help() && `${this.id}-help`];
     return ids.filter((id) => id).join(' ') || null;
   });
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');

@@ -1,14 +1,33 @@
 import { Routes } from '@angular/router';
+import { SignIn } from './account/sign-in';
+import { guestOnly, signedInOnly } from './core/guards';
+import { Shell } from './core/shell';
+import { Home } from './home/home';
 import { NotFound } from './not-found';
-import { Start } from './start';
+import { PageState } from './ui/page-state';
 
 // Angular replaces this name with "false" in the final build, which removes the page of the pieces.
 declare const ngDevMode: unknown;
 
 export const routes: Routes = [
-  { path: '', component: Start },
+  { path: '', pathMatch: 'full', redirectTo: 'home' },
+  {
+    path: 'sign-in',
+    title: 'Ingresar · Pedidos y stock',
+    component: SignIn,
+    canActivate: [guestOnly],
+  },
   ...(ngDevMode
     ? [{ path: 'pieces', loadComponent: () => import('./pieces/pieces').then((m) => m.Pieces) }]
     : []),
+  {
+    path: '',
+    component: Shell,
+    canActivate: [signedInOnly],
+    children: [
+      { path: 'home', title: 'Inicio · Pedidos y stock', component: Home },
+      { path: 'not-allowed', component: PageState, data: { kind: 'not-allowed' } },
+    ],
+  },
   { path: '**', component: NotFound },
 ];
