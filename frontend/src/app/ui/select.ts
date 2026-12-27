@@ -1,5 +1,6 @@
-import { Component, input, model } from '@angular/core';
+import { Component, ElementRef, booleanAttribute, input, model, viewChild } from '@angular/core';
 import { FormValueControl } from '@angular/forms/signals';
+import { Icon } from './icon';
 
 let created = 0;
 
@@ -11,15 +12,25 @@ export interface Option {
 /** The list of the browser, which already works with the keyboard and in a phone, with its label. */
 @Component({
   selector: 'app-select',
+  imports: [Icon],
   template: `
-    <label [for]="id">{{ label() }}</label>
-    <select #box [id]="id" (change)="value.set(box.value)">
+    <label [for]="id" [class.only-read]="compact()">{{ label() }}</label>
+    <select
+      #box
+      [id]="id"
+      [attr.aria-invalid]="error() ? true : null"
+      [attr.aria-describedby]="error() ? id + '-error' : null"
+      (change)="value.set(box.value)"
+    >
       @for (option of options(); track option.value) {
         <option [value]="option.value" [selected]="option.value === value()">
           {{ option.label }}
         </option>
       }
     </select>
+    @if (error()) {
+      <p [id]="id + '-error'"><app-icon name="alert" [size]="18" />{{ error() }}</p>
+    }
   `,
   styles: `
     :host {
@@ -39,12 +50,29 @@ export interface Option {
       background: var(--surface);
       color: var(--ink);
     }
+    select[aria-invalid] {
+      border: 2px solid var(--bad-ink);
+    }
+    p {
+      display: flex;
+      gap: 6px;
+      color: var(--bad-ink);
+      font-size: 0.875rem;
+    }
   `,
 })
 export class Select implements FormValueControl<string> {
   readonly label = input.required<string>();
   readonly options = input.required<Option[]>();
   readonly value = model('');
+  /** Inside a table, whose heading already says it. */
+  readonly compact = input(false, { transform: booleanAttribute });
+  readonly error = input('');
 
   protected readonly id = `select-${++created}`;
+  private readonly box = viewChild.required<ElementRef<HTMLSelectElement>>('box');
+
+  focus(): void {
+    this.box().nativeElement.focus();
+  }
 }

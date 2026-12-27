@@ -88,6 +88,16 @@ export class ShipmentDetail {
   protected readonly rejectDifference = (reason: string) =>
     this.send('reject-difference', { reason });
 
+  protected readonly reject = (reason: string) => this.send('reject', { reason });
+  /** Why the sender did not accept the last count, while it was not counted again. */
+  protected readonly countAgain = computed(() => {
+    const { side, status, events } = this.current()!;
+    const last = events.at(-1);
+    return side === 'RECEIVED' && status === 'IN_TRANSIT' && last?.type === 'DIFFERENCE_REJECTED'
+      ? last
+      : undefined;
+  });
+
   protected ask(dialog: string): void {
     this.notice.set(undefined);
     this.warning.set('');
