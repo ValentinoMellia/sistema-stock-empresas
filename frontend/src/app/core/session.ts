@@ -10,8 +10,8 @@ export interface SignedInUser {
   /** Null only for the administrator of the platform. */
   company: string | null;
   sellsToCompanies: boolean;
-  /** Also asks for a code to sign in. */
-  twoFactor: boolean;
+  /** Also asks for a code to sign in. Without it, nobody knows. */
+  twoFactor?: boolean;
 }
 
 const ADDRESS = '/api/v1/session';
@@ -84,9 +84,11 @@ export class Session {
     const before = this.current();
     try {
       const user = await firstValueFrom(this.http.get<SignedInUser>(ADDRESS));
-      if (this.current() === before) {
-        this.current.set(user);
+      // Something changed meanwhile, so this answer is already old.
+      if (this.current() !== before) {
+        return false;
       }
+      this.current.set(user);
       return true;
     } catch {
       // A session that ended is handled where all the others are.

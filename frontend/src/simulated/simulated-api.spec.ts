@@ -271,4 +271,12 @@ describe('simulatedApi', () => {
     expect(await refused(ask('GET', '/purchases'))).toEqual([403, 'NOT_ALLOWED']);
     expect(await refused(signIn('admin@kiosco.example'))).toEqual([403, 'COMPANY_SUSPENDED']);
   });
+
+  it('does not tell in the list of invitations who already has an account', async () => {
+    await signIn('admin@distribuidora.example');
+    await ask('POST', '/invitations', { email: 'admin@kiosco.example', role: 'OPERATOR' });
+
+    const { content } = await ask<{ content: object[] }>('GET', '/invitations');
+    expect(content).toEqual([expect.objectContaining({ email: 'admin@kiosco.example' })]);
+  });
 });
