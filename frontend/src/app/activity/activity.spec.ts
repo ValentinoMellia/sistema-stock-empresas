@@ -181,6 +181,14 @@ describe('Activity', () => {
     await vi.waitFor(() => expect(router.url).toContain('from=2026-01-03'));
   });
 
+  it('marks the date that is missing, not the other one', async () => {
+    const { write, box } = await openAll('/activity?from=2026-01-01&to=2026-01-05');
+    write('Hasta', '');
+
+    await vi.waitFor(() => expect(box('Hasta').getAttribute('aria-invalid')).toBe('true'));
+    expect(box('Desde').getAttribute('aria-invalid')).toBeNull();
+  });
+
   it('asks once for a date typed quickly, and for its first page', async () => {
     const { write, list, totals, stable, server } = await openAll(
       '/activity?from=2026-01-01&to=2026-01-20&page=2',

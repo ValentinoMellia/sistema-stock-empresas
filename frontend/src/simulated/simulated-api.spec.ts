@@ -321,7 +321,9 @@ describe('simulatedApi', () => {
 
     await signIn('supervisor@distribuidora.example');
     const rows = await activity();
-    expect(rows.filter(({ otherCompany }) => otherCompany).map(({ user }) => user)).toContain(null);
+    const others = rows.filter(({ otherCompany }) => otherCompany);
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.every(({ user }) => user === null)).toBe(true);
     const mine = await activity({ userId: '2' });
     expect(new Set(mine.map(({ user }) => user))).toEqual(new Set(['Martín Ficticio']));
     // Somebody of another company is not a filter.

@@ -33,7 +33,7 @@ let created = 0;
       [attr.aria-invalid]="message() ? true : null"
       [attr.aria-describedby]="describedBy()"
       (input)="write(box)"
-      (blur)="touch.emit()"
+      (blur)="leave(box)"
     />
     @if (message()) {
       <p class="error" [id]="id + '-error'"><app-icon name="alert" [size]="18" />{{ message() }}</p>
@@ -107,9 +107,16 @@ export class Field implements FormValueControl<string> {
 
   /** A date that is half written has no value: giving that back would erase the rest of it. */
   protected write({ value, validity }: HTMLInputElement): void {
-    if (!validity.badInput) {
+    if (this.type() !== 'date' || !validity.badInput) {
       this.value.set(value);
     }
+  }
+
+  protected leave({ validity }: HTMLInputElement): void {
+    if (this.type() === 'date' && validity.badInput) {
+      this.value.set('');
+    }
+    this.touch.emit();
   }
 
   focus(): void {

@@ -11,13 +11,14 @@
     label="Desde"
     type="date"
     [value]="days().from"
-    [error]="problem()"
+    [error]="missingEnd() ? '' : problem()"
     (valueChange)="chooseDays({ from: $event })"
   />
   <app-field
     label="Hasta"
     type="date"
     [value]="days().to"
+    [error]="missingEnd() ? problem() : ''"
     (valueChange)="chooseDays({ to: $event })"
   />
   <app-select

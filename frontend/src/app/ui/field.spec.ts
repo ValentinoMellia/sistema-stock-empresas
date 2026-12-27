@@ -2,13 +2,14 @@ import { inputBinding, signal, twoWayBinding } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Field } from './field';
 
-async function createField(help = '', error = '') {
+async function createField(help = '', error = '', type: 'text' | 'email' | 'date' = 'text') {
   const value = signal('A-03');
   const errorText = signal(error);
   const fixture = TestBed.createComponent(Field, {
     bindings: [
       inputBinding('label', () => 'Código'),
       inputBinding('help', () => help),
+      inputBinding('type', () => type),
       inputBinding('error', errorText),
       twoWayBinding('value', value),
     ],
@@ -34,13 +35,25 @@ describe('Field', () => {
   });
 
   it('leaves alone a date that is half written', async () => {
-    const { box, value } = await createField();
+    const { box, value } = await createField('', '', 'date');
     // What Chrome does with the 31 of February: it has no value, and writing one erases the rest.
     Object.defineProperty(box, 'validity', { value: { badInput: true } });
     box.value = '';
     box.dispatchEvent(new Event('input'));
-
     expect(value()).toBe('A-03');
+
+    // Once they leave it, whoever uses the box has to know.
+    box.dispatchEvent(new Event('blur'));
+    expect(value()).toBe('');
+  });
+
+  it('always gives back a mail, also one that the browser does not understand', async () => {
+    const { box, value } = await createField('', '', 'email');
+    Object.defineProperty(box, 'validity', { value: { badInput: true } });
+    box.value = 'ana@ejemplo';
+    box.dispatchEvent(new Event('input'));
+
+    expect(value()).toBe('ana@ejemplo');
   });
 
   it('shows its value and gives back what is typed', async () => {

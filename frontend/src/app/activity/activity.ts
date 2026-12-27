@@ -52,6 +52,8 @@ export class Activity {
   /** What the boxes say. */
   protected readonly days = linkedSignal(() => this.shown());
   protected readonly problem = computed(() => daysProblem(this.days().from, this.days().to));
+  /** Which of the two boxes has the problem. */
+  protected readonly missingEnd = computed(() => isDay(this.days().from) && !isDay(this.days().to));
   /** Each key gives a whole date: without waiting, writing one would ask for several. */
   private readonly written = new Subject<void>();
   private waiting: { from?: string; to?: string } = {};
@@ -112,7 +114,12 @@ export class Activity {
     ...(this.userId() &&
     !this.people.isLoading() &&
     !this.names().some(({ value }) => value === this.userId())
-      ? [{ value: this.userId(), label: 'Persona no encontrada' }]
+      ? [
+          {
+            value: this.userId(),
+            label: this.people.error() ? 'Persona elegida' : 'Persona no encontrada',
+          },
+        ]
       : []),
   ]);
 
