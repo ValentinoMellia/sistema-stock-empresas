@@ -113,7 +113,7 @@ describe('the frame of a signed in person', () => {
     expect(links).toEqual(['Empresas']);
   });
 
-  it.each(['/stock', '/stock/new', '/stock/7/edit'])(
+  it.each(['/more', '/stock', '/stock/new', '/stock/7/edit'])(
     'explains to the platform that %s is not for them',
     async (address) => {
       const { element } = await openWeb(address, PLATFORM);

@@ -19,6 +19,11 @@ import { BUYING, Pending, SELLING, Task, detailOf, nameOf } from './tasks';
     h2 {
       margin-top: 14px;
     }
+    a:not([appButton]) {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--touch);
+    }
   `,
 })
 export class Home {
@@ -29,16 +34,18 @@ export class Home {
   protected readonly nameOf = nameOf;
   protected readonly detailOf = detailOf;
 
-  private readonly lists = (this.inCompany ? [...(this.sells ? SELLING : []), ...BUYING] : []).map(
-    (task) => ({
-      task,
-      page: httpResource<ListPage<Pending>>(() => ({
-        url: `/api/v1/${task.list}`,
-        // The one that waits the longest goes first.
-        params: { side: task.side, status: task.status, sort: 'createdAt,asc' },
-      })),
-    }),
-  );
+  /** A company that stopped selling still has to close what it had sent. */
+  private readonly lists = (this.inCompany
+    ? [...SELLING.filter(({ list }) => this.sells || list === 'shipments'), ...BUYING]
+    : []
+  ).map((task) => ({
+    task,
+    page: httpResource<ListPage<Pending>>(() => ({
+      url: `/api/v1/${task.list}`,
+      // The one that waits the longest goes first.
+      params: { side: task.side, status: task.status, sort: 'createdAt,asc' },
+    })),
+  }));
   protected readonly failed = computed(() => this.lists.some(({ page }) => page.error()));
   protected readonly ready = computed(() => this.lists.every(({ page }) => page.hasValue()));
   private readonly found = computed(() =>

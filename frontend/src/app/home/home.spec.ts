@@ -42,11 +42,9 @@ const BUYING = [
   'purchases BOUGHT ON_HOLD',
   'purchases BOUGHT SENT',
 ];
-const SELLING = [
-  'purchases SOLD SENT',
-  'purchases SOLD ACCEPTED',
-  'shipments SENT WITH_DIFFERENCES',
-];
+/** Also for a company that stopped selling: it has to close what it had sent. */
+const DIFFERENCES = 'shipments SENT WITH_DIFFERENCES';
+const SELLING = ['purchases SOLD SENT', 'purchases SOLD ACCEPTED', DIFFERENCES];
 
 describe('Home', () => {
   it('shows who buys what they have to do, and what others have to answer', async () => {
@@ -57,7 +55,7 @@ describe('Home', () => {
       [BUYING[3]]: pageOf([purchase(128)]),
     });
 
-    expect([...asked].sort()).toEqual([...BUYING].sort());
+    expect([...asked].sort()).toEqual([...BUYING, DIFFERENCES].sort());
     expect(element().querySelector('h1')?.textContent).toBe('Tenés 3 cosas para hacer');
     const links = [...element().querySelectorAll('td a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual([
@@ -71,15 +69,32 @@ describe('Home', () => {
   it('also shows who sells what others wait from them', async () => {
     const { asked, text, element, has } = await openHome(true, {
       [SELLING[0]]: pageOf([purchase(128, 'Kiosco Don Pepe')]),
-      [SELLING[2]]: pageOf([shipment(54)]),
+      [SELLING[1]]: pageOf([purchase(125, 'Kiosco Don Pepe')]),
+      [DIFFERENCES]: pageOf([shipment(54)]),
     });
 
     expect([...asked].sort()).toEqual([...BUYING, ...SELLING].sort());
-    expect(element().querySelector('h1')?.textContent).toBe('Tenés 2 cosas para hacer');
-    ['Responder un pedido', 'Revisar una diferencia'].forEach((what) =>
+    expect(element().querySelector('h1')?.textContent).toBe('Tenés 3 cosas para hacer');
+    const links = [...element().querySelectorAll('td a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/purchases/128', '/purchases/125', '/shipments/54']);
+    ['Responder un pedido', 'Despachar', 'Revisar una diferencia'].forEach((what) =>
       expect(text()).toContain(what),
     );
     expect(has('Envío sin pedido')).toBe(true);
+  });
+
+  it('shows the differences of what a company sent before it stopped selling', async () => {
+    const { text } = await openHome(false, { [DIFFERENCES]: pageOf([shipment(54)]) });
+
+    expect(text()).toContain('Tenés 1 cosa para hacer');
+    expect(text()).toContain('Revisar una diferencia');
+  });
+
+  it('does not count what another company has to do', async () => {
+    const { element, text } = await openHome(false, { [BUYING[3]]: pageOf([purchase(128)]) });
+
+    expect(element().querySelector('h1')?.textContent).toBe('No tenés nada pendiente');
+    expect(text()).toContain('Esperando a otra empresa');
   });
 
   it('says that there is nothing to do', async () => {
