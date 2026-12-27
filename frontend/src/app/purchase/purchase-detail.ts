@@ -1,10 +1,11 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { doesNotExist } from '../core/api-error.model';
-import { moneyText } from '../core/formats';
+import { moneyText, unitsText } from '../core/formats';
+import { RequestKey } from '../core/request-key';
 import { ActionBar } from '../ui/action-bar';
 import { ActionDialog } from '../ui/action-dialog';
 import { Back } from '../ui/back';
@@ -12,10 +13,12 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
+import { DetailActions } from '../ui/detail-actions';
 import { PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
 import { TakeFocus } from '../ui/take-focus';
 import { Timeline } from '../ui/timeline';
+import { AnswerPurchase } from './answer-purchase';
 import { Purchase, stateOf, stepsOf } from './purchase.model';
 
 @Component({
@@ -23,6 +26,7 @@ import { Purchase, stateOf, stepsOf } from './purchase.model';
   imports: [
     ActionBar,
     ActionDialog,
+    AnswerPurchase,
     Back,
     Banner,
     Button,
@@ -41,21 +45,16 @@ import { Purchase, stateOf, stepsOf } from './purchase.model';
 export class PurchaseDetail {
   readonly id = input.required<string>();
 
-  private readonly http = inject(HttpClient);
   private readonly address = computed(() => `/api/v1/purchases/${encodeURIComponent(this.id())}`);
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
   protected readonly purchase = httpResource<Purchase>(() => this.address());
   private readonly current = computed(() =>
     this.purchase.hasValue() ? this.purchase.value() : undefined,
   );
   protected readonly missing = computed(() => doesNotExist(this.purchase.error()));
 
-  /** What another screen did, or could not do, before coming here. */
-  private readonly brought = inject(Router).currentNavigation()?.extras.info as
-    { notice?: string; warning?: string } | undefined;
-  protected readonly notice = signal(this.brought?.notice);
-  protected readonly warning = signal(this.brought?.warning);
-  protected readonly dialog = signal<string | null>(null);
-
+  protected readonly act = new DetailActions(this.purchase, this.address);
   protected readonly money = moneyText;
   protected readonly state = computed(() => {
     const { side, status, shipment } = this.current()!;
@@ -72,6 +71,19 @@ export class PurchaseDetail {
   protected readonly lines = computed(() =>
     this.current()!.lines.map((line) => ({ ...line, quantity: line.requestedQuantity })),
   );
+  protected readonly note = computed(() => {
+    const { side, status, supplier } = this.current()!;
+    const bought = side === 'BOUGHT';
+    if (status === 'SENT') {
+      return `${supplier} todavía no respondió. Podés cambiarlo.`;
+    }
+    if (status === 'ON_HOLD') {
+      return bought
+        ? 'Mientras tanto no hay mercadería reservada.'
+        : 'La mercadería ya no está reservada.';
+    }
+    return status === 'ADJUSTED' && !bought ? 'Lo que mandás ya está reservado.' : '';
+  });
   protected readonly whyOnHold = computed(
     () =>
       this.current()!
@@ -79,34 +91,31 @@ export class PurchaseDetail {
         .at(-1)?.reason,
   );
 
-  protected readonly confirmChange = () => this.send('confirm-adjustment', {});
-  protected readonly cancel = (reason: string) => this.send('cancel', { reason });
+  protected readonly confirmChange = () => this.act.send('confirm-adjustment');
+  protected readonly cancel = (reason: string) => this.act.send('cancel', { reason });
+  protected readonly reject = (reason: string) => this.act.send('reject', { reason });
+  protected readonly hold = (reason: string) => this.act.send('hold', { reason: reason || null });
 
-  protected ask(dialog: string): void {
-    this.notice.set(undefined);
-    this.warning.set(undefined);
-    this.dialog.set(dialog);
-  }
+  /** What was accepted leaves as it is: nothing is written again. */
+  protected readonly leaving = computed(() =>
+    this.current()!
+      .lines.map((line) => ({ ...line, quantity: line.acceptedQuantity ?? 0 }))
+      .filter(({ quantity }) => quantity),
+  );
+  protected readonly units = computed(() =>
+    unitsText(this.leaving().reduce((sum, { quantity }) => sum + quantity, 0)),
+  );
+  private readonly key = new RequestKey();
+  private shipmentId = 0;
+  protected readonly dispatch = async () => {
+    const url = `${this.address()}/dispatch`;
+    const headers = this.key.headersFor({ url });
+    const shipment = await firstValueFrom(this.http.post<{ id: number }>(url, null, { headers }));
+    this.shipmentId = shipment.id;
+  };
 
-  protected done(notice: string): void {
-    this.notice.set(notice);
-    this.purchase.reload();
-  }
-
-  protected outdated(warning: string): void {
-    this.warning.set(warning);
-    this.purchase.reload();
-  }
-
-  protected close(uncertain: boolean): void {
-    this.dialog.set(null);
-    if (uncertain) {
-      this.purchase.reload();
-    }
-  }
-
-  private send(action: string, body: object): Promise<unknown> {
-    const { version } = this.current()!;
-    return firstValueFrom(this.http.post(`${this.address()}/${action}`, { ...body, version }));
+  protected dispatched(): void {
+    const notice = `Despachaste el pedido ${this.id()}.`;
+    this.router.navigate(['/shipments', this.shipmentId], { info: { notice } });
   }
 }

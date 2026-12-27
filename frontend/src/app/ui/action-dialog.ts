@@ -1,4 +1,4 @@
-import { Component, input, output, signal } from '@angular/core';
+import { Component, booleanAttribute, input, output, signal } from '@angular/core';
 import {
   FormField,
   FormRoot,
@@ -17,7 +17,7 @@ import { focusFirstError } from './forms';
 import { Modal } from './modal';
 
 /** What the screen showed is no longer true: it has to be read again before trying again. */
-const OUTDATED = ['VERSION_CONFLICT', 'INVALID_STATUS', 'NOT_ENOUGH_STOCK'];
+export const OUTDATED = ['VERSION_CONFLICT', 'INVALID_STATUS', 'NOT_ENOUGH_STOCK'];
 
 /**
  * Asks before doing something that others will see, and for the reason when there has to be one.
@@ -77,6 +77,7 @@ export class ActionDialog {
   readonly button = input.required<string>();
   /** The label of the reason. Without it, no reason is asked. */
   readonly reason = input('');
+  readonly optional = input(false, { transform: booleanAttribute });
   readonly run = input.required<(reason: string) => Promise<unknown>>();
 
   readonly done = output<void>();
@@ -92,7 +93,7 @@ export class ActionDialog {
     signal({ reason: '' }),
     (action) => {
       validate(action.reason, ({ value }) =>
-        this.reason() && !value().trim()
+        this.reason() && !this.optional() && !value().trim()
           ? { kind: 'required', message: 'Escribí el motivo.' }
           : undefined,
       );

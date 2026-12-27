@@ -27,6 +27,9 @@ export interface PurchaseLine {
   requestedQuantity: number;
   /** Null until the supplier answers. */
   acceptedQuantity: number | null;
+  /** Of the supplier. Null for the buyer: it is not theirs to know. */
+  stock: number | null;
+  available: number | null;
 }
 
 export interface Purchase {
