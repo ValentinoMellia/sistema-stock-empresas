@@ -161,4 +161,63 @@ describe('simulatedApi', () => {
     await signIn('admin@almacen.example');
     expect(await refused(ask('GET', `/shipments/${id}`))).toEqual([404, 'NOT_FOUND']);
   });
+
+  it('reserves, releases and takes out the stock of a purchase', async () => {
+    const [seller, buyer] = ['operador@distribuidora.example', 'admin@kiosco.example'];
+    const as = async <T = { id: number; version: number; actions: string[] }>(
+      email: string,
+      ...question: Parameters<typeof ask>
+    ) => {
+      await signIn(email);
+      return ask<T>(...question);
+    };
+    const stock = () => as<{ stock: number; available: number }>(seller, 'GET', '/products/10');
+    const start = await stock();
+    const lines = [{ productId: 10, quantity: 20, seenPrice: 1500 }];
+    const wanted = { supplierId: 1, lines };
+    const sent = await as(buyer, 'POST', '/purchases', wanted, 'one');
+    expect((await as(buyer, 'POST', '/purchases', wanted, 'one')).id).toBe(sent.id);
+    const address = `/purchases/${sent.id}`;
+    expect(await stock()).toEqual(start);
+
+    const cheap = { ...wanted, lines: [{ ...lines[0], seenPrice: 1 }] };
+    expect(await refused(as(buyer, 'POST', '/purchases', cheap, 'two'))).toEqual([
+      ...[409, 'PRICE_CHANGED'],
+    ]);
+    const hidden = { ...wanted, lines: [{ ...lines[0], productId: 12 }] };
+    expect(await refused(as(buyer, 'POST', '/purchases', hidden, 'three'))).toEqual([
+      ...[409, 'PRODUCT_UNAVAILABLE'],
+    ]);
+    const accept = (email: string, version: number) =>
+      as(email, 'POST', `${address}/accept`, { version });
+    expect(await refused(accept(buyer, 0))).toEqual([403, 'COMPANY_DOES_NOT_SELL']);
+    expect(await refused(as('admin@almacen.example', 'GET', address))).toEqual([404, 'NOT_FOUND']);
+
+    await accept(seller, 0);
+    expect(await stock()).toMatchObject({
+      ...{ stock: start.stock, available: start.available - 20 },
+    });
+    await as(seller, 'POST', `${address}/hold`, { version: 1 });
+    expect(await stock()).toMatchObject({ available: start.available });
+    const change = { version: 2, lines: [{ ...lines[0], quantity: 15 }] };
+    expect((await as(buyer, 'PUT', `${address}/lines`, change)).actions).toEqual([
+      ...['lines', 'cancel'],
+    ]);
+    const adjust = (quantity: number) => {
+      const body = { version: 3, lines: [{ productId: 10, quantity }] };
+      return as(seller, 'POST', `${address}/adjust`, body);
+    };
+    expect(await refused(adjust(0))).toEqual([400, 'VALIDATION_ERROR']);
+    await adjust(12);
+    expect(await stock()).toMatchObject({ available: start.available - 12 });
+    await as(buyer, 'POST', `${address}/confirm-adjustment`, { version: 4 });
+    await as(seller, 'POST', `${address}/dispatch`, undefined, 'four');
+    expect(await stock()).toMatchObject({
+      ...{ stock: start.stock - 12, available: start.available - 12 },
+    });
+    const cancel = { version: 6, reason: 'Ya no' };
+    expect(await refused(as(buyer, 'POST', `${address}/cancel`, cancel))).toEqual([
+      ...[409, 'INVALID_STATUS'],
+    ]);
+  });
 });

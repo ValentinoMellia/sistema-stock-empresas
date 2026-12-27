@@ -20,6 +20,24 @@ export const COMPANIES: Operation[] = [
   },
   {
     method: 'GET',
+    path: '/companies/:id/catalog',
+    roles: TEAM,
+    run: ({ data, ids, params }) => {
+      const seller = data.companies.find((other) => other.id === ids[0] && !other.suspended);
+      if (!seller?.sells) {
+        throw new Refusal(404, 'NOT_FOUND');
+      }
+      const q = (params.get('q') ?? '').toLowerCase();
+      const rows = data.products
+        .filter(({ companyId, published }) => companyId === seller.id && published)
+        .filter(({ name, barcode }) => name.toLowerCase().includes(q) || barcode === q)
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+        .map(({ id, name, barcode, price }) => ({ id, name, barcode, price }));
+      return pageOf(rows, params);
+    },
+  },
+  {
+    method: 'GET',
     path: '/companies/:id',
     roles: TEAM,
     run: ({ data, ids }) => {

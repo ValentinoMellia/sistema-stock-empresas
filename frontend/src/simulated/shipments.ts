@@ -14,7 +14,7 @@ export const eventOf = (
   createdAt: new Date().toISOString(),
 });
 
-const nameOf = (data: Data, companyId: number) =>
+export const nameOf = (data: Data, companyId: number) =>
   data.companies.find(({ id }) => id === companyId)!.name;
 
 /** After a difference is accepted, what counts is what arrived. */
@@ -82,7 +82,7 @@ function find({ data, company, ids, body }: Call, side?: Side, status?: string):
 const productOf = (data: Data, { productId }: ShipmentLine) =>
   data.products.find(({ id }) => id === productId)!;
 
-function reasonOf({ body }: Call): string {
+export function reasonOf({ body }: Call): string {
   if (!body.reason?.trim()) {
     throw wrong('reason', 'Escribí el motivo');
   }
