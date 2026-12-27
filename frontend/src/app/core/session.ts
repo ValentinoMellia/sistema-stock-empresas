@@ -16,6 +16,17 @@ export interface SignedInUser {
 
 const ADDRESS = '/api/v1/session';
 
+/** The API sends no identifier: the name and the company are all there is to tell people apart. */
+const samePerson = (one: SignedInUser, other: SignedInUser) =>
+  one.name === other.name && one.company === other.company;
+
+const sameUser = (one: SignedInUser | null, other: SignedInUser) =>
+  !!one &&
+  samePerson(one, other) &&
+  one.role === other.role &&
+  one.sellsToCompanies === other.sellsToCompanies &&
+  one.twoFactor === other.twoFactor;
+
 /** Who is using the web. The cookie belongs to the browser: this only remembers what the server said. */
 @Injectable({ providedIn: 'root' })
 export class Session {
@@ -23,6 +34,8 @@ export class Session {
   private readonly current = signal<SignedInUser | null>(null);
   private readonly timedOut = signal(false);
   private readonly noAnswer = signal(false);
+  private readonly newcomer = signal<SignedInUser | null>(null);
+  private asking = false;
   private known?: Promise<void>;
   private markKnown = () => {};
 
@@ -31,6 +44,8 @@ export class Session {
   readonly expired = this.timedOut.asReadonly();
   /** The first question to the server failed: nobody knows yet if there is a session. */
   readonly unreachable = this.noAnswer.asReadonly();
+  /** Somebody else signed in from another tab: what this one shows is not theirs. */
+  readonly replacedBy = this.newcomer.asReadonly();
 
   /** Waits for the first answer of the server. If it fails it keeps waiting, until ask() works. */
   whenKnown(): Promise<void> {
@@ -88,12 +103,29 @@ export class Session {
       if (this.current() !== before) {
         return false;
       }
-      this.current.set(user);
+      if (before && !samePerson(before, user)) {
+        this.newcomer.set(user);
+        return false;
+      }
+      // The same object while nothing changed: what is on its way still belongs to this person.
+      if (!sameUser(before, user)) {
+        this.current.set(user);
+      }
       return true;
     } catch {
       // A session that ended is handled where all the others are.
       return false;
     }
+  }
+
+  /** The cookie is shared by all the tabs, so another one may have changed who is signed in. */
+  async checkPerson(): Promise<void> {
+    if (this.asking || !this.current() || this.newcomer()) {
+      return;
+    }
+    this.asking = true;
+    await this.refresh();
+    this.asking = false;
   }
 
   private enter(user: SignedInUser): void {

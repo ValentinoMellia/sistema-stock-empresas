@@ -1,23 +1,51 @@
-import { Component, inject } from '@angular/core';
+import { Component, DOCUMENT, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { Session } from './core/session';
+import { Button } from './ui/button';
 import { PageState } from './ui/page-state';
 
 @Component({
   selector: 'app-root',
-  imports: [PageState, RouterOutlet],
+  imports: [Button, PageState, RouterOutlet],
   template: `
     @if (session.unreachable()) {
       <main><app-page-state kind="error" (retry)="session.ask()" /></main>
     }
-    <router-outlet />
+    @if (session.replacedBy(); as other) {
+      <main>
+        <h1 role="alert">
+          Ahora está conectado {{ other.name }}{{ other.company ? ', de ' + other.company : '' }}.
+        </h1>
+        <p>
+          Ingresó desde otra pestaña de este navegador. Lo que no se había guardado acá se perdió.
+        </p>
+        <!-- Not a routerLink: loading the web again leaves nothing of the previous person. -->
+        <a appButton href="/home">Seguir como {{ other.name }}</a>
+      </main>
+    } @else {
+      <router-outlet />
+    }
   `,
+  host: {
+    '(window:focus)': 'session.checkPerson()',
+    '(document:visibilitychange)': 'seenAgain()',
+  },
   styles: `
     main {
+      display: grid;
+      gap: 14px;
+      justify-items: start;
       padding: 32px;
     }
   `,
 })
 export class App {
   protected readonly session = inject(Session);
+  private readonly document = inject(DOCUMENT);
+
+  protected seenAgain(): void {
+    if (this.document.visibilityState === 'visible') {
+      this.session.checkPerson();
+    }
+  }
 }
