@@ -28,9 +28,15 @@ const NORTH = {
   ...{ status: 'ACTIVE', since: '2026-01-10T12:00:00Z' },
 };
 
-async function openNews(role: Role = 'OPERATOR', news: object[] = LIST, address = '/news') {
+async function openNews(
+  role: Role = 'OPERATOR',
+  news: object[] = LIST,
+  address = '/news',
+  totalElements = news.length,
+) {
   const screen = await openScreen(ROUTES, address, { role });
-  (await screen.asked(NEWS)).flush(pageOf(news));
+  const { content, page } = pageOf(news);
+  (await screen.asked(NEWS)).flush({ content, page: { ...page, totalElements } });
   if (role === 'ADMIN') {
     const request = await screen.asked(MEMBERSHIPS);
     expect(paramsOf(request)).toEqual({ status: 'INVITED' });
@@ -71,6 +77,13 @@ describe('News', () => {
     const { has } = await openNews('OPERATOR', LIST, '/news?page=2');
 
     expect(has('Marcar como vistas')).toBe(false);
+  });
+
+  it('offers the way back from a page that is not there any more', async () => {
+    const { text, has } = await openNews('OPERATOR', [], '/news?page=9', 3);
+
+    expect(text()).not.toContain('Todavía no hay novedades');
+    expect(has('Ver la primera página')).toBe(true);
   });
 
   it('explains where the news come from', async () => {
