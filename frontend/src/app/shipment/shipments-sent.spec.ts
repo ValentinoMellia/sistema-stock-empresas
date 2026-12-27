@@ -1,7 +1,10 @@
 import { CONFLICT, CREATED, openScreen, pageOf, paramsOf } from '../../testing/screen';
-import { DELIVERY_NOTE_ROUTE, SHIPMENT_ROUTES } from './shipment.routes';
+import { DELIVERY_NOTE_ROUTES, SHIPMENT_ROUTES } from './shipment.routes';
 
-const ROUTES = [DELIVERY_NOTE_ROUTE, { path: 'shipments', children: SHIPMENT_ROUTES }];
+const ROUTES = [
+  { path: 'shipments/:id/note', children: DELIVERY_NOTE_ROUTES },
+  { path: 'shipments', children: SHIPMENT_ROUTES },
+];
 const KIOSK = { name: 'Kiosco Don Pepe' };
 const SUMMARY = {
   id: 57,

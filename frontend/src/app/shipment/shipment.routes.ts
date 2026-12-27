@@ -12,9 +12,6 @@ export const SHIPMENT_ROUTES: Routes = [
   { path: ':id/count', title: 'Contar un envío · Pedidos y stock', component: CountShipment },
 ];
 
-/** Outside the frame: the menu is not printed. */
-export const DELIVERY_NOTE_ROUTE = {
-  path: 'shipments/:id/note',
-  title: 'Remito · Pedidos y stock',
-  component: DeliveryNote,
-};
+export const DELIVERY_NOTE_ROUTES: Routes = [
+  { path: '', title: 'Remito · Pedidos y stock', component: DeliveryNote },
+];

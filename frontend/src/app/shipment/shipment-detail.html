@@ -22,10 +22,10 @@
     </div>
     <a appButton="secondary" routerLink="note" queryParamsHandling="preserve">Ver remito</a>
   </div>
-  @if (notice(); as notice) {
+  @if (act.notice(); as notice) {
     <app-banner appTakeFocus tone="ok" [heading]="notice" />
   }
-  @if (warning(); as warning) {
+  @if (act.warning(); as warning) {
     <app-banner appTakeFocus tone="warn" [heading]="warning" />
   }
   @if (sent && item.status === 'WITH_DIFFERENCES') {
@@ -43,7 +43,7 @@
     </app-banner>
   }
 
-  @if (!sent && item.status === 'WITH_DIFFERENCES' && !notice()) {
+  @if (!sent && item.status === 'WITH_DIFFERENCES' && !act.notice()) {
     <app-banner
       tone="info"
       [heading]="'Falta que ' + item.origin + ' acepte la diferencia. Tu stock todavía no cambia.'"
@@ -118,15 +118,15 @@
     <p class="total">Total: {{ money(item.total) }}</p>
   }
 
-  @switch (dialog()) {
+  @switch (act.dialog()) {
     @case ('accept-difference') {
       <app-action-dialog
         heading="¿Aceptar la diferencia?"
         button="Aceptar la diferencia"
         [run]="acceptDifference"
-        (done)="done('Aceptaste la diferencia. El envío quedó recibido.')"
-        (outdated)="outdated($event)"
-        (closed)="close($event)"
+        (done)="act.done('Aceptaste la diferencia. El envío quedó recibido.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
       >
         <p>El envío queda recibido y no se puede volver a cambiar.</p>
       </app-action-dialog>
@@ -137,9 +137,9 @@
         button="Pedir otro conteo"
         reason="Por qué no aceptás"
         [run]="rejectDifference"
-        (done)="done('Les pedimos que cuenten de nuevo.')"
-        (outdated)="outdated($event)"
-        (closed)="close($event)"
+        (done)="act.done('Les pedimos que cuenten de nuevo.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
       >
         <p>{{ item.destination }} va a ver el motivo.</p>
       </app-action-dialog>
@@ -150,9 +150,9 @@
         button="Rechazar el envío"
         reason="Motivo"
         [run]="reject"
-        (done)="done('Rechazaste el envío. La mercadería vuelve a ' + item.origin + '.')"
-        (outdated)="outdated($event)"
-        (closed)="close($event)"
+        (done)="act.done('Rechazaste el envío. La mercadería vuelve a ' + item.origin + '.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
       >
         <p>La mercadería vuelve a {{ item.origin }}. Las dos empresas van a ver el motivo.</p>
       </app-action-dialog>
@@ -161,17 +161,17 @@
 
   @if (item.actions.includes('accept-difference')) {
     <app-action-bar note="Si lo que falta se perdió, un supervisor lo corrige después en Stock.">
-      <button appButton="secondary" type="button" (click)="ask('reject-difference')">
+      <button appButton="secondary" type="button" (click)="act.ask('reject-difference')">
         No acepto
       </button>
-      <button appButton type="button" (click)="ask('accept-difference')">
+      <button appButton type="button" (click)="act.ask('accept-difference')">
         Aceptar la diferencia
       </button>
     </app-action-bar>
   }
   @if (item.actions.includes('count')) {
     <app-action-bar note="Tu stock cambia recién cuando cuentes y coincida.">
-      <button appButton="secondary" danger type="button" (click)="ask('reject')">
+      <button appButton="secondary" danger type="button" (click)="act.ask('reject')">
         Rechazar todo
       </button>
       <a appButton routerLink="count" queryParamsHandling="preserve">Contar lo que llegó</a>
