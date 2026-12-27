@@ -134,6 +134,24 @@ class RegistrationTest extends AbstractAccountTest {
 		assertThat(browser.signIn(PEDRO, "third-password").error()).isEqualTo("403 EMAIL_NOT_CONFIRMED");
 	}
 
+	// Otherwise registering again would be a way out of the suspension.
+	@ParameterizedTest
+	@CsvSource({ "30111111118, 409, 1", "30222222229, 202, 2" })
+	void neverReplacesASuspendedCompany(String cuit, int status, int mails) {
+		register(CUIT, PEDRO, PASSWORD);
+		jdbc.update("UPDATE company SET suspended_at = now(), suspension_reason = 'Falta de pago' WHERE cuit = ?", CUIT);
+		String wholeRows = "SELECT concat(c, u) FROM company c JOIN app_user u ON u.company_id = c.id ORDER BY c.id";
+		var before = jdbc.queryForList(wholeRows, String.class);
+
+		var answer = register(cuit, PEDRO, "second-password");
+
+		assertThat(answer.status()).isEqualTo(status);
+		assertThat(jdbc.queryForList(wholeRows, String.class)).isEqualTo(before);
+		assertThat(count("company")).isEqualTo(2);
+		assertThat(mailsTo(PEDRO)).hasSize(mails);
+		assertThat(lastMailTo(PEDRO)).startsWith(status == 202 ? "Ya tenés una cuenta" : "Tu código de verificación");
+	}
+
 	// If the email were looked at first, a used one would answer 202 and a new one 409.
 	@ParameterizedTest
 	@ValueSource(strings = { EMAIL, PEDRO, "waiting@prueba.example" })
@@ -553,13 +571,18 @@ class RegistrationTest extends AbstractAccountTest {
 	}
 
 	/** Subject and text of the newest one. */
-	@SuppressWarnings("unchecked")
 	private String lastMailTo(String email) {
-		var found = mailpit.get().uri("/search?query={query}", "to:\"" + email + "\"").retrieve().body(Map.class);
-		var messages = (List<Map<String, Object>>) found.get("messages");
+		var messages = mailsTo(email);
 		assertThat(messages).as("mails to " + email).isNotEmpty();
 		var mail = mailpit.get().uri("/message/" + messages.getFirst().get("ID")).retrieve().body(Map.class);
 		return mail.get("Subject") + "\n" + mail.get("Text");
+	}
+
+	/** The newest one goes first. */
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> mailsTo(String email) {
+		var found = mailpit.get().uri("/search?query={query}", "to:\"" + email + "\"").retrieve().body(Map.class);
+		return (List<Map<String, Object>>) found.get("messages");
 	}
 
 }

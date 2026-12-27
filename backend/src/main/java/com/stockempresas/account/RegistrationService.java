@@ -120,24 +120,24 @@ class RegistrationService {
 		}
 	}
 
-	/** The new person, or empty if the email belongs to a confirmed account. */
+	/** The new person, or empty if the email belongs to an account that must stay: confirmed, or of a suspended company. */
 	private Optional<Long> replaceOrCreate(RegistrationRequest request, String passwordHash) {
 		var company = request.company();
 		var person = request.person();
 		users.waitForOtherRegistrationsOf(person.email());
 		Optional<AppUser> sameEmail = users.findByEmailForUpdate(person.email());
-		Optional<AppUser> unconfirmed = sameEmail.filter(user -> !user.emailConfirmed());
+		Optional<AppUser> replaceable = sameEmail.filter(user -> !user.emailConfirmed() && !user.companySuspended());
 
 		// Decided before looking at the email: a used CUIT answers the same for every email.
 		Optional<Long> cuitOwner = companies.findByCuit(company.cuit()).map(Company::id);
-		if (cuitOwner.isPresent() && !cuitOwner.equals(unconfirmed.map(user -> user.company().id()))) {
+		if (cuitOwner.isPresent() && !cuitOwner.equals(replaceable.map(user -> user.company().id()))) {
 			throw new BusinessException(ErrorCode.CUIT_TAKEN);
 		}
-		if (sameEmail.isPresent() && unconfirmed.isEmpty()) {
-			log.info("Registration with the email of a confirmed account. userId={}", sameEmail.get().id());
+		if (sameEmail.isPresent() && replaceable.isEmpty()) {
+			log.info("Registration with the email of an account that stays. userId={}", sameEmail.get().id());
 			return Optional.empty();
 		}
-		unconfirmed.ifPresent(this::delete);
+		replaceable.ifPresent(this::delete);
 
 		AppUser admin = users.save(new AppUser(companies.save(new Company(company.name(), company.cuit(), company.type())),
 				person.name(), person.email(), person.phone(), passwordHash, Role.ADMIN));
