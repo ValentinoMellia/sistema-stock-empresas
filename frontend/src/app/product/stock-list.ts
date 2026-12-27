@@ -13,13 +13,14 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, filter } from 'rxjs';
+import { moneyText } from '../core/formats';
 import { Session } from '../core/session';
 import { ActionBar } from '../ui/action-bar';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Field } from '../ui/field';
-import { PageInfo, Pager } from '../ui/pager';
+import { PageInfo, Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { Option, Select } from '../ui/select';
 import { Product } from './product.model';
@@ -38,6 +39,7 @@ const FILTERS: Option[] = [
   { value: 'with-stock', label: 'Con stock' },
   { value: 'without-stock', label: 'Sin stock' },
 ];
+const PUBLISHED: Option = { value: 'published', label: 'Publicados' };
 const SORTS: Option[] = [
   { value: 'name,asc', label: 'Nombre' },
   { value: 'code,asc', label: 'Código' },
@@ -48,9 +50,6 @@ const SORTS: Option[] = [
 /** What the address says, if it is one of the options. Anyone can write there. */
 const oneOf = (options: Option[]) => (value: string | undefined) =>
   options.some((option) => option.value === value) ? value! : options[0].value;
-
-const pageNumber = (value: string | undefined) =>
-  /^[1-9]\d{0,5}$/.test(value ?? '') ? +value! : 1;
 
 /**
  * The search, the filter, the order and the page live in the address: going back, reloading or
@@ -75,14 +74,15 @@ const pageNumber = (value: string | undefined) =>
 })
 export class StockList {
   readonly q = input('', { transform: (value: string | undefined) => (value ?? '').slice(0, 160) });
-  readonly show = input('', { transform: oneOf(FILTERS) });
+  readonly show = input('', { transform: oneOf([...FILTERS, PUBLISHED]) });
   readonly sort = input(SORTS[0].value, { transform: oneOf(SORTS) });
   readonly page = input(1, { transform: pageNumber });
 
   private readonly router = inject(Router);
   private readonly user = inject(Session).user;
   protected readonly sells = computed(() => this.user()?.sellsToCompanies ?? false);
-  protected readonly filters = FILTERS;
+  protected readonly filters = computed(() => (this.sells() ? [...FILTERS, PUBLISHED] : FILTERS));
+  protected readonly money = moneyText;
   protected readonly sorts = SORTS;
   /** It comes with the navigation and not with the history, which would repeat it when going back. */
   protected readonly notice = (
@@ -95,7 +95,9 @@ export class StockList {
     url: '/api/v1/products',
     params: {
       ...(this.q() && { q: this.q() }),
-      ...(this.show() && { withoutStock: this.show() === 'without-stock' }),
+      ...(this.show() === PUBLISHED.value
+        ? { published: true }
+        : this.show() && { withoutStock: this.show() === 'without-stock' }),
       sort: this.sort(),
       page: this.page() - 1,
     },

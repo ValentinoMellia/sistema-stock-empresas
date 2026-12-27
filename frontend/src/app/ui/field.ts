@@ -26,7 +26,7 @@ let created = 0;
       #box
       [id]="id"
       [type]="type()"
-      [attr.inputmode]="numeric() ? 'numeric' : null"
+      [attr.inputmode]="numeric() ? 'numeric' : decimal() ? 'decimal' : null"
       [attr.autocomplete]="autocomplete()"
       [value]="value()"
       [attr.aria-invalid]="message() ? true : null"
@@ -82,6 +82,8 @@ export class Field implements FormValueControl<string> {
   readonly autocomplete = input<string>();
   /** Opens the numbers keyboard in a phone. */
   readonly numeric = input(false, { transform: booleanAttribute });
+  /** The same, with the comma. */
+  readonly decimal = input(false, { transform: booleanAttribute });
   readonly help = input('');
   readonly error = input('');
   readonly errors = input<readonly ValidationError.WithOptionalFieldTree[]>([]);

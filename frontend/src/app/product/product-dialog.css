@@ -1,0 +1,26 @@
+:host > app-modal {
+  display: contents;
+}
+
+form {
+  display: grid;
+  gap: 14px;
+}
+
+p {
+  margin-block: 0 12px;
+  color: var(--muted);
+}
+
+form + p {
+  margin-block: 12px 0;
+}
+
+app-banner {
+  margin-bottom: 12px;
+}
+
+app-banner p {
+  margin: 0;
+  color: inherit;
+}

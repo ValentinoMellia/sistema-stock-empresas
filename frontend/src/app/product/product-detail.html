@@ -1,0 +1,197 @@
+<a
+  appBack
+  routerLink="/stock"
+  [queryParams]="{ movementsPage: null, pricesPage: null }"
+  queryParamsHandling="merge"
+  >Stock</a
+>
+@if (missing()) {
+  <app-page-state kind="not-found" />
+} @else if (product.error()) {
+  <app-page-state kind="error" (retry)="product.reload()" />
+} @else if (!product.hasValue()) {
+  <app-page-state kind="loading" />
+} @else {
+  @let item = product.value();
+  <div class="top">
+    <div>
+      <h1>{{ item.name }}</h1>
+      <p>{{ item.code }} · {{ item.barcode ?? 'Sin código de barras' }}</p>
+    </div>
+    <div class="buttons">
+      <a appButton="secondary" routerLink="edit" queryParamsHandling="preserve">Editar datos</a>
+      <button appButton="secondary" type="button" (click)="show('price')">Cambiar precio</button>
+      @if (corrects()) {
+        <button appButton="secondary" type="button" (click)="show('correction')">
+          Corregir stock
+        </button>
+      }
+      @if (sells() || item.published) {
+        <button appButton="secondary" type="button" (click)="askPublication(item)">
+          {{ item.published ? 'Dejar de ofrecer' : 'Publicar' }}
+        </button>
+      }
+    </div>
+  </div>
+  @if (notice(); as notice) {
+    <app-banner tone="ok" [heading]="notice" />
+  }
+  <dl>
+    <div>
+      <dt>Stock</dt>
+      <dd>{{ item.stock | number }}</dd>
+    </div>
+    @if (sells()) {
+      <div>
+        <dt>Reservado</dt>
+        <dd>{{ item.reserved | number }}</dd>
+      </div>
+      <div>
+        <dt>Disponible</dt>
+        <dd>{{ item.available | number }}</dd>
+      </div>
+    }
+    <div>
+      <dt>Precio de venta</dt>
+      <dd>{{ item.price === null ? 'Sin precio' : money(item.price) }}</dd>
+    </div>
+    @if (sells() || item.published) {
+      <div>
+        <dt>En tu catálogo</dt>
+        <dd>{{ item.published ? 'Publicado' : 'No publicado' }}</dd>
+      </div>
+    }
+  </dl>
+
+  <div class="history">
+    <section>
+      <h2>Movimientos de stock</h2>
+      @if (movements.error()) {
+        <app-page-state kind="error" (retry)="movements.reload()" />
+      } @else if (movements.hasValue()) {
+        @let list = movements.value();
+        @if (list.content.length) {
+          <table appDataTable>
+            <thead>
+              <tr>
+                <th scope="col">Fecha</th>
+                <th scope="col">Qué pasó</th>
+                <th scope="col">Quién</th>
+                <th scope="col" class="number">Cambio</th>
+                <th scope="col" class="number">Quedó</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (movement of list.content; track movement.id) {
+                <tr>
+                  <td>{{ when(movement.createdAt) }}</td>
+                  <td class="title">{{ whatHappened(movement) }}</td>
+                  <td>{{ movement.user }}</td>
+                  <td class="number aside">
+                    {{ movement.quantity > 0 ? '+' : '' }}{{ movement.quantity | number }}
+                  </td>
+                  <td class="number" data-label="quedó">
+                    {{ movement.resultingStock | number }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <app-pager [page]="list.page" param="movementsPage" />
+        } @else {
+          <p>Todavía no hay movimientos.</p>
+        }
+      } @else {
+        <app-page-state kind="loading" />
+      }
+    </section>
+    <section>
+      <h2>Precios anteriores</h2>
+      @if (prices.error()) {
+        <app-page-state kind="error" (retry)="prices.reload()" />
+      } @else if (prices.hasValue()) {
+        @let list = prices.value();
+        @if (list.content.length) {
+          <table appDataTable>
+            <thead>
+              <tr>
+                <th scope="col">Desde</th>
+                <th scope="col" class="number">Antes</th>
+                <th scope="col" class="number">Precio</th>
+                <th scope="col">Quién</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (change of list.content; track change.id) {
+                <tr>
+                  <td class="title">{{ when(change.createdAt) }}</td>
+                  <td class="number" data-label="antes">
+                    {{ change.oldPrice === null ? 'sin precio' : money(change.oldPrice) }}
+                  </td>
+                  <td class="number aside">{{ money(change.newPrice) }}</td>
+                  <td>{{ change.user }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <app-pager [page]="list.page" param="pricesPage" />
+        } @else {
+          <p>Todavía no tuvo precio.</p>
+        }
+      } @else {
+        <app-page-state kind="loading" />
+      }
+    </section>
+  </div>
+
+  @switch (dialog()) {
+    @case ('in') {
+      <app-move-stock
+        [incoming]="true"
+        [product]="item"
+        (saved)="saved($event)"
+        (refreshed)="refreshed($event)"
+        (closed)="dialog.set(null)"
+      />
+    }
+    @case ('out') {
+      <app-move-stock
+        [incoming]="false"
+        [product]="item"
+        (saved)="saved($event)"
+        (refreshed)="refreshed($event)"
+        (closed)="dialog.set(null)"
+      />
+    }
+    @case ('correction') {
+      <app-correct-stock
+        [product]="item"
+        (saved)="saved($event)"
+        (refreshed)="refreshed($event)"
+        (closed)="dialog.set(null)"
+      />
+    }
+    @case ('publication') {
+      <app-change-publication
+        [product]="item"
+        (saved)="saved($event)"
+        (refreshed)="refreshed($event)"
+        (closed)="dialog.set(null)"
+      />
+    }
+  }
+  @if (dialog() === 'price' || dialog() === 'price-to-publish') {
+    <app-change-price
+      [toPublish]="dialog() === 'price-to-publish'"
+      [product]="item"
+      (saved)="saved($event)"
+      (refreshed)="refreshed($event)"
+      (closed)="dialog.set(null)"
+    />
+  }
+
+  <app-action-bar>
+    <button appButton="secondary" type="button" (click)="show('out')">Registrar salida</button>
+    <button appButton type="button" (click)="show('in')">Registrar entrada</button>
+  </app-action-bar>
+}

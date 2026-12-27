@@ -11,7 +11,7 @@
   />
   <app-select
     label="Mostrar"
-    [options]="filters"
+    [options]="filters()"
     [value]="show()"
     (valueChange)="change({ show: $event || null })"
   />
@@ -37,10 +37,12 @@
           @if (!sells()) {
             <th scope="col">Código de barras</th>
           }
+          <th scope="col" class="number">Precio</th>
           <th scope="col" class="number">Stock</th>
           @if (sells()) {
             <th scope="col" class="number">Reservado</th>
             <th scope="col" class="number">Disponible</th>
+            <th scope="col">Catálogo</th>
           }
         </tr>
       </thead>
@@ -49,16 +51,22 @@
           <tr>
             <td>{{ product.code }}</td>
             <td class="title">
-              <a [routerLink]="[product.id, 'edit']" queryParamsHandling="preserve">
+              <a [routerLink]="[product.id]" queryParamsHandling="preserve">
                 {{ product.name }}
               </a>
+            </td>
+            @if (!sells()) {
+              <td>{{ product.barcode ?? 'Sin código de barras' }}</td>
+            }
+            <td class="number">
+              {{ product.price === null ? 'Sin precio' : money(product.price) }}
             </td>
             @if (sells()) {
               <td class="number" data-label="stock">{{ product.stock | number }}</td>
               <td class="number" data-label="reservado">{{ product.reserved | number }}</td>
               <td class="number aside" data-label="disponible">{{ product.available | number }}</td>
+              <td>{{ product.published ? 'Publicado' : 'No publicado' }}</td>
             } @else {
-              <td>{{ product.barcode ?? 'Sin código de barras' }}</td>
               <td class="number aside" data-label="stock">{{ product.stock | number }}</td>
             }
           </tr>
