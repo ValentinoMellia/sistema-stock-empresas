@@ -14,6 +14,7 @@ import { Button } from './button';
           {{ button() }}
         </button>
       }
+      <ng-content />
     </app-banner>
   `,
 })

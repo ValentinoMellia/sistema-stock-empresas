@@ -1,5 +1,14 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  booleanAttribute,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorOf, doesNotExist, mayBeDone } from '../core/api-error.model';
@@ -59,6 +68,8 @@ export class MakePurchase {
   readonly purchaseId = input<string>();
   readonly q = input('', { transform: searchText });
   readonly page = input(1, { transform: pageNumber });
+  /** In the address, so the back button of the browser returns to the catalog. */
+  readonly reviewing = input(false, { transform: booleanAttribute });
 
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -94,9 +105,24 @@ export class MakePurchase {
       : undefined,
   );
   protected readonly list = shownPage(this.catalog, () => !!this.q() || this.page() > 1);
-  protected readonly missing = computed(
-    () => doesNotExist(this.purchase.error()) || doesNotExist(this.company.error()),
+  /** Suspended: the purchase is still there, but its supplier cannot be found. */
+  protected readonly supplierGone = computed(
+    () => !!this.changing() && doesNotExist(this.company.error()),
   );
+  protected readonly missing = computed(
+    () =>
+      doesNotExist(this.purchase.error()) ||
+      (!this.purchaseId() && doesNotExist(this.company.error())),
+  );
+  protected readonly nothing = computed(() => {
+    const list = this.list();
+    if (this.catalog.error() || !list || list.content.length) {
+      return '';
+    }
+    return list.filtered
+      ? 'No encontramos nada con esa búsqueda'
+      : 'Esta empresa todavía no publicó productos';
+  });
 
   protected readonly basket = new Basket<CatalogProduct>(
     () => this.list()?.content ?? [],
@@ -108,9 +134,15 @@ export class MakePurchase {
     })),
   );
 
-  protected readonly step = signal<'choose' | 'review'>('choose');
+  protected readonly step = computed(() =>
+    this.reviewing() && this.lines().length ? 'review' : 'choose',
+  );
   protected readonly problem = signal<Problem<CatalogProduct> | null>(null);
+  /** The purchase is not as it was when this person began to change it. */
+  protected readonly changed = signal(false);
   protected readonly working = signal(false);
+  /** An answer was lost: what was sent may have been saved. */
+  private uncertain = false;
   private readonly key = new RequestKey();
   private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
@@ -139,13 +171,13 @@ export class MakePurchase {
       this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
     } else {
       this.problem.set(null);
-      this.step.set('review');
+      this.goTo('review');
     }
   }
 
   protected choose(): void {
     this.problem.set(null);
-    this.step.set('choose');
+    this.goTo('choose');
     this.focusAfterRender(() => this.searchBox());
   }
 
@@ -160,6 +192,7 @@ export class MakePurchase {
     }
     this.working.set(true);
     this.problem.set(null);
+    this.changed.set(false);
     try {
       const id = await (this.changing() ? this.change() : this.create());
       const notice = this.changing()
@@ -167,10 +200,17 @@ export class MakePurchase {
         : 'Mandamos tu pedido. Te van a responder desde la otra empresa.';
       this.router.navigate(['/purchases', id], { info: { notice } });
     } catch (error) {
-      this.explain(error);
+      await this.explain(error);
     } finally {
       this.working.set(false);
     }
+  }
+
+  private goTo(step: 'choose' | 'review'): void {
+    this.router.navigate([], {
+      queryParams: { reviewing: step === 'review' || null },
+      queryParamsHandling: 'merge',
+    });
   }
 
   private async create(): Promise<number> {
@@ -195,16 +235,16 @@ export class MakePurchase {
     }));
   }
 
-  private explain(error: unknown): void {
+  private async explain(error: unknown): Promise<void> {
     const { code, data } = apiErrorOf(error) ?? {};
     const refused = (data ?? {}) as Refused;
-    if (code === 'VERSION_CONFLICT' || code === 'INVALID_STATUS') {
-      this.router.navigate(['/purchases', this.changing()!.id], {
-        info: { warning: errorMessage(error) },
-      });
+    if (this.changing() && (code === 'VERSION_CONFLICT' || code === 'INVALID_STATUS')) {
+      await this.lookAgain(errorMessage(error));
     } else if (code === 'PRICE_CHANGED' && refused.prices?.length) {
+      this.catalog.reload();
       this.complain({ text: this.takePrices(refused.prices) });
     } else if (code === 'PRODUCT_UNAVAILABLE') {
+      this.catalog.reload();
       const product = this.basket
         .lines()
         .map((line) => line.product)
@@ -215,10 +255,33 @@ export class MakePurchase {
           : { text: errorMessage(error) },
       );
     } else if (mayBeDone(error)) {
+      this.uncertain = true;
       this.complain({
-        text: 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.',
+        text: this.changing()
+          ? 'No sabemos si se guardó el cambio. Mandalo de nuevo: no se repite.'
+          : 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.',
       });
     } else {
+      this.complain({ text: errorMessage(error) });
+    }
+  }
+
+  /** What was written stays, unless the purchase can no longer be changed. */
+  private async lookAgain(warning: string): Promise<void> {
+    try {
+      const now = await firstValueFrom(this.http.get<Purchase>(this.purchaseAddress()));
+      if (!now.actions.includes('lines')) {
+        this.router.navigate(['/purchases', now.id], { info: { warning } });
+        return;
+      }
+      this.purchase.set(now);
+      this.changed.set(true);
+      this.complain({
+        text: this.uncertain
+          ? 'El pedido cambió. Puede que ya se haya guardado lo que mandaste.'
+          : 'Otra persona cambió este pedido. Si lo mandás, queda como lo escribiste vos.',
+      });
+    } catch (error) {
       this.complain({ text: errorMessage(error) });
     }
   }

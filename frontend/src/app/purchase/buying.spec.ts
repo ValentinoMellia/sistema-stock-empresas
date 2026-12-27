@@ -1,3 +1,5 @@
+import { Location } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
 import { CONFLICT, CREATED, openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { COMPANY_ROUTES, PURCHASE_ROUTES } from './purchase.routes';
 
@@ -99,6 +101,26 @@ describe('Making a purchase', () => {
     await vi.waitFor(() => expect(text()).toContain('Mandamos tu pedido'));
   });
 
+  it('goes back to the catalog with the button of the browser', async () => {
+    const { box, has } = await openReview();
+    TestBed.inject(Location).back();
+
+    await vi.waitFor(() => expect(has('Revisar pedido')).toBe(true));
+    expect(box('Cantidad de Alfajor triple').value).toBe('24');
+  });
+
+  it('says that nothing was found, and lets clean the search', async () => {
+    const { asked, element, press, router } = await openScreen(ROUTES, '/companies/1?q=x', KIOSK);
+    (await asked('/api/v1/companies/1')).flush(NORTH);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([]));
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=status]')?.textContent).toContain('No encontramos'),
+    );
+
+    press('Limpiar búsqueda');
+    await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
+  });
+
   it('keeps what was chosen when going back to the catalog', async () => {
     const { press, box, stable } = await openReview();
     press('Seguir eligiendo');
@@ -127,6 +149,8 @@ describe('Making a purchase', () => {
     press('Mandar pedido');
     const data = { prices: [{ productId: 7, seenPrice: 1500, currentPrice: 1650 }] };
     (await asked('/api/v1/purchases', 'POST')).flush({ code: 'PRICE_CHANGED', data }, CONFLICT);
+    const now = pageOf([SWEET, { ...SODA, price: 1650 }]);
+    (await asked('/api/v1/companies/1/catalog')).flush(now);
     await vi.waitFor(() => expect(element().querySelector('[role=alert]')).toBeTruthy());
     await stable();
     const alert = element().querySelector('[role=alert]');
@@ -139,11 +163,27 @@ describe('Making a purchase', () => {
     expect(request.body.lines[1]).toEqual({ productId: 7, quantity: 10, seenPrice: 1650 });
   });
 
+  it('does not bring the old price back when choosing again', async () => {
+    const { press, asked, write, text, stable } = await openReview();
+    press('Mandar pedido');
+    const data = { prices: [{ productId: 7, seenPrice: 1500, currentPrice: 1650 }] };
+    (await asked('/api/v1/purchases', 'POST')).flush({ code: 'PRICE_CHANGED', data }, CONFLICT);
+    const news = pageOf([SWEET, { ...SODA, price: 1650 }]);
+    (await asked('/api/v1/companies/1/catalog')).flush(news);
+    await stable();
+    press('Seguir eligiendo');
+    await stable();
+    write('Cantidad de Gaseosa cola', '20');
+
+    expect(text()).toContain('Total: $ 52.200');
+  });
+
   it('can go on without a product that is no longer offered', async () => {
     const { press, asked, text, element, stable } = await openReview();
     press('Mandar pedido');
     const refused = { code: 'PRODUCT_UNAVAILABLE', data: { productIds: [7] } };
     (await asked('/api/v1/purchases', 'POST')).flush(refused, CONFLICT);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SWEET]));
     await vi.waitFor(() => expect(element().querySelector('[role=alert]')).toBeTruthy());
     await stable();
     expect(element().querySelector('[role=alert]')?.textContent).toContain('«Gaseosa cola»');
@@ -192,12 +232,84 @@ describe('Making a purchase', () => {
     await stable();
     press('Mandar pedido');
     (await asked(`${PURCHASE}/lines`, 'PUT')).flush({ code: 'INVALID_STATUS' }, CONFLICT);
+    const accepted = { ...SENT, status: 'ACCEPTED', actions: ['cancel'] };
+    (await asked(PURCHASE)).flush(accepted);
     await vi.waitFor(() => expect(router.url).toBe('/purchases/128'));
-    (await asked(PURCHASE)).flush({ ...SENT, status: 'ACCEPTED', actions: ['cancel'] });
+    (await asked(PURCHASE)).flush(accepted);
     await stable();
 
     expect(element().querySelector('[role=alert]')?.textContent).toContain('Mirá cómo quedó');
     expect(text()).toContain('Aceptado');
+  });
+
+  /** Presses until sending, from the purchase as it was. */
+  async function sendTheChange() {
+    const screen = await openCatalog('/purchases/128/edit');
+    screen.write('Cantidad de Alfajor triple', '30');
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    return { ...screen, request: await screen.asked(`${PURCHASE}/lines`, 'PUT') };
+  }
+
+  it('keeps what was written when somebody else of the company changed it', async () => {
+    const { request, asked, press, text, has } = await sendTheChange();
+    request.flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    (await asked(PURCHASE)).flush({ ...SENT, version: 3 });
+    await vi.waitFor(() => expect(text()).toContain('Otra persona cambió este pedido'));
+    expect(has('Ver cómo quedó')).toBe(true);
+
+    press('Mandar pedido');
+    const { body } = (await asked(`${PURCHASE}/lines`, 'PUT')).request;
+    expect(body).toMatchObject({ version: 3, lines: [{ quantity: 30 }, {}] });
+  });
+
+  it('goes to the purchase when the conflict is that it was already accepted', async () => {
+    const { request, asked, router } = await sendTheChange();
+    request.flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    (await asked(PURCHASE)).flush({ ...SENT, status: 'ACCEPTED', actions: ['cancel'] });
+
+    await vi.waitFor(() => expect(router.url).toBe('/purchases/128'));
+  });
+
+  it('does not blame others when the lost answer had saved the change', async () => {
+    const { request, asked, press, text } = await sendTheChange();
+    request.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(text()).toContain('No sabemos si se guardó el cambio'));
+
+    press('Mandar pedido');
+    const again = await asked(`${PURCHASE}/lines`, 'PUT');
+    again.flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    (await asked(PURCHASE)).flush({ ...SENT, version: 3 });
+    await vi.waitFor(() => expect(text()).toContain('Puede que ya se haya guardado'));
+    expect(text()).not.toContain('Otra persona');
+  });
+
+  it('keeps a product of another page', async () => {
+    const screen = await openScreen(ROUTES, '/purchases/128/edit', KIOSK);
+    (await screen.asked(PURCHASE)).flush(SENT);
+    (await screen.asked('/api/v1/companies/1')).flush(NORTH);
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(pageOf([SWEET]));
+    await screen.stable();
+    screen.press('Revisar pedido');
+    await screen.stable();
+
+    expect(screen.text()).toContain('Gaseosa cola');
+    expect(screen.text()).toContain('Total: $ 34.200');
+  });
+
+  it('explains why it cannot be changed when the supplier is no longer there', async () => {
+    const { asked, text } = await openScreen(ROUTES, '/purchases/128/edit', KIOSK);
+    (await asked(PURCHASE)).flush(SENT);
+    (await asked('/api/v1/companies/1')).flush(
+      { code: 'NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([]));
+
+    await vi.waitFor(() =>
+      expect(text()).toContain('Distribuidora Norte no está recibiendo pedidos'),
+    );
   });
 
   it('is not changed when the server does not offer it', async () => {

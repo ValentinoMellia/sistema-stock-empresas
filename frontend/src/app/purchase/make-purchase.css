@@ -6,3 +6,7 @@
 h1:focus {
   outline: none;
 }
+
+.clear {
+  justify-self: start;
+}

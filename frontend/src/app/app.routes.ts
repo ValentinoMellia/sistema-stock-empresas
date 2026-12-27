@@ -11,7 +11,6 @@ import { NotFound } from './not-found';
 import { ProductDetail } from './product/product-detail';
 import { ProductForm } from './product/product-form';
 import { StockList } from './product/stock-list';
-import { COMPANY_ROUTES, PURCHASE_ROUTES } from './purchase/purchase.routes';
 import { DELIVERY_NOTE_ROUTE, SHIPMENT_ROUTES } from './shipment/shipment.routes';
 import { PageState } from './ui/page-state';
 
@@ -74,15 +73,16 @@ export const routes: Routes = [
           { path: ':id/edit', title: 'Editar producto · Pedidos y stock', component: ProductForm },
         ],
       },
+      // The rest of the screens are asked for when somebody goes there.
       {
         path: 'companies',
         canActivate: [allowOnly(...COMPANY_ROLES)],
-        children: COMPANY_ROUTES,
+        loadChildren: async () => (await import('./purchase/purchase.routes')).COMPANY_ROUTES,
       },
       {
         path: 'purchases',
         canActivate: [allowOnly(...COMPANY_ROLES)],
-        children: PURCHASE_ROUTES,
+        loadChildren: async () => (await import('./purchase/purchase.routes')).PURCHASE_ROUTES,
       },
       {
         path: 'shipments',

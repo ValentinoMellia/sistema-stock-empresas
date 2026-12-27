@@ -9,6 +9,14 @@
   <app-page-state kind="not-found" />
 } @else if (purchase.error()) {
   <app-page-state kind="error" (retry)="purchase.reload()" />
+} @else if (supplierGone()) {
+  <h1>Pedido {{ purchaseId() }}</h1>
+  <app-banner
+    tone="info"
+    [heading]="
+      purchase.value()!.supplier + ' no está recibiendo pedidos. Este no se puede cambiar.'
+    "
+  />
 } @else if (company.error()) {
   <app-page-state kind="error" (retry)="company.reload()" />
 } @else if (closed()) {
@@ -40,11 +48,18 @@
     </div>
   }
   @if (problem(); as problem) {
-    <app-problem-banner [problem]="problem" button="Quitar del pedido" (remove)="remove($event)" />
+    <app-problem-banner [problem]="problem" button="Quitar del pedido" (remove)="remove($event)">
+      @if (changed()) {
+        <!-- In another tab: what was written stays here. -->
+        <a [routerLink]="['/purchases', purchaseId()]" target="_blank">Ver cómo quedó</a>
+      }
+    </app-problem-banner>
   }
 
   @if (step() === 'choose') {
-    <app-search-box label="Buscar por nombre o código de barras" [q]="q()" />
+    <app-search-box #search label="Buscar por nombre o código de barras" [q]="q()" />
+    <!-- Always there: a screen reader only announces what changes inside it. -->
+    <p class="only-read" role="status">{{ nothing() }}</p>
     @if (catalog.error()) {
       <app-page-state kind="error" (retry)="catalog.reload()" />
     } @else if (list(); as list) {
@@ -81,13 +96,18 @@
         </table>
         <app-pager [page]="list.page" />
       } @else {
-        <h2>
-          {{
-            list.filtered
-              ? 'No encontramos nada con esa búsqueda'
-              : 'Esta empresa todavía no publicó productos'
-          }}
-        </h2>
+        <h2>{{ nothing() }}</h2>
+        @if (list.filtered) {
+          <a
+            appButton="secondary"
+            class="clear"
+            routerLink="."
+            [queryParams]="{ q: null, page: null }"
+            queryParamsHandling="merge"
+            (click)="search.reset('')"
+            >Limpiar búsqueda</a
+          >
+        }
       }
     } @else {
       <app-page-state kind="loading" />
