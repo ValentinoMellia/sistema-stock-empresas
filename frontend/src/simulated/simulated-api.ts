@@ -6,15 +6,17 @@ import {
 } from '@angular/common/http';
 import { delay, dematerialize, materialize, of, throwError } from 'rxjs';
 import { ACCOUNTS } from './accounts';
+import { COMPANIES } from './companies';
 import { Company, Data, Person, initialData } from './data';
 import { PRODUCTS } from './products';
 import { Answer, Operation, Refusal } from './server';
+import { SHIPMENTS } from './shipments';
 
-const OPERATIONS: Operation[] = [...ACCOUNTS, ...PRODUCTS];
+const OPERATIONS: Operation[] = [...ACCOUNTS, ...COMPANIES, ...PRODUCTS, ...SHIPMENTS];
 const API = '/api/v1';
-const STORED = 'simulated-api-2';
+const STORED = 'simulated-api-3';
 /** Long enough to see a button working. */
-const WAIT = 350;
+export const network = { wait: 350 };
 
 const read = (): Data => JSON.parse(localStorage.getItem(STORED) ?? 'null') ?? initialData();
 
@@ -37,7 +39,7 @@ export const simulatedApi: HttpInterceptorFn = (request, next) => {
     localStorage.setItem(STORED, JSON.stringify(data));
     // What travels is a copy, as in a real answer.
     return of(new HttpResponse({ status, body: structuredClone(body), url: request.url })).pipe(
-      delay(WAIT),
+      delay(network.wait),
     );
   } catch (error) {
     if (!(error instanceof Refusal)) {
@@ -47,7 +49,7 @@ export const simulatedApi: HttpInterceptorFn = (request, next) => {
     const body = { status, code, traceId: 'simulated', data: null, ...extra };
     return throwError(
       () => new HttpErrorResponse({ status, statusText: code, url: request.url, error: body }),
-    ).pipe(materialize(), delay(WAIT), dematerialize());
+    ).pipe(materialize(), delay(network.wait), dematerialize());
   }
 };
 
