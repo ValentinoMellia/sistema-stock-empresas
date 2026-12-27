@@ -2,6 +2,7 @@ import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { mayBeDone } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { moneyText, whenText } from '../core/formats';
 import { Session } from '../core/session';
@@ -9,6 +10,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
+import { UNCERTAIN } from '../ui/list-actions';
 import { ListPage, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
@@ -43,8 +45,9 @@ export class News {
   protected readonly invited = shownPage(this.invitations, () => false);
   /** The newest of all, which is only in the first page. Zero if there is nothing new to mark. */
   protected readonly newest = computed(() => {
-    const rows = this.list()?.content ?? [];
-    return this.page() === 1 && rows.some(({ isNew }) => isNew)
+    const list = this.list();
+    const rows = list?.content ?? [];
+    return list?.page.number === 0 && this.page() === 1 && rows.some(({ isNew }) => isNew)
       ? Math.max(...rows.map(({ id }) => id))
       : 0;
   });
@@ -79,7 +82,7 @@ export class News {
       await firstValueFrom(request);
       this.notice.set(notice);
     } catch (error) {
-      this.warning.set(errorMessage(error));
+      this.warning.set(mayBeDone(error) ? UNCERTAIN : errorMessage(error));
     } finally {
       this.working.set(false);
       this.news.reload();

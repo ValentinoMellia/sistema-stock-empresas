@@ -84,9 +84,14 @@ export class InviteCompany {
       ? undefined
       : { url: '/api/v1/companies', params: { q: this.number() } },
   );
-  protected readonly found = computed(() =>
-    this.search.hasValue() ? this.search.value().content[0] : undefined,
+  private readonly matches = computed(() =>
+    this.search.hasValue() ? this.search.value().content : undefined,
   );
+  /** Only if there is one: the search also looks in the names, and anyone chooses theirs. */
+  protected readonly found = computed(() => {
+    const matches = this.matches();
+    return matches?.length === 1 ? matches[0] : undefined;
+  });
   protected readonly problem = computed(() => {
     if (!this.tried()) {
       return '';
@@ -99,8 +104,9 @@ export class InviteCompany {
     }
     return (
       cuitProblem(this.number()) ||
-      (this.search.hasValue() && !this.found()
-        ? 'No encontramos ninguna empresa con ese CUIT.'
+      (this.matches()?.length === 0 ? 'No encontramos ninguna empresa con ese CUIT.' : '') ||
+      (this.matches() && !this.found()
+        ? 'Encontramos más de una empresa y no sabemos cuál es.'
         : '')
     );
   });

@@ -16,6 +16,13 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
+import { UNCERTAIN } from '../ui/list-actions';
+
+/** What to say once the form is gone. */
+export interface Created {
+  notice?: string;
+  warning?: string;
+}
 
 @Component({
   selector: 'app-create-network',
@@ -56,7 +63,7 @@ export class CreateNetwork {
   private readonly http = inject(HttpClient);
 
   /** There is one now, or there may be: it has to be read. */
-  readonly created = output<void>();
+  readonly created = output<Created>();
 
   protected readonly error = signal('');
   protected readonly network = form(
@@ -73,13 +80,18 @@ export class CreateNetwork {
     try {
       const name = this.network.name().value().trim();
       await firstValueFrom(this.http.post('/api/v1/network', { name }));
-      this.created.emit();
+      this.created.emit({ notice: 'Creaste tu red. Ya podés invitar empresas.' });
     } catch (error) {
+      if (mayBeDone(error)) {
+        this.created.emit({ warning: UNCERTAIN });
+        return undefined;
+      }
+      if (apiErrorOf(error)?.code === 'NETWORK_EXISTS') {
+        this.created.emit({ warning: errorMessage(error) });
+        return undefined;
+      }
       const errors = serverErrors(this.network, error);
       this.error.set(errors.length ? '' : errorMessage(error));
-      if (mayBeDone(error) || apiErrorOf(error)?.code === 'NETWORK_EXISTS') {
-        this.created.emit();
-      }
       return errors;
     }
     return undefined;

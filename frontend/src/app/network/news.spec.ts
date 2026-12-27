@@ -110,6 +110,20 @@ describe('News', () => {
   });
 });
 
+describe('News when the answer is lost', () => {
+  it('says that nobody knows, and shows how it is now', async () => {
+    const { press, asked, text, stable } = await openNews('ADMIN');
+    press('Aceptar la invitación de Fábrica del Valle');
+    (await asked(`${MEMBERSHIPS}/60/accept`, 'POST')).error(new ProgressEvent('error'));
+    (await asked(MEMBERSHIPS)).flush(pageOf([]));
+    (await asked(NEWS)).flush(pageOf(LIST));
+    await stable();
+
+    expect(text()).toContain('No sabemos si se hizo. Mirá cómo quedó.');
+    expect(text()).not.toContain('Probá de nuevo');
+  });
+});
+
 describe('MyNetworks', () => {
   async function openNetworks() {
     const screen = await openScreen(ROUTES, '/news/networks', { role: 'ADMIN' });
@@ -119,6 +133,19 @@ describe('MyNetworks', () => {
     await screen.stable();
     return screen;
   }
+
+  it('shows how it is now when the supplier took them out first', async () => {
+    const { press, asked, text, dialog, stable } = await openNetworks();
+    press('Salir de la red de Distribuidora Norte');
+    press('Salir de la red');
+    const gone = { status: 404, statusText: 'Not Found' };
+    (await asked(`${MEMBERSHIPS}/61/leave`, 'POST')).flush({ code: 'NOT_FOUND' }, gone);
+    (await asked(MEMBERSHIPS)).flush(pageOf([]));
+    await stable();
+
+    expect(dialog()).toBeNull();
+    expect(text()).toContain('Ya no estás en la red de Distribuidora Norte.');
+  });
 
   it('leaves a network, after saying what is lost', async () => {
     const { press, asked, text, server, stable } = await openNetworks();
@@ -130,7 +157,7 @@ describe('MyNetworks', () => {
     (await asked(MEMBERSHIPS)).flush(pageOf([]));
     await stable();
 
-    expect(text()).toContain('Saliste de la red de Distribuidora Norte.');
+    expect(text()).toContain('Ya no estás en la red de Distribuidora Norte.');
     expect(text()).toContain('No estás en ninguna red');
   });
 });

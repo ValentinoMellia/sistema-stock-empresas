@@ -14,10 +14,11 @@ const PLAZA = { id: 5, name: 'Kiosco La Plaza', type: 'RETAILER', delivers: fals
 
 const open = (sells = true) => openScreen(ROUTES, '/team/network', { role: 'ADMIN', sells });
 
-async function openNetwork(members: object[] = LIST) {
+async function openNetwork(members: object[] = LIST, totalElements = members.length) {
   const screen = await open();
   (await screen.asked(NETWORK)).flush({ id: 60, name: 'Avisos Norte' });
-  (await screen.asked(MEMBERS)).flush(pageOf(members));
+  const { content, page } = pageOf(members);
+  (await screen.asked(MEMBERS)).flush({ content, page: { ...page, totalElements } });
   await screen.stable();
   return screen;
 }
@@ -41,10 +42,11 @@ describe('MyNetwork', () => {
     await stable();
 
     expect(text()).toContain('Todavía no invitaste a nadie');
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
   });
 
   it('shows the network when somebody else created it first', async () => {
-    const { asked, write, press, text, stable } = await open();
+    const { asked, write, press, text, element, stable } = await open();
     (await asked(NETWORK)).flush({ code: 'NOT_FOUND' }, MISSING);
     await stable();
     write('Nombre', 'Otro nombre');
@@ -55,6 +57,7 @@ describe('MyNetwork', () => {
     await stable();
 
     expect(text()).toContain('Avisos Norte');
+    expect(element().querySelector('[role=alert]')?.textContent).toContain('ya tiene una red');
   });
 
   it('explains to who does not sell how to have one', async () => {
@@ -102,6 +105,28 @@ describe('MyNetwork', () => {
     server.expectNone({ url: MEMBERS, method: 'POST' });
   });
 
+  it('does not choose between two companies', async () => {
+    const { press, write, asked, text, server, stable } = await openNetwork();
+    press('Invitar a la red');
+    write('CUIT', '20-12345678-6');
+    // Somebody can call their company with the number of another one.
+    (await asked(COMPANIES)).flush(
+      pageOf([{ ...PLAZA, id: 9, name: 'Kiosco 20123456786' }, PLAZA]),
+    );
+    await stable();
+    press('Mandar invitación');
+    await stable();
+
+    expect(text()).toContain('Encontramos más de una empresa');
+    server.expectNone({ url: MEMBERS, method: 'POST' });
+  });
+
+  it('says who is the supplier of the network', async () => {
+    const { text } = await openNetwork();
+
+    expect(text()).toContain('Proveedor de la red: Distribuidora Norte');
+  });
+
   it('says that the company was already invited', async () => {
     const { press, write, asked, text, stable } = await openNetwork();
     press('Invitar a la red');
@@ -111,7 +136,17 @@ describe('MyNetwork', () => {
     press('Mandar invitación');
     (await asked(MEMBERS, 'POST')).flush({ code: 'ALREADY_INVITED' }, CONFLICT);
 
+    // Another administrator did it: the list did not have it yet.
+    (await asked(MEMBERS)).flush(pageOf([...LIST, member(5, 'Kiosco La Plaza', 'INVITED')]));
     await vi.waitFor(() => expect(text()).toContain('Ya invitaste a esa empresa.'));
+    expect(text()).toContain('Invitado');
+  });
+
+  it('offers the way back when its page is left without anybody', async () => {
+    const { text, has } = await openNetwork([], 20);
+
+    expect(text()).not.toContain('Todavía no invitaste a nadie');
+    expect(has('Ver la primera página')).toBe(true);
   });
 
   it('takes a member out, after saying what it changes', async () => {
@@ -134,6 +169,6 @@ describe('MyNetwork', () => {
     (await asked(MEMBERS)).flush(pageOf([LIST[0]]));
     await stable();
 
-    expect(text()).toContain('Cancelaste la invitación de Almacén Rosa.');
+    expect(text()).toContain('Almacén Rosa ya no está invitada a tu red.');
   });
 });

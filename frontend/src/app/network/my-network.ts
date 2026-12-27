@@ -1,7 +1,8 @@
-import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { apiErrorOf, isGone } from '../core/api-error.model';
 import { Company, companyType } from '../core/company';
 import { Session } from '../core/session';
 import { TEAM_TABS } from '../team/team-tabs';
@@ -16,7 +17,7 @@ import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { Tabs } from '../ui/tabs';
 import { TakeFocus } from '../ui/take-focus';
-import { CreateNetwork } from './create-network';
+import { CreateNetwork, Created } from './create-network';
 import { InviteCompany } from './invite-company';
 import { MEMBER_STATUSES, NetworkMember } from './network.model';
 
@@ -37,16 +38,16 @@ export class MyNetwork {
 
   readonly page = input(1, { transform: pageNumber });
 
-  protected readonly sells = inject(Session).user()?.sellsToCompanies ?? false;
+  private readonly user = inject(Session).user()!;
+  protected readonly sells = this.user.sellsToCompanies;
+  protected readonly company = this.user.company;
   protected readonly tabs = TEAM_TABS;
   protected readonly companyType = companyType;
   protected readonly statuses = MEMBER_STATUSES;
   protected readonly network = httpResource<{ id: number; name: string }>(() =>
     this.sells ? '/api/v1/network' : undefined,
   );
-  protected readonly none = computed(
-    () => (this.network.error() as HttpErrorResponse | undefined)?.status === 404,
-  );
+  protected readonly none = computed(() => isGone(this.network.error()));
   protected readonly members = httpResource<ListPage<NetworkMember>>(() =>
     this.network.hasValue() ? { url: MEMBERS, params: { page: this.page() - 1 } } : undefined,
   );
@@ -58,8 +59,22 @@ export class MyNetwork {
     return chosen === 'invite' ? null : chosen;
   });
 
+  protected created({ notice = '', warning = '' }: Created): void {
+    this.act.notice.set(notice);
+    this.act.warning.set(warning);
+    this.network.reload();
+  }
+
   protected readonly invite = async ({ id, name }: Company) => {
-    await firstValueFrom(this.http.post(MEMBERS, { companyId: id }));
+    try {
+      await firstValueFrom(this.http.post(MEMBERS, { companyId: id }));
+    } catch (error) {
+      // Another administrator did it, and the list does not have it yet.
+      if (apiErrorOf(error)?.code === 'ALREADY_INVITED') {
+        this.members.reload();
+      }
+      throw error;
+    }
     this.act.finish(`Invitaste a ${name}.`);
   };
 
@@ -69,13 +84,13 @@ export class MyNetwork {
       await firstValueFrom(this.http.delete(`${MEMBERS}/${companyId}`));
     } catch (error) {
       // It was already out: that is what they wanted.
-      if ((error as HttpErrorResponse).status !== 404) {
+      if (!isGone(error)) {
         throw error;
       }
     }
     this.act.finish(
       status === 'INVITED'
-        ? `Cancelaste la invitación de ${company}.`
+        ? `${company} ya no está invitada a tu red.`
         : `${company} ya no está en tu red.`,
     );
   };

@@ -22,8 +22,12 @@ const ACCEPTED = { status: 202, statusText: 'Accepted' };
 const LAST_ADMIN = [{ code: 'LAST_ADMIN' }, { status: 409, statusText: 'Conflict' }] as const;
 const ME = { name: 'Ana Pérez', role: 'ADMIN', company: 'Kiosco', sellsToCompanies: false };
 
-async function openTeam(people: object[] = [PEPE, MARTA], invitations: object[] = [JUAN]) {
-  const screen = await openScreen(ROUTES, '/team', { role: 'ADMIN' });
+async function openTeam(
+  people: object[] = [PEPE, MARTA],
+  invitations: object[] = [JUAN],
+  sells = true,
+) {
+  const screen = await openScreen(ROUTES, '/team', { role: 'ADMIN', sells });
   const answerInvitations = async () => {
     const again = { email: 'nuevo@a.example', role: 'SUPERVISOR', expiresAt: JUAN.expiresAt };
     (await screen.asked('/api/v1/invitations')).flush(pageOf([JUAN, again]));
@@ -54,6 +58,18 @@ describe('Team', () => {
     expect(has('Cambiar rol o desactivar a Pepe García')).toBe(true);
     // The contract has no way to bring them back.
     expect(has('Cambiar rol o desactivar a Marta Ruiz')).toBe(false);
+  });
+
+  it.each([
+    [true, ['Empleados']],
+    [false, []],
+  ])('shows the side of the network only if it sells: %s', async (sells, current) => {
+    const { element } = await openTeam([PEPE], [], sells);
+
+    const tabs = [...element().querySelectorAll('app-tabs a')];
+    expect(tabs.map((a) => a.textContent)).toEqual(sells ? ['Empleados', 'Mi red'] : []);
+    const marked = tabs.filter((a) => a.getAttribute('aria-current') === 'page');
+    expect(marked.map((a) => a.textContent)).toEqual(current);
   });
 
   it('asks for the page of each list by itself', async () => {

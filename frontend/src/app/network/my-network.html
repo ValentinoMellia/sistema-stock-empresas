@@ -10,17 +10,18 @@
   <div><a appButton routerLink="/account">Ir a Mi cuenta</a></div>
 } @else {
   <app-tabs label="Mi empresa" [tabs]="tabs" />
+  @if (act.notice(); as notice) {
+    <app-banner appTakeFocus tone="ok" [heading]="notice" />
+  }
+  @if (act.warning(); as warning) {
+    <app-banner appTakeFocus tone="warn" [heading]="warning" />
+  }
   @if (network.hasValue()) {
     <div>
       <h2>{{ network.value().name }}</h2>
+      <p>Proveedor de la red: {{ company }}</p>
       <p>Tu red recibe un aviso cuando cambiás precios o tu catálogo. Nadie ve tu stock.</p>
     </div>
-    @if (act.notice(); as notice) {
-      <app-banner appTakeFocus tone="ok" [heading]="notice" />
-    }
-    @if (act.warning(); as warning) {
-      <app-banner appTakeFocus tone="warn" [heading]="warning" />
-    }
     @if (members.error()) {
       <app-page-state kind="error" (retry)="members.reload()" />
     } @else if (list(); as list) {
@@ -68,6 +69,9 @@
           </tbody>
         </table>
         <app-pager [page]="list.page" />
+      } @else if (list.page.totalElements) {
+        <h2>No queda nada en esta página</h2>
+        <p><a routerLink=".">Ver la primera página</a></p>
       } @else {
         <h2>Todavía no invitaste a nadie</h2>
       }
@@ -75,7 +79,7 @@
       <app-page-state kind="loading" />
     }
   } @else if (none()) {
-    <app-create-network (created)="network.reload()" />
+    <app-create-network (created)="created($event)" />
   } @else if (network.error()) {
     <app-page-state kind="error" (retry)="network.reload()" />
   } @else {

@@ -2,6 +2,7 @@ import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { isGone } from '../core/api-error.model';
 import { whenText } from '../core/formats';
 import { ActionDialog } from '../ui/action-dialog';
 import { Back } from '../ui/back';
@@ -60,6 +61,9 @@ import { Membership } from './network.model';
           </tbody>
         </table>
         <app-pager [page]="list.page" />
+      } @else if (list.page.totalElements) {
+        <h2>No queda nada en esta página</h2>
+        <p><a routerLink=".">Ver la primera página</a></p>
       } @else {
         <h2>No estás en ninguna red</h2>
         <p>Cuando un proveedor te invite, lo vas a ver en Novedades.</p>
@@ -96,7 +100,14 @@ export class MyNetworks {
 
   protected readonly leave = async () => {
     const { networkId, company } = this.act.chosen()!;
-    await firstValueFrom(this.http.post(`/api/v1/memberships/${networkId}/leave`, null));
-    this.act.finish(`Saliste de la red de ${company}.`);
+    try {
+      await firstValueFrom(this.http.post(`/api/v1/memberships/${networkId}/leave`, null));
+    } catch (error) {
+      // The supplier took them out first: that is what they wanted.
+      if (!isGone(error)) {
+        throw error;
+      }
+    }
+    this.act.finish(`Ya no estás en la red de ${company}.`);
   };
 }
