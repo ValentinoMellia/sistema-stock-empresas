@@ -11,7 +11,7 @@ import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
 import { ListActions } from '../ui/list-actions';
-import { ListPage, oneOf, searchText, shownPage } from '../ui/list-page';
+import { ListPage, filterList, nothingIn, oneOf, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
@@ -68,15 +68,9 @@ export class RegisteredCompanies {
     this.companies,
     () => !!this.q() || !!this.status() || this.page() > 1,
   );
-  protected readonly nothing = computed(() => {
-    const list = this.list();
-    if (this.companies.error() || !list || list.content.length) {
-      return '';
-    }
-    return list.filtered
-      ? 'No encontramos nada con esos filtros'
-      : 'Todavía no hay empresas registradas';
-  });
+  protected readonly nothing = computed(() =>
+    nothingIn(this.companies, this.list(), 'Todavía no hay empresas registradas'),
+  );
 
   protected readonly act = new ListActions<RegisteredCompany>(() => this.companies.reload());
 
@@ -93,10 +87,6 @@ export class RegisteredCompanies {
   };
 
   protected filterBy(status: string): void {
-    this.router.navigate([], {
-      queryParams: { status: status || null, page: null },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    filterList(this.router, { status });
   }
 }
