@@ -32,7 +32,8 @@ class SecurityConfig {
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
-				.requestMatchers(HttpMethod.POST, "/api/v1/session").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/v1/session", "/api/v1/registrations",
+						"/api/v1/email-confirmations").permitAll()
 				.anyRequest().authenticated())
 			.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
 			.exceptionHandling(errors -> errors

@@ -1,0 +1,156 @@
+package com.stockempresas.account;
+
+import java.time.Clock;
+import java.util.Optional;
+
+import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.stockempresas.mail.Mailer;
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
+
+/** Hashing a password and sending a mail are slow, so both are done without a transaction. */
+@Service
+class RegistrationService {
+
+	private static final Logger log = LoggerFactory.getLogger(RegistrationService.class);
+
+	private final CompanyRepository companies;
+
+	private final AppUserRepository users;
+
+	private final PasswordEncoder passwords;
+
+	private final TransactionTemplate transaction;
+
+	private final VerificationCodes codes;
+
+	private final CodeChannel channel;
+
+	private final Mailer mailer;
+
+	private final Clock clock;
+
+	/** Compared when there is nothing to confirm, so that every case takes a similar time. */
+	private final String hashForUnknownEmails;
+
+	RegistrationService(CompanyRepository companies, AppUserRepository users, PasswordEncoder passwords,
+			TransactionTemplate transaction, VerificationCodes codes, CodeChannel channel, Mailer mailer, Clock clock) {
+		this.companies = companies;
+		this.users = users;
+		this.passwords = passwords;
+		this.transaction = transaction;
+		this.codes = codes;
+		this.channel = channel;
+		this.mailer = mailer;
+		this.clock = clock;
+		this.hashForUnknownEmails = passwords.encode("no account has this password");
+	}
+
+	/** The mail goes after the commit: if it fails, the account stays and registering again works. */
+	void register(RegistrationRequest request) {
+		String passwordHash = passwords.encode(request.person().password());
+		Optional<Long> registered = store(request, passwordHash);
+		if (registered.isPresent()) {
+			// Not inside the transaction: the database can still refuse it when it ends.
+			log.info("Company registered. userId={}", registered.get());
+			channel.send(request.person().email(), codes.create(registered.get()));
+		}
+		else {
+			// Fixed text: with a name in it, anyone could use it to write to other people.
+			mailer.send(request.person().email(), "Ya tenés una cuenta", """
+					Alguien quiso registrar una empresa con este mail, que ya tiene una cuenta.
+					Si fuiste vos, ingresá con tu contraseña de siempre. Si no, no hace falta que hagas nada.
+					""");
+		}
+	}
+
+	/**
+	 * Asks for the password too. Without it, someone could register with the email of another person,
+	 * who would activate the account for them by writing the code that arrived.
+	 */
+	void confirm(EmailConfirmationRequest request) {
+		Optional<AppUser> unconfirmed = users.findByEmail(request.email()).filter(user -> !user.emailConfirmed());
+		boolean rightPassword = passwords.matches(request.password(),
+				unconfirmed.map(AppUser::passwordHash).orElse(hashForUnknownEmails));
+		if (unconfirmed.isEmpty() || !useCode(unconfirmed.get().id(), request.code(), rightPassword)
+				|| !confirmEmail(unconfirmed.get().id())) {
+			log.info("Email confirmation failed");
+			throw new BusinessException(ErrorCode.INVALID_CODE);
+		}
+		log.info("Email confirmed. userId={}", unconfirmed.get().id());
+	}
+
+	/** A wrong password spends an attempt: whoever has the code must not try many of them. */
+	private boolean useCode(Long userId, String code, boolean rightPassword) {
+		if (!rightPassword) {
+			codes.spendAttempt(userId);
+			return false;
+		}
+		return codes.use(userId, code);
+	}
+
+	/** False if another registration replaced this one meanwhile: the new one has another id. */
+	private boolean confirmEmail(Long userId) {
+		return transaction.execute(status -> {
+			AppUser user = users.findByIdForUpdate(userId);
+			if (user == null) {
+				return false;
+			}
+			user.confirmEmail(clock.instant());
+			return true;
+		});
+	}
+
+	/** Asking first is not enough: when two companies use a CUIT at once, both see it free and the database decides. */
+	private Optional<Long> store(RegistrationRequest request, String passwordHash) {
+		try {
+			return transaction.execute(status -> replaceOrCreate(request, passwordHash));
+		}
+		catch (DataIntegrityViolationException ex) {
+			if (ex.getCause() instanceof ConstraintViolationException broken
+					&& "company_cuit_key".equals(broken.getConstraintName())) {
+				throw new BusinessException(ErrorCode.CUIT_TAKEN);
+			}
+			throw ex;
+		}
+	}
+
+	/** The new person, or empty if the email belongs to an account that must stay: confirmed, or of a suspended company. */
+	private Optional<Long> replaceOrCreate(RegistrationRequest request, String passwordHash) {
+		var company = request.company();
+		var person = request.person();
+		users.waitForOtherRegistrationsOf(person.email());
+		Optional<AppUser> sameEmail = users.findByEmailForUpdate(person.email());
+		Optional<AppUser> replaceable = sameEmail.filter(user -> !user.emailConfirmed() && !user.companySuspended());
+
+		// Decided before looking at the email: a used CUIT answers the same for every email.
+		Optional<Long> cuitOwner = companies.findByCuit(company.cuit()).map(Company::id);
+		if (cuitOwner.isPresent() && !cuitOwner.equals(replaceable.map(user -> user.company().id()))) {
+			throw new BusinessException(ErrorCode.CUIT_TAKEN);
+		}
+		if (sameEmail.isPresent() && replaceable.isEmpty()) {
+			log.info("Registration with the email of an account that stays. userId={}", sameEmail.get().id());
+			return Optional.empty();
+		}
+		replaceable.ifPresent(this::delete);
+
+		AppUser admin = users.save(new AppUser(companies.save(new Company(company.name(), company.cuit(), company.type())),
+				person.name(), person.email(), person.phone(), passwordHash, Role.ADMIN));
+		return Optional.of(admin.id());
+	}
+
+	private void delete(AppUser unconfirmed) {
+		users.delete(unconfirmed);
+		companies.delete(unconfirmed.company());
+		// By itself Hibernate inserts before deleting, and the CUIT or the email would be repeated.
+		users.flush();
+	}
+
+}

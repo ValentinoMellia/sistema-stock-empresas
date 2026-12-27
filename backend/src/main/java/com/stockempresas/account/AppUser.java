@@ -29,6 +29,8 @@ class AppUser {
 
 	private String email;
 
+	private String phone;
+
 	private String passwordHash;
 
 	@Enumerated(EnumType.STRING)
@@ -43,6 +45,17 @@ class AppUser {
 	private boolean active;
 
 	protected AppUser() {
+	}
+
+	/** Active, but it cannot sign in until the email is confirmed. */
+	AppUser(Company company, String name, String email, String phone, String passwordHash, Role role) {
+		this.company = company;
+		this.name = name;
+		this.email = email;
+		this.phone = phone;
+		this.passwordHash = passwordHash;
+		this.role = role;
+		this.active = true;
 	}
 
 	Long id() {
@@ -67,6 +80,10 @@ class AppUser {
 
 	boolean emailConfirmed() {
 		return emailConfirmedAt != null;
+	}
+
+	void confirmEmail(Instant now) {
+		emailConfirmedAt = now;
 	}
 
 	boolean companySuspended() {

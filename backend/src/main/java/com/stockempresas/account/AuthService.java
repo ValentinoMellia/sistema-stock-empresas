@@ -79,6 +79,11 @@ class AuthService {
 	/** Everything is checked again: other attempts may have finished while this one compared the password. */
 	private Attempt decide(Long userId, String comparedHash, boolean rightPassword) {
 		AppUser user = users.findByIdForUpdate(userId);
+		if (user == null) {
+			// A new registration replaced this account, which had not confirmed its email.
+			log.info("Sign in failed. The account is gone. userId={}", userId);
+			return Attempt.rejected(new BusinessException(ErrorCode.BAD_CREDENTIALS));
+		}
 		Instant now = clock.instant();
 		Duration wait = user.waitAt(now);
 		if (wait.isPositive()) {

@@ -3,10 +3,15 @@ package com.stockempresas.account;
 import java.time.Instant;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 class Company {
@@ -18,6 +23,12 @@ class Company {
 
 	private String name;
 
+	@JdbcTypeCode(SqlTypes.CHAR)
+	private String cuit;
+
+	@Enumerated(EnumType.STRING)
+	private CompanyType type;
+
 	private boolean sellsToCompanies;
 
 	private Instant suspendedAt;
@@ -25,6 +36,13 @@ class Company {
 	private String suspensionReason;
 
 	protected Company() {
+	}
+
+	Company(String name, String cuit, CompanyType type) {
+		this.name = name;
+		this.cuit = cuit;
+		this.type = type;
+		this.sellsToCompanies = type.startsSelling();
 	}
 
 	Long id() {
