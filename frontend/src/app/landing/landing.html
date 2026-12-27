@@ -1,0 +1,89 @@
+<header>
+  <div class="width">
+    <strong>Pedidos y stock</strong>
+    <a appButton="secondary" routerLink="/sign-in">Ingresar</a>
+  </div>
+</header>
+<main>
+  <div class="hero">
+    <div class="width">
+      <div>
+        <h1>Vos y tu proveedor, mirando el mismo pedido</h1>
+        <p>
+          Pedís, te mandan, contás lo que llegó y el stock se actualiza en las dos empresas. Sin
+          planillas ni PDF de precios.
+        </p>
+        <a appButton="secondary" routerLink="/" fragment="how">Ver cómo funciona</a>
+      </div>
+      <div class="sides">
+        @for (side of sides; track side.company) {
+          <div class="side">
+            <p>
+              <strong>{{ side.company }}</strong>
+              <span class="state">En camino</span>
+              <small>{{ side.about }}</small>
+            </p>
+            <dl>
+              <dt>Alfajor triple</dt>
+              <dd>48</dd>
+              <dt>Gaseosa cola 2,25 L</dt>
+              <dd>10</dd>
+            </dl>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="width">
+      <h2>Del pedido al depósito, en cuatro pasos</h2>
+      <ol>
+        <li>
+          <h3>Pedís</h3>
+          <p>Elegís del catálogo de tu proveedor, con el precio al día.</p>
+        </li>
+        <li>
+          <h3>Te lo reservan</h3>
+          <p>Cuando acepta, esa mercadería queda apartada para vos.</p>
+        </li>
+        <li>
+          <h3>Te lo mandan</h3>
+          <p>Ves cuándo salió y qué viene en el envío.</p>
+        </li>
+        <li>
+          <h3>Contás y confirmás</h3>
+          <p>Lo que contaste entra a tu stock. Si falta algo, queda anotado.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="soft">
+    <div class="width who">
+      <div>
+        <h2>Si comprás</h2>
+        <ul>
+          <li>Sabés cuánto tenés de cada producto.</li>
+          <li>Ves los precios nuevos sin esperar otra lista.</li>
+          <li>Seguís cada pedido hasta que llega.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Si vendés a otras empresas</h2>
+        <ul>
+          <li>Cambiás un precio una vez y lo ven tus clientes.</li>
+          <li>No vendés dos veces lo que ya reservaste.</li>
+          <li>Sabés quién movió cada producto, cuándo y por qué.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="width last">
+      <h2>Empezá con tu empresa</h2>
+      <a appButton routerLink="/sign-in">Ingresar</a>
+    </div>
+  </section>
+</main>

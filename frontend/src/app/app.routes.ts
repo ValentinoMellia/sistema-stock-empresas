@@ -3,6 +3,7 @@ import { SignIn } from './account/sign-in';
 import { guestOnly, signedInOnly } from './core/guards';
 import { Shell } from './core/shell';
 import { Home } from './home/home';
+import { Landing } from './landing/landing';
 import { NotFound } from './not-found';
 import { PageState } from './ui/page-state';
 
@@ -10,7 +11,13 @@ import { PageState } from './ui/page-state';
 declare const ngDevMode: unknown;
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'home' },
+  {
+    path: '',
+    pathMatch: 'full',
+    title: 'Pedidos y stock',
+    component: Landing,
+    canActivate: [guestOnly],
+  },
   {
     path: 'sign-in',
     title: 'Ingresar · Pedidos y stock',
