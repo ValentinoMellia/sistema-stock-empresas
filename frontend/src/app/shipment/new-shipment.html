@@ -1,0 +1,120 @@
+<a appBack routerLink="/shipments">Envíos</a>
+<h1>Nuevo envío sin pedido</h1>
+@if (!sells()) {
+  <app-banner tone="info" heading="Tu empresa no tiene activada la venta a otras." />
+} @else {
+  @if (error(); as error) {
+    <app-banner appTakeFocus tone="bad" [heading]="error" />
+  }
+  @if (destination(); as company) {
+    <p class="destination">
+      <span
+        >Le mandás a <strong>{{ company.name }}</strong></span
+      >
+      <button appButton="secondary" type="button" (click)="destination.set(null)">
+        Cambiar empresa
+      </button>
+    </p>
+  } @else {
+    <div class="company">
+      <app-field
+        label="¿A quién le mandás?"
+        help="Escribí el nombre o el CUIT."
+        (valueChange)="typedCompany.next($event)"
+      />
+      @if (companies.error()) {
+        <app-page-state kind="error" (retry)="companies.reload()" />
+      } @else if (companies.hasValue()) {
+        <ul>
+          @for (company of companies.value().content; track company.id) {
+            <li>
+              <span
+                ><strong>{{ company.name }}</strong> {{ companyType(company.type) }}</span
+              >
+              <button
+                appButton="secondary"
+                type="button"
+                [attr.aria-label]="'Elegir ' + company.name"
+                (click)="destination.set(company)"
+              >
+                Elegir
+              </button>
+            </li>
+          } @empty {
+            <li>No encontramos ninguna empresa con ese nombre.</li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
+  <app-search-box label="Buscar en tu stock" [q]="q()" />
+  @if (products.error()) {
+    <app-page-state kind="error" (retry)="products.reload()" />
+  } @else if (list(); as list) {
+    @if (list.content.length) {
+      <table appDataTable class="with-quantity" [attr.aria-busy]="products.isLoading()">
+        <thead>
+          <tr>
+            <th scope="col">Código</th>
+            <th scope="col">Producto</th>
+            <th scope="col" class="number">Disponible</th>
+            <th scope="col" class="number">Precio de hoy</th>
+            <th scope="col">Cantidad</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (product of list.content; track product.id) {
+            <tr>
+              <td>{{ product.code }}</td>
+              <td class="title">{{ product.name }}</td>
+              <td class="number" data-label="disponible">{{ product.available | number }}</td>
+              <td class="number">
+                {{ product.price === null ? 'Sin precio' : money(product.price) }}
+              </td>
+              <td class="aside">
+                <app-field
+                  compact
+                  numeric
+                  [label]="'Cantidad de ' + product.name"
+                  [value]="textOf(product)"
+                  [error]="problemOf(product)"
+                  (valueChange)="write(product, $event)"
+                />
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [page]="list.page" />
+    } @else {
+      <h2>
+        {{ list.filtered ? 'No encontramos nada con esa búsqueda' : 'No tenés stock para mandar' }}
+      </h2>
+    }
+  } @else {
+    <app-page-state kind="loading" />
+  }
+
+  @if (asking()) {
+    <app-action-dialog
+      [heading]="'¿Despachar ' + units(quantity()) + ' a ' + destination()!.name + '?'"
+      button="Despachar"
+      [run]="dispatch"
+      (done)="dispatched()"
+      (closed)="asking.set(false)"
+    >
+      <ul>
+        @for (line of lines(); track line.product.id) {
+          <li>
+            <span>{{ line.product.name }}</span> <strong>{{ line.quantity | number }}</strong>
+          </li>
+        }
+      </ul>
+      <p>Se descuentan de tu stock y quedan en camino.</p>
+    </app-action-dialog>
+  }
+  <app-action-bar [note]="summary()">
+    <button appButton type="button" (click)="review()">Despachar</button>
+  </app-action-bar>
+}

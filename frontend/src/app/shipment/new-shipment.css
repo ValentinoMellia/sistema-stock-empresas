@@ -1,0 +1,35 @@
+.company {
+  display: grid;
+  gap: 8px;
+  max-width: 640px;
+}
+
+.destination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+ul {
+  max-height: 40vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--touch);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+td app-field {
+  width: 120px;
+  margin-block: 4px;
+}

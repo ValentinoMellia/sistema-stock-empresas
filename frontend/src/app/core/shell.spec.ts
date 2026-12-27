@@ -44,7 +44,7 @@ async function openWeb(address: string, person: object | null) {
 }
 
 describe('the frame of a signed in person', () => {
-  it.each(['/home', '/stock/new', '/not-allowed'])(
+  it.each(['/home', '/stock/new', '/shipments/57/note', '/not-allowed'])(
     'is closed to visitors in %s',
     async (address) => {
       const { router, element } = await openWeb(address, null);
@@ -59,6 +59,22 @@ describe('the frame of a signed in person', () => {
 
     expect(router.url).toBe('/home');
     expect(element.querySelector('app-layout')).not.toBeNull();
+  });
+
+  it('opens the note of a shipment by its address', async () => {
+    const opening = openWeb('/shipments/57/note', ANA);
+    const server = TestBed.inject(HttpTestingController);
+    const note = await vi.waitFor(() => server.expectOne('/api/v1/shipments/57'));
+    note.flush(null, { status: 404, statusText: 'Not Found' });
+
+    expect((await opening).element.querySelector('app-delivery-note')).not.toBeNull();
+  });
+
+  it('does not open the note of a shipment to the platform', async () => {
+    const { element } = await openWeb('/shipments/57/note', PLATFORM);
+
+    expect(element.querySelector('app-delivery-note')).toBeNull();
+    expect(element.textContent).toContain('Tu rol no permite hacer esto');
   });
 
   it('shows the presentation to a visitor', async () => {
@@ -79,9 +95,9 @@ describe('the frame of a signed in person', () => {
   });
 
   it.each([
-    ['OPERATOR', ['Stock']],
-    ['SUPERVISOR', ['Stock']],
-    ['ADMIN', ['Stock']],
+    ['OPERATOR', ['Envíos', 'Stock']],
+    ['SUPERVISOR', ['Envíos', 'Stock']],
+    ['ADMIN', ['Envíos', 'Stock']],
     ['PLATFORM_ADMIN', []],
   ])('shows a %s only the places of their role: %s', async (role, places) => {
     const { element } = await openWeb('/home', { ...ANA, role });

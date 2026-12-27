@@ -20,6 +20,10 @@ export const moneyText = (amount: number): string =>
 export const unitsText = (quantity: number): string =>
   `${whole.format(quantity)} ${quantity === 1 ? 'unidad' : 'unidades'}`;
 
+/** The whole date, for what is printed. */
+export const dateText = (date: string): string =>
+  new Date(date).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', hour12: false });
+
 /** "Hoy, 8:05", "Ayer, 23:59" or the day. The year only when it is another one. */
 export function whenText(date: string, now = new Date()): string {
   const then = new Date(date);
