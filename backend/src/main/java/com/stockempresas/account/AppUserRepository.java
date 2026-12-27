@@ -36,6 +36,9 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 	@Query("select u from AppUser u left join fetch u.company where u.id = :id")
 	Optional<AppUser> findWithCompany(Long id);
 
+	@Query("select u from AppUser u left join fetch u.company where u.email = :email")
+	Optional<AppUser> findWithCompanyByEmail(String email);
+
 	AppUser save(AppUser user);
 
 	void delete(AppUser user);

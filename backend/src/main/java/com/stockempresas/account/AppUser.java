@@ -82,6 +82,11 @@ class AppUser {
 		return emailConfirmedAt != null;
 	}
 
+	/** Another registration can replace it, and it can ask for more codes. */
+	boolean waitsForConfirmation() {
+		return !emailConfirmed() && !companySuspended();
+	}
+
 	void confirmEmail(Instant now) {
 		emailConfirmedAt = now;
 	}

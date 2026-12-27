@@ -1,0 +1,74 @@
+package com.stockempresas.account;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.springframework.stereotype.Component;
+
+import com.stockempresas.shared.TooManyRequestsException;
+
+/**
+ * How often someone can ask for a mail to one address: once per minute and five times per hour. Each code
+ * has its own attempts, so without this it could be guessed by asking for many. It never looks at the
+ * accounts, so a refusal tells nothing about them. The methods are synchronized: of two requests at once,
+ * the second one already sees the first.
+ */
+@Component
+class MailRequestLimit {
+
+	private static final Duration PAUSE = Duration.ofMinutes(1);
+
+	private static final Duration PERIOD = Duration.ofHours(1);
+
+	private static final int PER_PERIOD = 5;
+
+	/** The requests of the last hour, the oldest one first. */
+	private final Map<String, Deque<Instant>> requests = new HashMap<>();
+
+	private final Clock clock;
+
+	MailRequestLimit(Clock clock) {
+		this.clock = clock;
+	}
+
+	/** Counts the request, or refuses it without counting it. The result is for giving it back. */
+	synchronized Instant take(String email) {
+		Instant now = clock.instant();
+		forgetOldRequests(now);
+		Deque<Instant> previous = requests.computeIfAbsent(email, unknown -> new ArrayDeque<>());
+		if (!previous.isEmpty()) {
+			Instant next = previous.getLast().plus(PAUSE);
+			if (previous.size() == PER_PERIOD) {
+				Instant firstPlace = previous.getFirst().plus(PERIOD);
+				next = firstPlace.isAfter(next) ? firstPlace : next;
+			}
+			if (now.isBefore(next)) {
+				throw new TooManyRequestsException(Duration.between(now, next));
+			}
+		}
+		previous.addLast(now);
+		return now;
+	}
+
+	/** For a request that sent no mail. */
+	synchronized void giveBack(String email, Instant taken) {
+		Deque<Instant> previous = requests.get(email);
+		if (previous != null) {
+			previous.remove(taken);
+		}
+	}
+
+	/** Of every email: nobody comes back for most of them, and the map would only grow. */
+	private void forgetOldRequests(Instant now) {
+		requests.values().removeIf(previous -> {
+			previous.removeIf(request -> !now.isBefore(request.plus(PERIOD)));
+			return previous.isEmpty();
+		});
+	}
+
+}

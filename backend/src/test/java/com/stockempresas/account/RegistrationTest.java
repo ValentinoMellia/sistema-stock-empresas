@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -80,7 +81,9 @@ class RegistrationTest extends AbstractRegistrationTest {
 	@Test
 	void theLastRegistrationReplacesAnUnconfirmedOne() {
 		register(CUIT, PEDRO, PASSWORD);
+		aMinutePasses();
 		register(CUIT, PEDRO, "second-password");
+		aMinutePasses();
 
 		assertThat(register(OTHER_CUIT, PEDRO, "third-password").status()).isEqualTo(202);
 
@@ -98,6 +101,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 		jdbc.update("UPDATE company SET suspended_at = now(), suspension_reason = 'Falta de pago' WHERE cuit = ?", CUIT);
 		String wholeRows = "SELECT concat(c, u) FROM company c JOIN app_user u ON u.company_id = c.id ORDER BY c.id";
 		var before = jdbc.queryForList(wholeRows, String.class);
+		aMinutePasses();
 
 		var answer = register(cuit, PEDRO, "second-password");
 
@@ -114,6 +118,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 	void refusesAUsedCuitWithoutTellingIfTheEmailIsUsed(String email) {
 		insertCompany("Otra empresa", CUIT);
 		register(OTHER_CUIT, "waiting@prueba.example", PASSWORD);
+		aMinutePasses();
 
 		var answer = register(CUIT, email, PASSWORD);
 
@@ -139,7 +144,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 			// Same email, and the same registration sent twice: the last one replaces the other.
 			"30222222229, pedro@prueba.example, 202 202", "30111111118, pedro@prueba.example, 202 202" })
 	void keepsOneOfTwoSimultaneousRegistrations(String cuit, String email, String statuses, CapturedOutput output) {
-		var answers = overlapping("LOCK TABLE company IN SHARE MODE", () -> register(CUIT, PEDRO, PASSWORD),
+		var answers = overlappingAMinuteApart("LOCK TABLE company IN SHARE MODE", () -> register(CUIT, PEDRO, PASSWORD),
 				() -> register(cuit, email, PASSWORD));
 
 		assertThat(answers.stream().map(Answer::status).sorted().map(String::valueOf)).containsExactly(statuses.split(" "));
@@ -152,8 +157,9 @@ class RegistrationTest extends AbstractRegistrationTest {
 	@Test
 	void keepsOneOfTwoSimultaneousReplacements() {
 		register(CUIT, PEDRO, PASSWORD);
+		aMinutePasses();
 
-		var answers = overlapping("SELECT id FROM app_user FOR UPDATE", () -> register(CUIT, PEDRO, PASSWORD),
+		var answers = overlappingAMinuteApart("SELECT id FROM app_user FOR UPDATE", () -> register(CUIT, PEDRO, PASSWORD),
 				() -> register(CUIT, PEDRO, PASSWORD));
 
 		assertThat(answers).extracting(Answer::status).containsExactly(202, 202);
@@ -167,6 +173,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 		register(CUIT, PEDRO, PASSWORD);
 		String account = "SELECT id || ' ' || password_hash FROM app_user WHERE email = '" + PEDRO + "'";
 		String before = jdbc.queryForObject(account, String.class);
+		aMinutePasses();
 
 		var answers = overlapping("UPDATE app_user SET email_confirmed_at = now() WHERE email = '" + PEDRO + "'",
 				() -> register(OTHER_CUIT, PEDRO, "second-password"));
@@ -286,6 +293,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 	void theCodeOfAReplacedRegistrationIsUseless() {
 		register(CUIT, PEDRO, PASSWORD);
 		String oldCode = codeSentTo(PEDRO);
+		aMinutePasses();
 		register(CUIT, PEDRO, PASSWORD);
 
 		assertNotConfirmed(PEDRO, oldCode, PASSWORD);
@@ -300,6 +308,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 
 		assertNotConfirmed(PEDRO, codeSentTo(PEDRO), PASSWORD);
 
+		aMinutePasses();
 		register(CUIT, PEDRO, PASSWORD);
 		assertThat(confirm(PEDRO, codeSentTo(PEDRO), PASSWORD).status()).isEqualTo(204);
 		assertThat(browser.signIn(PEDRO, "password-of-the-attacker").error()).isEqualTo("401 BAD_CREDENTIALS");
@@ -360,6 +369,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 		register(CUIT, PEDRO, PASSWORD);
 		var visitor = new Browser(port);
 		var unknown = new HashMap<>(visitor.signIn("nobody@prueba.example", password).body());
+		aMinutePasses();
 		List<Integer> replacements = new ArrayList<>();
 		whenMatching(() -> replacements.add(register(CUIT, PEDRO, "second-password").status()));
 
@@ -423,6 +433,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 			mailServerFails(0);
 		}
 		assertThat(registered()).hasSize(1);
+		aMinutePasses();
 
 		assertThat(register(CUIT, PEDRO, PASSWORD).status()).isEqualTo(202);
 
@@ -468,6 +479,30 @@ class RegistrationTest extends AbstractRegistrationTest {
 		String[] secrets = { code, wrong(code), PASSWORD, "wrong-password", "eleven-char", PEDRO, EMAIL, "ana@prueba.example" };
 		assertThat(output).contains("Company registered. userId=", "Email confirmed. userId=").doesNotContain(secrets);
 		assertThat(answers).allSatisfy(answer -> assertThat(answer.response().body()).doesNotContain(secrets));
+	}
+
+	/** What the limit asks between two registrations of the same email. */
+	private void aMinutePasses() {
+		clock.advance(Duration.ofMinutes(1));
+	}
+
+	/** The second one starts a minute later, when the first one has passed the limit, and both wait for the same lock. */
+	private List<Answer> overlappingAMinuteApart(String sql, Supplier<Answer> first, Supplier<Answer> second) {
+		var firstPassed = new CountDownLatch(1);
+		doAnswer(call -> {
+			firstPassed.countDown();
+			return call.callRealMethod();
+		}).when(passwords).encode(any());
+		return overlapping(sql, first, () -> {
+			try {
+				assertThat(firstPassed.await(20, TimeUnit.SECONDS)).as("the first one passes the limit").isTrue();
+			}
+			catch (InterruptedException ex) {
+				throw new IllegalStateException(ex);
+			}
+			aMinutePasses();
+			return second.get();
+		});
 	}
 
 	private void assertNotConfirmed(String email, String code, String password) {

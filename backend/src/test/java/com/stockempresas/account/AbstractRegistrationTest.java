@@ -2,6 +2,7 @@ package com.stockempresas.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -47,7 +48,9 @@ abstract class AbstractRegistrationTest extends AbstractAccountTest {
 	}
 
 	@BeforeEach
-	void startWithAnEmptyInbox() {
+	void startWithAnEmptyInboxAndWithoutPreviousRequests() {
+		// The application remembers for an hour who asked for mails, and the tests repeat the emails.
+		clock.advance(Duration.ofHours(1));
 		mailpit = RestClient.create("http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025) + "/api/v1");
 		mailpit.delete().uri("/messages").retrieve().toBodilessEntity();
 		browser.get("/api/v1/session");

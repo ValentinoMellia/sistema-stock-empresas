@@ -1,6 +1,7 @@
 package com.stockempresas.account;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
 
 import org.hibernate.exception.ConstraintViolationException;
@@ -31,6 +32,8 @@ class RegistrationService {
 
 	private final VerificationCodes codes;
 
+	private final MailRequestLimit limit;
+
 	private final CodeChannel channel;
 
 	private final Mailer mailer;
@@ -41,12 +44,14 @@ class RegistrationService {
 	private final String hashForUnknownEmails;
 
 	RegistrationService(CompanyRepository companies, AppUserRepository users, PasswordEncoder passwords,
-			TransactionTemplate transaction, VerificationCodes codes, CodeChannel channel, Mailer mailer, Clock clock) {
+			TransactionTemplate transaction, VerificationCodes codes, MailRequestLimit limit, CodeChannel channel,
+			Mailer mailer, Clock clock) {
 		this.companies = companies;
 		this.users = users;
 		this.passwords = passwords;
 		this.transaction = transaction;
 		this.codes = codes;
+		this.limit = limit;
 		this.channel = channel;
 		this.mailer = mailer;
 		this.clock = clock;
@@ -55,20 +60,42 @@ class RegistrationService {
 
 	/** The mail goes after the commit: if it fails, the account stays and registering again works. */
 	void register(RegistrationRequest request) {
+		String email = request.person().email();
+		Instant counted = limit.take(email);
 		String passwordHash = passwords.encode(request.person().password());
-		Optional<Long> registered = store(request, passwordHash);
+		Optional<Long> registered;
+		try {
+			registered = store(request, passwordHash);
+		}
+		catch (BusinessException cuitTaken) {
+			// It sent no mail, so whoever corrects the CUIT does not have to wait.
+			limit.giveBack(email, counted);
+			throw cuitTaken;
+		}
 		if (registered.isPresent()) {
 			// Not inside the transaction: the database can still refuse it when it ends.
 			log.info("Company registered. userId={}", registered.get());
-			channel.send(request.person().email(), codes.create(registered.get()));
+			channel.send(email, codes.create(registered.get()));
 		}
 		else {
 			// Fixed text: with a name in it, anyone could use it to write to other people.
-			mailer.send(request.person().email(), "Ya tenés una cuenta", """
+			mailer.send(email, "Ya tenés una cuenta", """
 					Alguien quiso registrar una empresa con este mail, que ya tiene una cuenta.
 					Si fuiste vos, ingresá con tu contraseña de siempre. Si no, no hace falta que hagas nada.
 					""");
 		}
+	}
+
+	/** Answers the same when there is nothing to confirm: no account, already confirmed, or a suspended company. */
+	void resend(ResendCodeRequest request) {
+		limit.take(request.email());
+		Optional<AppUser> waiting = users.findWithCompanyByEmail(request.email()).filter(AppUser::waitsForConfirmation);
+		if (waiting.isEmpty()) {
+			log.info("Code not sent again: nothing to confirm");
+			return;
+		}
+		channel.send(request.email(), codes.create(waiting.get().id()));
+		log.info("Code sent again. userId={}", waiting.get().id());
 	}
 
 	/**
@@ -128,7 +155,7 @@ class RegistrationService {
 		var person = request.person();
 		users.waitForOtherRegistrationsOf(person.email());
 		Optional<AppUser> sameEmail = users.findByEmailForUpdate(person.email());
-		Optional<AppUser> replaceable = sameEmail.filter(user -> !user.emailConfirmed() && !user.companySuspended());
+		Optional<AppUser> replaceable = sameEmail.filter(AppUser::waitsForConfirmation);
 
 		// Decided before looking at the email: a used CUIT answers the same for every email.
 		Optional<Long> cuitOwner = companies.findByCuit(company.cuit()).map(Company::id);
