@@ -103,10 +103,23 @@ describe('the frame of a signed in person', () => {
 
   it.each([
     ['OPERATOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Más']],
-    ['SUPERVISOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Más']],
+    [
+      'SUPERVISOR',
+      ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Actividad', 'Más'],
+    ],
     [
       'ADMIN',
-      ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Mi empresa', 'Más'],
+      [
+        'Inicio',
+        'Stock',
+        'Pedidos',
+        'Envíos',
+        'Empresas',
+        'Novedades',
+        'Actividad',
+        'Mi empresa',
+        'Más',
+      ],
     ],
     ['PLATFORM_ADMIN', ['Empresas']],
   ])('shows a %s only the places of their role: %s', async (role, places) => {
@@ -179,6 +192,8 @@ describe('the frame of a signed in person', () => {
     ['/news/networks', 'SUPERVISOR'],
     ['/team/network', 'SUPERVISOR'],
     ['/news', 'PLATFORM_ADMIN'],
+    ['/activity', 'OPERATOR'],
+    ['/activity', 'PLATFORM_ADMIN'],
   ])('does not open %s to a %s', async (address, role) => {
     const { element } = await openWeb(address, { ...ANA, role });
 

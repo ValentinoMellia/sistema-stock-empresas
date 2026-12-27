@@ -13,6 +13,7 @@ const PLACES: (Place & { roles: Role[] })[] = [
   { label: 'Envíos', icon: 'shipments', path: '/shipments', roles: COMPANY_ROLES },
   { label: 'Empresas', icon: 'companies', path: '/companies', roles: COMPANY_ROLES },
   { label: 'Novedades', icon: 'news', path: '/news', roles: COMPANY_ROLES },
+  { label: 'Actividad', icon: 'activity', path: '/activity', roles: ['SUPERVISOR', 'ADMIN'] },
   { label: 'Mi empresa', icon: 'company', path: '/team', roles: ['ADMIN'] },
   {
     label: 'Empresas',

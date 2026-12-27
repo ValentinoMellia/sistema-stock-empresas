@@ -6,6 +6,7 @@ import {
 } from '@angular/common/http';
 import { delay, dematerialize, materialize, of, throwError } from 'rxjs';
 import { ACCOUNTS } from './accounts';
+import { ACTIVITY } from './activity';
 import { COMPANIES } from './companies';
 import { Company, Data, Person, initialData } from './data';
 import { NETWORK } from './network';
@@ -25,6 +26,7 @@ const OPERATIONS: Operation[] = [
   ...TEAM_OPERATIONS,
   ...PLATFORM,
   ...NETWORK,
+  ...ACTIVITY,
 ];
 const API = '/api/v1';
 const STORED = 'simulated-api-7';

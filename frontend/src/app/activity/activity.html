@@ -1,0 +1,94 @@
+<h1>Actividad del equipo</h1>
+<div class="filters">
+  <app-select
+    label="Persona"
+    [options]="peopleOptions()"
+    [value]="userId()"
+    [error]="people.error() ? 'No pudimos traer las personas.' : ''"
+    (valueChange)="filterBy({ userId: $event })"
+  />
+  <app-field
+    label="Desde"
+    type="date"
+    [value]="days().from"
+    (valueChange)="chooseDays({ from: $event })"
+  />
+  <app-field
+    label="Hasta"
+    type="date"
+    [value]="days().to"
+    (valueChange)="chooseDays({ to: $event })"
+  />
+  <app-select
+    label="Tipo"
+    [options]="typeOptions"
+    [value]="type()"
+    (valueChange)="filterBy({ type: $event })"
+  />
+</div>
+
+<!-- Always there: a screen reader only announces what changes inside it. -->
+<p class="problem" role="status">{{ problem() }}</p>
+<p class="only-read" role="status">{{ nothing() }}</p>
+@if (!problem()) {
+  <nav class="totals" aria-label="Cuántos hay de cada tipo">
+    @for (total of totals; track total.type) {
+      <a
+        routerLink="."
+        [queryParams]="{ type: total.type, page: null }"
+        queryParamsHandling="merge"
+        replaceUrl
+        [attr.aria-current]="type() === total.type ? 'true' : null"
+      >
+        <span>{{ types[total.type].many }}</span>&ngsp;<strong>{{
+          total.page.hasValue() ? total.page.value().page.totalElements : '-'
+        }}</strong>
+      </a>
+    }
+  </nav>
+  @if (activity.error()) {
+    <app-page-state kind="error" (retry)="activity.reload()" />
+  } @else if (list(); as list) {
+    @if (list.content.length) {
+      <table appDataTable [attr.aria-busy]="activity.isLoading()">
+        <thead>
+          <tr>
+            <th scope="col">Cuándo</th>
+            <th scope="col">Quién</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Qué hizo</th>
+            <th scope="col"><span class="only-read">Ver</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (done of list.content; track done.type + done.id) {
+            <tr>
+              <td>{{ when(done.createdAt) }}</td>
+              <td>{{ whoOf(done) }}</td>
+              <td>
+                <app-chip>{{ types[done.type].one }}</app-chip>
+              </td>
+              <td class="title">{{ whatOf(done) }}</td>
+              <td class="aside">
+                <a
+                  class="see"
+                  [routerLink]="[types[done.type].path, done.targetId]"
+                  [attr.aria-label]="'Ver: ' + whatOf(done)"
+                  >Ver</a
+                >
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <app-pager [page]="list.page" />
+    } @else {
+      <h2>{{ nothing() }}</h2>
+      @if (list.filtered) {
+        <a appButton="secondary" class="clear" routerLink=".">Limpiar filtros</a>
+      }
+    }
+  } @else {
+    <app-page-state kind="loading" />
+  }
+}

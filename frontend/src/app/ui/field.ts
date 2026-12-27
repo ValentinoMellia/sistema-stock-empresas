@@ -79,7 +79,7 @@ let created = 0;
 export class Field implements FormValueControl<string> {
   readonly label = input.required<string>();
   readonly value = model('');
-  readonly type = input<'text' | 'email' | 'password' | 'tel' | 'search'>('text');
+  readonly type = input<'text' | 'email' | 'password' | 'tel' | 'search' | 'date'>('text');
   readonly autocomplete = input<string>();
   /** Opens the numbers keyboard in a phone. */
   readonly numeric = input(false, { transform: booleanAttribute });

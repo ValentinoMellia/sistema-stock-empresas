@@ -307,4 +307,32 @@ describe('simulatedApi', () => {
       ...[403, 'COMPANY_DOES_NOT_SELL'],
     ]);
   });
+
+  it('shows the activity of the company to who can see it, and only theirs', async () => {
+    interface Row {
+      type: string;
+      user: string;
+      otherCompany: string | null;
+    }
+    const activity = async (params: Record<string, string> = {}) =>
+      (await firstValueFrom(http.get<{ content: Row[] }>('/api/v1/activity', { params }))).content;
+    await signIn('operador@distribuidora.example');
+    expect(await refused(activity())).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn('supervisor@distribuidora.example');
+    const rows = await activity();
+    expect(rows.find(({ user }) => user === 'Pedro Prueba')?.otherCompany).toBe(
+      'Kiosco La Esquina',
+    );
+    const mine = await activity({ userId: '2' });
+    expect(new Set(mine.map(({ user }) => user))).toEqual(new Set(['Martín Ficticio']));
+    // Somebody of another company is not a filter.
+    expect(await activity({ userId: '5' })).toEqual([]);
+    const long = { from: '2026-01-01T00:00:00Z', to: '2026-06-01T00:00:00Z' };
+    expect(await refused(activity(long))).toEqual([400, 'VALIDATION_ERROR']);
+
+    await signIn('admin@kiosco.example');
+    const theirs = await activity();
+    expect(theirs.map(({ user }) => user)).not.toContain('Rosa Inventada');
+  });
 });
