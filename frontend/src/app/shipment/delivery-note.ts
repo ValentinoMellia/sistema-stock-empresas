@@ -1,12 +1,13 @@
 import { DecimalPipe } from '@angular/common';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { doesNotExist } from '../core/api-error.model';
 import { dateText, moneyText } from '../core/formats';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { PageState } from '../ui/page-state';
-import { Shipment } from './shipment.model';
+import { Shipment, totalOf } from './shipment.model';
 
 /** What travels with the goods. Without the menu: it is to print, or to save as a PDF. */
 @Component({
@@ -59,7 +60,12 @@ import { Shipment } from './shipment.model';
         }
         <p class="sign">Firma de quien recibe</p>
         <div class="buttons">
-          <a appButton="secondary" [routerLink]="['/shipments', item.id]">Volver</a>
+          <a
+            appButton="secondary"
+            [routerLink]="['/shipments', item.id]"
+            queryParamsHandling="preserve"
+            >Volver</a
+          >
           <button appButton type="button" (click)="print()">Imprimir o guardar PDF</button>
         </div>
       }
@@ -105,16 +111,16 @@ export class DeliveryNote {
   protected readonly shipment = httpResource<Shipment>(
     () => `/api/v1/shipments/${encodeURIComponent(this.id())}`,
   );
-  protected readonly missing = computed(() =>
-    [400, 404].includes((this.shipment.error() as HttpErrorResponse | undefined)?.status ?? 0),
-  );
+  protected readonly missing = computed(() => doesNotExist(this.shipment.error()));
   /** Of what left: the total of the shipment goes down if less was received, and a note does not. */
-  protected readonly total = computed(() => {
-    const lines = this.shipment.value()?.lines ?? [];
-    return lines.some(({ unitPrice }) => unitPrice !== null)
-      ? lines.reduce((sum, line) => sum + (line.unitPrice ?? 0) * line.sentQuantity, 0)
-      : null;
-  });
+  protected readonly total = computed(() =>
+    totalOf(
+      (this.shipment.value()?.lines ?? []).map(({ unitPrice, sentQuantity }) => ({
+        price: unitPrice,
+        quantity: sentQuantity,
+      })),
+    ),
+  );
   protected readonly money = moneyText;
   protected readonly date = dateText;
 

@@ -30,6 +30,11 @@ li {
 }
 
 td app-field {
-  width: 120px;
+  width: 104px;
   margin-block: 4px;
+}
+
+/* With something wrong it takes the whole row, so the message can be read. */
+.answer app-field {
+  width: 200px;
 }

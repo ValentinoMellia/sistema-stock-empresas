@@ -84,5 +84,11 @@ export function stepsOf({ status, events }: Shipment): Step[] {
     : steps;
 }
 
+/** Only to explain it: the server does its own sums. Null if nothing has a price. */
+export const totalOf = (lines: { price: number | null; quantity: number }[]): number | null =>
+  lines.some(({ price }) => price !== null)
+    ? lines.reduce((total, { price, quantity }) => total + (price ?? 0) * quantity, 0)
+    : null;
+
 export const missingOf = ({ sentQuantity, receivedQuantity }: ShipmentLine): number =>
   sentQuantity - (receivedQuantity ?? sentQuantity);

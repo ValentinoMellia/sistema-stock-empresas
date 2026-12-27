@@ -1,6 +1,7 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Directive, computed, inject, input, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { mayBeDone } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { Product } from './product.model';
 
@@ -23,8 +24,7 @@ export abstract class ProductDialog {
   protected uncertain = false;
 
   protected explain(error: unknown): string {
-    const status = (error as HttpErrorResponse).status;
-    this.uncertain ||= !status || status >= 500;
+    this.uncertain ||= mayBeDone(error);
     return errorMessage(error);
   }
 

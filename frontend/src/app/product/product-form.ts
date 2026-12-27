@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import {
   Component,
   ElementRef,
@@ -22,7 +22,7 @@ import {
 } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiErrorOf } from '../core/api-error.model';
+import { apiErrorOf, doesNotExist } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { parseMoney } from '../core/formats';
@@ -67,10 +67,7 @@ export class ProductForm {
     this.saved.hasValue() ? this.saved.value() : undefined,
   );
   private readonly version = linkedSignal(() => this.product()?.version);
-  /** An address that is not a number gives a 400: for the person it is the same, it does not exist. */
-  protected readonly missing = computed(() =>
-    [400, 404].includes((this.saved.error() as HttpErrorResponse | undefined)?.status ?? 0),
-  );
+  protected readonly missing = computed(() => doesNotExist(this.saved.error()));
 
   /** Where the person came from. */
   protected readonly before = computed(() => (this.id() ? ['/stock', this.id()] : ['/stock']));

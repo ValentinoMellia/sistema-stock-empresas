@@ -1,10 +1,19 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Subject, debounceTime, firstValueFrom, map } from 'rxjs';
-import { apiErrorOf } from '../core/api-error.model';
+import { Subject, debounceTime, firstValueFrom } from 'rxjs';
 import { Company, companyType } from '../core/company';
 import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
@@ -23,12 +32,18 @@ import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
-import { Shipment } from './shipment.model';
+import { Shipment, totalOf } from './shipment.model';
 
 /** What was written for a product. It stays while the person searches others. */
 interface Chosen {
   product: Product;
   text: string;
+}
+
+interface Problem {
+  text: string;
+  /** It may be in another page of the list, so it can be taken out from the message. */
+  product?: Product;
 }
 
 /** Dispatches something that was agreed outside, such as by phone. */
@@ -66,13 +81,7 @@ export class NewShipment {
 
   protected readonly destination = signal<Company | null>(null);
   protected readonly typedCompany = new Subject<string>();
-  private readonly companyText = toSignal(
-    this.typedCompany.pipe(
-      debounceTime(300),
-      map((text) => text.trim()),
-    ),
-    { initialValue: '' },
-  );
+  private readonly companyText = signal('');
   protected readonly companies = httpResource<ListPage<Company>>(() =>
     this.companyText()
       ? { url: '/api/v1/companies', params: { q: this.companyText() } }
@@ -115,15 +124,40 @@ export class NewShipment {
     if (!lines.length) {
       return '';
     }
-    const total = lines.reduce((sum, line) => sum + line.quantity * (line.product.price ?? 0), 0);
+    const total = totalOf(
+      lines.map(({ product, quantity }) => ({ price: product.price, quantity })),
+    );
     const products = lines.length === 1 ? '1 producto' : `${lines.length} productos`;
-    return `${products}, ${unitsText(this.quantity())}. Total: ${moneyText(total)}`;
+    return (
+      `${products}, ${unitsText(this.quantity())}.` +
+      (total === null ? '' : ` Total: ${moneyText(total)}`)
+    );
   });
 
-  protected readonly error = signal('');
+  protected readonly found = computed(() => {
+    const found = this.companies.hasValue() ? this.companies.value() : undefined;
+    if (!found) {
+      return '';
+    }
+    if (!found.content.length) {
+      return 'No encontramos ninguna empresa con ese nombre.';
+    }
+    return found.page.totalPages > 1 ? 'Hay más. Escribí más letras para achicar la lista.' : '';
+  });
+
+  protected readonly problem = signal<Problem | null>(null);
   protected readonly asking = signal(false);
   private readonly key = new RequestKey();
   private created?: number;
+  private readonly injector = inject(Injector);
+  private readonly banner = viewChild('problem', { read: ElementRef<HTMLElement> });
+  private readonly companyField = viewChild<Field>('company');
+
+  constructor() {
+    this.typedCompany
+      .pipe(debounceTime(300), takeUntilDestroyed())
+      .subscribe((text) => this.companyText.set(text.trim()));
+  }
 
   protected textOf(product: Product): string {
     return this.chosen().get(product.id)?.text ?? '';
@@ -137,23 +171,36 @@ export class NewShipment {
     if (quantity === null) {
       return 'Escribí un número entero.';
     }
-    return quantity > product.available ? `Solo hay ${unitsText(product.available)}.` : '';
+    if (quantity <= product.available) {
+      return '';
+    }
+    return product.available ? `Solo hay ${unitsText(product.available)}.` : 'No queda ninguna.';
   }
 
   protected write(product: Product, text: string): void {
     this.chosen.update((chosen) => new Map(chosen).set(product.id, { product, text }));
   }
 
+  protected remove(product: Product): void {
+    this.chosen.update((chosen) => new Map([...chosen].filter(([id]) => id !== product.id)));
+    this.problem.set(null);
+  }
+
+  protected changeCompany(): void {
+    this.destination.set(null);
+    this.companyText.set('');
+    afterNextRender(() => this.companyField()?.focus(), { injector: this.injector });
+  }
+
   protected review(): void {
-    const wrong = this.latest().find(({ product, text }) => this.problemOf(product, text));
     if (!this.destination()) {
-      this.error.set('Elegí a quién le mandás.');
-    } else if (wrong) {
-      this.error.set(`Revisá la cantidad de «${wrong.product.name}».`);
+      this.complain({ text: 'Elegí a quién le mandás.' });
+    } else if (this.complainOfQuantity(this.latest())) {
+      return;
     } else if (!this.lines().length) {
-      this.error.set('Escribí la cantidad de al menos un producto.');
+      this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
     } else {
-      this.error.set('');
+      this.problem.set(null);
       this.asking.set(true);
     }
   }
@@ -163,23 +210,63 @@ export class NewShipment {
       destinationId: this.destination()!.id,
       lines: this.lines().map(({ product, quantity }) => ({ productId: product.id, quantity })),
     };
-    try {
-      const headers = this.key.headersFor(body);
-      const created = await firstValueFrom(
-        this.http.post<Shipment>('/api/v1/shipments', body, { headers }),
-      );
-      this.created = created.id;
-    } catch (error) {
-      if (apiErrorOf(error)?.code === 'NOT_ENOUGH_STOCK') {
-        this.products.reload();
-      }
-      throw error;
-    }
+    const headers = this.key.headersFor(body);
+    const created = await firstValueFrom(
+      this.http.post<Shipment>('/api/v1/shipments', body, { headers }),
+    );
+    this.created = created.id;
   };
+
+  /** Somebody took the stock meanwhile. Reads again what was chosen, to say which one is short. */
+  protected async outdated(message: string): Promise<void> {
+    try {
+      const latest = await Promise.all(
+        [...this.chosen().values()].map(async ({ product, text }) => ({
+          product: await firstValueFrom(this.http.get<Product>(`/api/v1/products/${product.id}`)),
+          text,
+        })),
+      );
+      this.chosen.set(new Map(latest.map((chosen) => [chosen.product.id, chosen])));
+      this.products.reload();
+      if (!this.complainOfQuantity(latest)) {
+        this.complain({ text: message });
+      }
+    } catch {
+      this.complain({ text: message });
+    }
+  }
+
+  protected close(uncertain: boolean): void {
+    this.asking.set(false);
+    if (uncertain) {
+      this.products.reload();
+      this.complain({
+        text: 'No sabemos si el envío salió. Fijate en Envíos antes de mandarlo de nuevo.',
+      });
+    }
+  }
+
+  private complainOfQuantity(chosen: Chosen[]): boolean {
+    const wrong = chosen.find(({ product, text }) => this.problemOf(product, text));
+    if (wrong) {
+      const { product, text } = wrong;
+      const problem = this.problemOf(product, text);
+      this.complain({
+        text: `«${product.name}»: ${problem[0].toLowerCase()}${problem.slice(1)}`,
+        product,
+      });
+    }
+    return !!wrong;
+  }
+
+  private complain(problem: Problem): void {
+    this.problem.set(problem);
+    afterNextRender(() => this.banner()?.nativeElement.focus(), { injector: this.injector });
+  }
 
   protected dispatched(): void {
     this.router.navigate(['/shipments', this.created], {
-      info: { notice: `Despachaste ${unitsText(this.quantity())}. Ya no están en tu stock.` },
+      info: { notice: `Despachaste ${unitsText(this.quantity())}. Ya se descontó de tu stock.` },
     });
   }
 }

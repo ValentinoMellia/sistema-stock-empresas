@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, output, signal } from '@angular/core';
 import {
   FormField,
@@ -8,7 +7,7 @@ import {
   maxLength,
   validate,
 } from '@angular/forms/signals';
-import { apiErrorOf } from '../core/api-error.model';
+import { apiErrorOf, mayBeDone } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { Banner } from './banner';
@@ -16,6 +15,9 @@ import { Button } from './button';
 import { Field } from './field';
 import { focusFirstError } from './forms';
 import { Modal } from './modal';
+
+/** What the screen showed is no longer true: it has to be read again before trying again. */
+const OUTDATED = ['VERSION_CONFLICT', 'INVALID_STATUS', 'NOT_ENOUGH_STOCK'];
 
 /**
  * Asks before doing something that others will see, and for the reason when there has to be one.
@@ -75,7 +77,6 @@ export class ActionDialog {
   readonly button = input.required<string>();
   /** The label of the reason. Without it, no reason is asked. */
   readonly reason = input('');
-  readonly optional = input(false);
   readonly run = input.required<(reason: string) => Promise<unknown>>();
 
   readonly done = output<void>();
@@ -91,7 +92,7 @@ export class ActionDialog {
     signal({ reason: '' }),
     (action) => {
       validate(action.reason, ({ value }) =>
-        this.reason() && !this.optional() && !value().trim()
+        this.reason() && !value().trim()
           ? { kind: 'required', message: 'Escribí el motivo.' }
           : undefined,
       );
@@ -105,13 +106,12 @@ export class ActionDialog {
     try {
       await this.run()(this.actionForm.reason().value().trim());
     } catch (error) {
-      if (['VERSION_CONFLICT', 'INVALID_STATUS'].includes(apiErrorOf(error)?.code ?? '')) {
+      if (OUTDATED.includes(apiErrorOf(error)?.code ?? '')) {
         this.open.set(false);
         this.outdated.emit(errorMessage(error));
         return undefined;
       }
-      const status = (error as HttpErrorResponse).status;
-      this.uncertain ||= !status || status >= 500;
+      this.uncertain ||= mayBeDone(error);
       const errors = serverErrors(this.actionForm, error);
       this.error.set(errors.length ? '' : errorMessage(error));
       return errors;

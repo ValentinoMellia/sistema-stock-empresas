@@ -38,6 +38,7 @@
             <td class="title">
               <a
                 [routerLink]="[shipment.id]"
+                queryParamsHandling="preserve"
                 [attr.aria-label]="shipment.otherCompany + ', envío ' + shipment.id"
                 >{{ shipment.otherCompany }}</a
               >

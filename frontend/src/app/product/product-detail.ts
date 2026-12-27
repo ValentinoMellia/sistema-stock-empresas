@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
 import {
   Component,
   ElementRef,
@@ -11,6 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { doesNotExist } from '../core/api-error.model';
 import { moneyText, whenText } from '../core/formats';
 import { Session } from '../core/session';
 import { ActionBar } from '../ui/action-bar';
@@ -18,7 +19,8 @@ import { Back } from '../ui/back';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
-import { PageInfo, Pager, pageNumber } from '../ui/pager';
+import { Pager, pageNumber } from '../ui/pager';
+import { ListPage } from '../ui/list-page';
 import { PageState } from '../ui/page-state';
 import { ChangePrice } from './change-price';
 import { ChangePublication } from './change-publication';
@@ -42,11 +44,6 @@ interface PriceChange {
   newPrice: number;
   user: string;
   createdAt: string;
-}
-
-interface Page<T> {
-  content: T[];
-  page: PageInfo;
 }
 
 type Dialog = 'in' | 'out' | 'correction' | 'price' | 'price-to-publish' | 'publication';
@@ -94,18 +91,15 @@ export class ProductDetail {
 
   private readonly address = computed(() => `/api/v1/products/${encodeURIComponent(this.id())}`);
   protected readonly product = httpResource<Product>(() => this.address());
-  protected readonly movements = httpResource<Page<Movement>>(() => ({
+  protected readonly movements = httpResource<ListPage<Movement>>(() => ({
     url: `${this.address()}/movements`,
     params: { page: this.movementsPage() - 1 },
   }));
-  protected readonly prices = httpResource<Page<PriceChange>>(() => ({
+  protected readonly prices = httpResource<ListPage<PriceChange>>(() => ({
     url: `${this.address()}/price-changes`,
     params: { page: this.pricesPage() - 1 },
   }));
-  /** An address that is not a number gives a 400: for the person it is the same, it does not exist. */
-  protected readonly missing = computed(() =>
-    [400, 404].includes((this.product.error() as HttpErrorResponse | undefined)?.status ?? 0),
-  );
+  protected readonly missing = computed(() => doesNotExist(this.product.error()));
 
   protected readonly notice = signal(
     (inject(Router).currentNavigation()?.extras.info as { notice?: string } | undefined)?.notice,

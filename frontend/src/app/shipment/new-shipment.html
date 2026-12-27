@@ -3,21 +3,26 @@
 @if (!sells()) {
   <app-banner tone="info" heading="Tu empresa no tiene activada la venta a otras." />
 } @else {
-  @if (error(); as error) {
-    <app-banner appTakeFocus tone="bad" [heading]="error" />
+  @if (problem(); as problem) {
+    <app-banner #problem tabindex="-1" tone="bad" [heading]="problem.text">
+      @if (problem.product; as product) {
+        <button appButton="secondary" type="button" (click)="remove(product)">
+          Quitar del envío
+        </button>
+      }
+    </app-banner>
   }
   @if (destination(); as company) {
-    <p class="destination">
+    <p class="destination" appTakeFocus>
       <span
         >Le mandás a <strong>{{ company.name }}</strong></span
       >
-      <button appButton="secondary" type="button" (click)="destination.set(null)">
-        Cambiar empresa
-      </button>
+      <button appButton="secondary" type="button" (click)="changeCompany()">Cambiar empresa</button>
     </p>
   } @else {
     <div class="company">
       <app-field
+        #company
         label="¿A quién le mandás?"
         help="Escribí el nombre o el CUIT."
         (valueChange)="typedCompany.next($event)"
@@ -40,11 +45,11 @@
                 Elegir
               </button>
             </li>
-          } @empty {
-            <li>No encontramos ninguna empresa con ese nombre.</li>
           }
         </ul>
       }
+      <!-- Always there: a screen reader only announces what changes inside it. -->
+      <p role="status">{{ found() }}</p>
     </div>
   }
 
@@ -53,7 +58,7 @@
     <app-page-state kind="error" (retry)="products.reload()" />
   } @else if (list(); as list) {
     @if (list.content.length) {
-      <table appDataTable class="with-quantity" [attr.aria-busy]="products.isLoading()">
+      <table appDataTable [attr.aria-busy]="products.isLoading()">
         <thead>
           <tr>
             <th scope="col">Código</th>
@@ -72,13 +77,14 @@
               <td class="number">
                 {{ product.price === null ? 'Sin precio' : money(product.price) }}
               </td>
-              <td class="aside">
+              @let wrong = problemOf(product);
+              <td [class]="wrong ? 'answer' : 'aside'">
                 <app-field
                   compact
                   numeric
                   [label]="'Cantidad de ' + product.name"
                   [value]="textOf(product)"
-                  [error]="problemOf(product)"
+                  [error]="wrong"
                   (valueChange)="write(product, $event)"
                 />
               </td>
@@ -102,7 +108,8 @@
       button="Despachar"
       [run]="dispatch"
       (done)="dispatched()"
-      (closed)="asking.set(false)"
+      (outdated)="outdated($event)"
+      (closed)="close($event)"
     >
       <ul>
         @for (line of lines(); track line.product.id) {

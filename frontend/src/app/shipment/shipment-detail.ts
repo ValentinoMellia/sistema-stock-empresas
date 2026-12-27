@@ -1,7 +1,8 @@
 import { DecimalPipe } from '@angular/common';
-import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { doesNotExist } from '../core/api-error.model';
 import { firstValueFrom } from 'rxjs';
 import { moneyText, unitsText } from '../core/formats';
 import { ActionBar } from '../ui/action-bar';
@@ -14,7 +15,7 @@ import { DataTable } from '../ui/data-table';
 import { PageState } from '../ui/page-state';
 import { TakeFocus } from '../ui/take-focus';
 import { Timeline } from '../ui/timeline';
-import { REASONS, STATUSES, Shipment, missingOf, stepsOf } from './shipment.model';
+import { REASONS, STATUSES, Shipment, missingOf, stepsOf, totalOf } from './shipment.model';
 
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
 
@@ -46,9 +47,7 @@ export class ShipmentDetail {
   private readonly current = computed(() =>
     this.shipment.hasValue() ? this.shipment.value() : undefined,
   );
-  protected readonly missing = computed(() =>
-    [400, 404].includes((this.shipment.error() as HttpErrorResponse | undefined)?.status ?? 0),
-  );
+  protected readonly missing = computed(() => doesNotExist(this.shipment.error()));
 
   protected readonly notice = signal(
     (inject(Router).currentNavigation()?.extras.info as { notice?: string } | undefined)?.notice,
@@ -79,7 +78,9 @@ export class ShipmentDetail {
     return {
       received: sum(lines.map((line) => line.receivedQuantity ?? 0)),
       back: sum(lines.map(missingOf)),
-      total: sum(lines.map((line) => (line.receivedQuantity ?? 0) * (line.unitPrice ?? 0))),
+      total: totalOf(
+        lines.map((line) => ({ price: line.unitPrice, quantity: line.receivedQuantity ?? 0 })),
+      ),
     };
   });
 

@@ -189,6 +189,9 @@ export const SHIPMENTS: Operation[] = [
       if (!destination || destination.id === company.id || !body.lines?.length) {
         throw wrong('destinationId', 'Elegí una empresa');
       }
+      if (destination.suspended) {
+        throw new Refusal(409, 'COMPANY_SUSPENDED');
+      }
       const wanted = body.lines.map((line: { productId: number; quantity: number }) => {
         const product = data.products.find(
           ({ id, companyId }) => id === line.productId && companyId === company.id,

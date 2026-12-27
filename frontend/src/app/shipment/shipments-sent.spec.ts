@@ -61,6 +61,22 @@ describe('The list of shipments', () => {
     expect(router.url).toBe('/shipments?side=received');
   });
 
+  it('goes back to the same place of the list', async () => {
+    const { asked, press, router, stable } = await openScreen(
+      ROUTES,
+      '/shipments?side=received&page=2',
+    );
+    (await asked('/api/v1/shipments')).flush(pageOf([SUMMARY]));
+    await stable();
+    press('Kiosco Don Pepe, envío 57');
+    (await asked('/api/v1/shipments/57')).flush(SENT);
+    await stable();
+    press('Envíos');
+    await asked('/api/v1/shipments');
+
+    expect(router.url).toBe('/shipments?side=received&page=2');
+  });
+
   it('shows a company that does not sell all of theirs, without tabs', async () => {
     const { asked, has } = await openScreen(ROUTES, '/shipments', { sells: false });
 
@@ -128,6 +144,7 @@ describe('A shipment, for who sends it', () => {
 
     expect(dialog()).toBeNull();
     expect(text()).toContain('Aceptaste la diferencia');
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
     expect(text()).toContain('Recibido');
   });
 
@@ -294,5 +311,78 @@ describe('A shipment without a purchase', () => {
     screen.press('Despachar');
     expect(screen.element().querySelector('[role=alert]')?.textContent).toContain('cantidad');
     expect(screen.dialog()).toBeNull();
+  });
+
+  it('warns that it may have left when the answer is lost', async () => {
+    const screen = await openNew();
+    const { asked, press, write, element, dialog, stable } = screen;
+    await choose(screen);
+    write('Cantidad de Gaseosa cola', '12');
+    press('Despachar');
+    press('Despachar');
+    (await asked('/api/v1/shipments', 'POST')).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(element().querySelector('[role=alert]')).toBeTruthy());
+    await stable();
+    press('Volver');
+    (await asked('/api/v1/products')).flush(pageOf(PRODUCTS));
+    await stable();
+    expect(dialog()).toBeNull();
+
+    const alert = element().querySelector('[role=alert]');
+    expect(alert?.textContent).toContain('No sabemos si el envío salió');
+    expect(document.activeElement).toBe(alert);
+  });
+
+  it('can go on without a product that was sold out meanwhile', async () => {
+    const screen = await openNew();
+    const { asked, press, write, element, dialog, text } = screen;
+    await choose(screen);
+    write('Cantidad de Gaseosa cola', '12');
+    write('Cantidad de Agua mineral', '6');
+    press('Despachar');
+    press('Despachar');
+    (await asked('/api/v1/shipments', 'POST')).flush({ code: 'NOT_ENOUGH_STOCK' }, CONFLICT);
+    (await asked('/api/v1/products/7')).flush({ ...PRODUCTS[0], stock: 0, available: 0 });
+    (await asked('/api/v1/products/8')).flush(PRODUCTS[1]);
+    (await asked('/api/v1/products')).flush(pageOf([PRODUCTS[1]]));
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent).toContain(
+        '«Gaseosa cola»: no queda ninguna',
+      ),
+    );
+    expect(dialog()).toBeNull();
+
+    press('Quitar del envío');
+    expect(text()).toContain('1 producto, 6 unidades');
+    press('Despachar');
+    expect(dialog()?.textContent).toContain('¿Despachar 6 unidades a La Esquina?');
+  });
+
+  it('does not say a total when nothing has a price', async () => {
+    const { asked, write, text, stable } = await openScreen(ROUTES, '/shipments/new');
+    (await asked('/api/v1/products')).flush(pageOf([product(9, 'Fiambre', 5, null)]));
+    await stable();
+    write('Cantidad de Fiambre', '2');
+
+    expect(text()).toContain('1 producto, 2 unidades');
+    expect(text()).not.toContain('Total');
+  });
+
+  it('is not for a company that does not sell', async () => {
+    const { text, has, server } = await openScreen(ROUTES, '/shipments/new', { sells: false });
+
+    expect(text()).toContain('no tiene activada la venta');
+    expect(has('Despachar')).toBe(false);
+    server.expectNone(() => true);
+  });
+
+  it('starts the search again when the company is changed', async () => {
+    const screen = await openNew();
+    await choose(screen);
+    screen.press('Cambiar empresa');
+    await screen.stable();
+
+    expect(screen.has('Elegir La Esquina')).toBe(false);
+    expect(document.activeElement).toBe(screen.box('¿A quién le mandás?'));
   });
 });
