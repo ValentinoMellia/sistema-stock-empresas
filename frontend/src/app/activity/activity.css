@@ -42,7 +42,12 @@
 @media (max-width: 767px) {
   .filters,
   .totals {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The date box of the browser does not get narrower by itself. */
+  .filters app-field {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .filters app-select {
