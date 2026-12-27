@@ -235,6 +235,126 @@ class RegistrationResendTest extends AbstractRegistrationTest {
 		assertThat(answers).allSatisfy(answer -> assertThat(answer.response().body()).doesNotContain(secrets));
 	}
 
+	@Test
+	void anUnconfirmedAccountFreesItsCuitAfterADayAndNotBefore() {
+		register(CUIT, PEDRO, PASSWORD);
+		clock.advance(Duration.ofHours(24).minusSeconds(1));
+		assertThat(register(CUIT, ANA, PASSWORD).error()).isEqualTo("409 CUIT_TAKEN");
+		assertThat(registered()).hasSize(1).first().asString().contains(PEDRO);
+		clock.advance(Duration.ofSeconds(1));
+
+		assertThat(register(CUIT, ANA, PASSWORD).status()).isEqualTo(202);
+
+		assertThat(registered()).hasSize(1).first().asString().contains(CUIT, ANA);
+		assertThat(count("company")).isEqualTo(2);
+		assertThat(browser.signIn(PEDRO, PASSWORD).error()).isEqualTo("401 BAD_CREDENTIALS");
+		assertThat(confirm(ANA, codeSentTo(ANA), PASSWORD).status()).isEqualTo(204);
+		// The new account has its own day.
+		assertThat(register(CUIT, "eva@prueba.example", PASSWORD).error()).isEqualTo("409 CUIT_TAKEN");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "UPDATE app_user SET email_confirmed_at = now()",
+			"UPDATE company SET suspended_at = now(), suspension_reason = 'Falta de pago'",
+			// Somebody else of the company confirmed.
+			"INSERT INTO app_user (company_id, name, email, phone, password_hash, role, email_confirmed_at) "
+					+ "SELECT id, 'Eva', 'eva@prueba.example', '3510000000', 'x', 'ADMIN', now() FROM company" })
+	void neverFreesTheCuitOfAConfirmedOrSuspendedAccount(String change) {
+		jdbc.update("DELETE FROM app_user");
+		jdbc.update("DELETE FROM company");
+		register(CUIT, PEDRO, PASSWORD);
+		jdbc.update(change);
+		var before = registered();
+		clock.advance(Duration.ofDays(365));
+
+		assertThat(register(CUIT, ANA, PASSWORD).error()).isEqualTo("409 CUIT_TAKEN");
+
+		assertThat(registered()).isEqualTo(before);
+	}
+
+	// Nothing is stored, so nothing is deleted either.
+	@Test
+	void aConfirmedEmailDoesNotFreeAnExpiredCuit() {
+		register(CUIT, PEDRO, PASSWORD);
+		clock.advance(Duration.ofHours(24));
+
+		assertThat(register(CUIT, EMAIL, PASSWORD).status()).isEqualTo(202);
+
+		assertThat(registered()).hasSize(1).first().asString().contains(PEDRO);
+		assertThat(lastMailTo(EMAIL)).startsWith("Ya tenés una cuenta");
+	}
+
+	@Test
+	void anUnconfirmedAccountCanMoveToAnExpiredCuit() {
+		register(CUIT, PEDRO, PASSWORD);
+		clock.advance(Duration.ofHours(24));
+		register(OTHER_CUIT, ANA, PASSWORD);
+		clock.advance(Duration.ofMinutes(1));
+
+		assertThat(register(CUIT, ANA, PASSWORD).status()).isEqualTo(202);
+
+		assertThat(registered()).hasSize(1).first().asString().contains(CUIT, ANA);
+		assertThat(count("company")).isEqualTo(2);
+	}
+
+	@Test
+	void keepsTheOwnerWhoConfirmsWhileSomeoneWaitsForTheCuit() {
+		register(CUIT, PEDRO, PASSWORD);
+		clock.advance(Duration.ofHours(24));
+
+		var answers = overlapping("UPDATE app_user SET email_confirmed_at = now() WHERE email = '" + PEDRO + "'",
+				() -> register(CUIT, ANA, PASSWORD));
+
+		assertThat(answers.getFirst().error()).isEqualTo("409 CUIT_TAKEN");
+		assertThat(registered()).hasSize(1).first().asString().contains(PEDRO).endsWith("|confirmed");
+	}
+
+	// Both wait for the same row, so either can win.
+	@Test
+	void theOwnerConfirmsOrSomeoneElseGetsTheCuitButNeverBoth() {
+		register(CUIT, PEDRO, PASSWORD);
+		clock.advance(Duration.ofHours(24));
+		resend(PEDRO);
+		String code = codeSentTo(PEDRO);
+
+		var answers = overlapping("SELECT id FROM app_user FOR UPDATE", () -> confirm(PEDRO, code, PASSWORD),
+				() -> register(CUIT, ANA, PASSWORD));
+
+		boolean confirmed = answers.getFirst().status() == 204;
+		assertThat(answers).extracting(Answer::status)
+			.containsExactlyElementsOf(confirmed ? List.of(204, 409) : List.of(401, 202));
+		assertThat(registered()).hasSize(1).first().asString().contains(confirmed ? PEDRO : ANA)
+			.endsWith(confirmed ? "|confirmed" : "|unconfirmed");
+		assertThat(count("company")).isEqualTo(2);
+	}
+
+	@Test
+	void onlyOneOfTwoSimultaneousClaimsGetsAnExpiredCuit() {
+		register(CUIT, PEDRO, PASSWORD);
+		clock.advance(Duration.ofHours(24));
+
+		var answers = overlapping("SELECT id FROM app_user FOR UPDATE", () -> register(CUIT, ANA, PASSWORD),
+				() -> register(CUIT, "eva@prueba.example", PASSWORD));
+
+		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(202, 409);
+		assertThat(registered()).hasSize(1).noneMatch(row -> row.contains(PEDRO));
+		assertThat(count("company")).isEqualTo(2);
+	}
+
+	// Each one needs the row of the other. Locking first its own would block both forever.
+	@Test
+	void twoExpiredAccountsCanSwapTheirCuits() {
+		register(CUIT, PEDRO, PASSWORD);
+		register(OTHER_CUIT, ANA, PASSWORD);
+		clock.advance(Duration.ofHours(24));
+
+		var answers = overlapping("SELECT id FROM app_user FOR UPDATE", () -> register(OTHER_CUIT, PEDRO, PASSWORD),
+				() -> register(CUIT, ANA, PASSWORD));
+
+		assertThat(answers).extracting(Answer::status).containsOnly(202);
+		assertThat(registered()).allMatch(row -> row.contains(PEDRO) ? row.contains(OTHER_CUIT) : row.contains(CUIT));
+	}
+
 	private Answer resend(String email) {
 		return browser.send("POST", RESEND, "{\"email\":\"%s\"}".formatted(email));
 	}

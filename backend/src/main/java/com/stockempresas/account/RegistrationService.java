@@ -2,7 +2,9 @@ package com.stockempresas.account;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -154,28 +156,36 @@ class RegistrationService {
 		var company = request.company();
 		var person = request.person();
 		users.waitForOtherRegistrationsOf(person.email());
-		Optional<AppUser> sameEmail = users.findByEmailForUpdate(person.email());
+		Instant now = clock.instant();
+		List<AppUser> found = users.findByEmailOrCuitForUpdate(person.email(), company.cuit());
+		Optional<AppUser> sameEmail = found.stream().filter(user -> user.email().equals(person.email())).findFirst();
 		Optional<AppUser> replaceable = sameEmail.filter(AppUser::waitsForConfirmation);
 
 		// Decided before looking at the email: a used CUIT answers the same for every email.
-		Optional<Long> cuitOwner = companies.findByCuit(company.cuit()).map(Company::id);
-		if (cuitOwner.isPresent() && !cuitOwner.equals(replaceable.map(user -> user.company().id()))) {
+		// Read after waiting for the locks: if someone else took the CUIT meanwhile, its people were not found above.
+		Optional<Company> cuitOwner = companies.findByCuit(company.cuit());
+		List<AppUser> ownerPeople = cuitOwner.map(owner -> found.stream().filter(user -> user.worksAt(owner.id())).toList())
+			.orElse(List.of());
+		boolean ownerCanBeReplaced = !ownerPeople.isEmpty()
+				&& ownerPeople.stream().allMatch(user -> user.expiredAt(now) || replaceable.filter(user::equals).isPresent());
+		if (cuitOwner.isPresent() && !ownerCanBeReplaced) {
 			throw new BusinessException(ErrorCode.CUIT_TAKEN);
 		}
 		if (sameEmail.isPresent() && replaceable.isEmpty()) {
 			log.info("Registration with the email of an account that stays. userId={}", sameEmail.get().id());
 			return Optional.empty();
 		}
-		replaceable.ifPresent(this::delete);
+		// Often the same account, when someone registers again with the same data.
+		delete(Stream.concat(replaceable.stream(), ownerPeople.stream()).distinct().toList());
 
 		AppUser admin = users.save(new AppUser(companies.save(new Company(company.name(), company.cuit(), company.type())),
-				person.name(), person.email(), person.phone(), passwordHash, Role.ADMIN));
+				person.name(), person.email(), person.phone(), passwordHash, Role.ADMIN, now));
 		return Optional.of(admin.id());
 	}
 
-	private void delete(AppUser unconfirmed) {
-		users.delete(unconfirmed);
-		companies.delete(unconfirmed.company());
+	private void delete(List<AppUser> unconfirmed) {
+		unconfirmed.forEach(users::delete);
+		unconfirmed.forEach(user -> companies.delete(user.company()));
 		// By itself Hibernate inserts before deleting, and the CUIT or the email would be repeated.
 		users.flush();
 	}
