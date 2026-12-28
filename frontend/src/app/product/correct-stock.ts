@@ -86,7 +86,10 @@ export class CorrectStock extends ProductDialog {
     (correction) => {
       required(correction.newStock, { message: 'Escribí cuántas hay.' });
       validate(correction.newStock, ({ value }) => {
-        const message = value().trim() && this.problem(wholeNumber(value()));
+        // Only spaces: "required" takes them as written.
+        const message = value().trim()
+          ? this.problem(wholeNumber(value()))
+          : value() && 'Escribí cuántas hay.';
         return message ? { kind: 'stock', message } : undefined;
       });
       validate(correction.reason, ({ value }) =>

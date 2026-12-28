@@ -83,7 +83,10 @@ export class MoveStock extends ProductDialog {
     (move) => {
       required(move.quantity, { message: 'Escribí cuántas.' });
       validate(move.quantity, ({ value }) => {
-        const message = value().trim() && this.problem(wholeNumber(value()));
+        // Only spaces: "required" takes them as written.
+        const message = value().trim()
+          ? this.problem(wholeNumber(value()))
+          : value() && 'Escribí cuántas.';
         return message ? { kind: 'quantity', message } : undefined;
       });
       maxLength(move.reason, 500, { message: 'Puede tener hasta 500 caracteres.' });

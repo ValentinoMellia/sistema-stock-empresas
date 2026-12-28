@@ -270,6 +270,24 @@ describe('ProductDetail', () => {
     server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
   });
 
+  it.each([
+    ['Corregir stock', '¿Cuántas hay', 'Corregir stock', 'Escribí cuántas hay.'],
+    ['Registrar entrada', 'Cantidad', 'Sumar', 'Escribí cuántas.'],
+    ['Cambiar precio', 'Precio nuevo', 'Guardar precio', 'Escribí el precio.'],
+  ])('takes only spaces in %s as nothing written', async (open, label, send, message) => {
+    const { server, press, write, box, stable } = await openProduct();
+    await press(open);
+    write(label, '   ');
+    if (open === 'Corregir stock') {
+      write('Motivo', 'Recuento');
+    }
+    await press(send);
+    await stable();
+
+    expect(box(label).closest('app-field')?.textContent).toContain(message);
+    server.expectNone((request) => request.method !== 'GET');
+  });
+
   it('changes the price', async () => {
     const { server, press, write, dialog, refresh } = await openProduct();
     await press('Cambiar precio');

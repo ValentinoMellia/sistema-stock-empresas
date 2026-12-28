@@ -97,10 +97,11 @@ export class ChangePrice extends ProductDialog {
     (change) => {
       required(change.price, { message: 'Escribí el precio.' });
       validate(change.price, ({ value }) => {
-        const message =
-          value().trim() &&
-          (priceProblem(value()) ||
-            (parseMoney(value()) === this.product().price ? 'Es el precio que ya tiene.' : ''));
+        // Only spaces: "required" takes them as written.
+        const message = value().trim()
+          ? priceProblem(value()) ||
+            (parseMoney(value()) === this.product().price ? 'Es el precio que ya tiene.' : '')
+          : value() && 'Escribí el precio.';
         return message ? { kind: 'price', message } : undefined;
       });
     },
