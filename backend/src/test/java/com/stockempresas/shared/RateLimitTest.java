@@ -297,7 +297,7 @@ class RateLimitTest {
 			browser.signIn(EMAIL, PASSWORD);
 
 			List<Integer> statuses;
-			try (var threads = Executors.newFixedThreadPool(200)) {
+			try (var threads = Executors.newFixedThreadPool(50)) {
 				var requests = Collections.nCopies(200, (Callable<Integer>) () -> browser.get(SESSION).status());
 				statuses = threads.invokeAll(requests).stream().map(Future::resultNow).toList();
 			}
