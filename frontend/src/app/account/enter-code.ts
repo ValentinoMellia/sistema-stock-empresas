@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import {
   FormField,
@@ -192,7 +192,7 @@ export class EnterCode {
           : 'Te mandamos otro código. El anterior ya no sirve.',
       );
     } catch (error) {
-      this.error.set(errorMessage(error));
+      this.error.set(waitForAnotherCode(error) ?? errorMessage(error));
     } finally {
       this.resending.set(false);
     }
@@ -202,6 +202,19 @@ export class EnterCode {
     this.error.set('');
     this.notice.set('');
   }
+}
+
+/** The limit of codes can ask for almost an hour: "a moment" would not be true. */
+function waitForAnotherCode(error: unknown): string | undefined {
+  if (apiErrorOf(error)?.code !== 'TOO_MANY_REQUESTS') {
+    return undefined;
+  }
+  const seconds = Number((error as HttpErrorResponse).headers.get('Retry-After'));
+  if (!(seconds > 0)) {
+    return undefined;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `Podés pedir otro código en ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`;
 }
 
 /** In the mail it may be written in two groups. */
