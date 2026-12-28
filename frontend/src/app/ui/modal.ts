@@ -2,11 +2,13 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  afterNextRender,
   afterRenderEffect,
   inject,
   input,
   model,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 
@@ -30,6 +32,9 @@ let created = 0;
       <ng-content />
       <div class="actions"><ng-content select="[actions]" /></div>
     </dialog>
+    @if (leaving()) {
+      <div class="shield" (mousedown)="$event.preventDefault()"></div>
+    }
   `,
   styles: `
     dialog {
@@ -39,7 +44,7 @@ let created = 0;
       border-radius: var(--radius);
       color: var(--ink);
       box-shadow: 0 16px 40px rgb(31 29 29 / 25%);
-      /* This is how it leaves: what is closed, or closing, cannot be touched. */
+      /* This is how it leaves: nothing inside what is closed, or closing, can be touched. */
       opacity: 0;
       transform: translateY(12px);
       pointer-events: none;
@@ -48,6 +53,13 @@ let created = 0;
         transform 150ms ease-in,
         overlay 150ms allow-discrete,
         display 150ms allow-discrete;
+    }
+    /* A closed dialog gets no clicks, whatever its style says, and neither does its backdrop:
+       while it leaves, this keeps them from reaching the screen behind. */
+    .shield {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
     }
     dialog::backdrop {
       background-color: transparent;
@@ -119,8 +131,16 @@ export class Modal {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly destroyed = inject(DestroyRef);
   private exits = 0;
+  protected readonly leaving = signal(false);
 
   constructor() {
+    // Closing moves the focus away from a box, which would mark it as left by the person and show
+    // its error while it fades. It is stopped on the way down, before it gets to the box.
+    afterNextRender(() => {
+      const dialog = this.dialog().nativeElement;
+      const stopWhenClosed = (blur: Event) => !dialog.open && blur.stopPropagation();
+      dialog.addEventListener('blur', stopWhenClosed, { capture: true });
+    });
     afterRenderEffect(() => {
       const dialog = this.dialog().nativeElement;
       if (this.open() && !dialog.open) {
@@ -145,10 +165,16 @@ export class Modal {
     // jsdom does not animate, and with reduced motion there is nothing to wait for.
     const animations = dialog.getAnimations?.({ subtree: true }) ?? [];
     if (animations.length) {
+      this.leaving.set(true);
       await Promise.allSettled(animations.map((animation) => animation.finished));
     }
-    // Meanwhile the screen may be gone, or the dialog may be open or closing again.
-    if (!this.destroyed.destroyed && !dialog.open && exit === this.exits) {
+    // Meanwhile the screen may be gone, or the dialog may be closing again.
+    if (this.destroyed.destroyed || exit !== this.exits) {
+      return;
+    }
+    this.leaving.set(false);
+    // It may have been opened again.
+    if (!dialog.open) {
       this.closed.emit();
     }
   }

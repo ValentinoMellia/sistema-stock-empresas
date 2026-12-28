@@ -79,6 +79,41 @@ describe('Modal', () => {
     expect(await escape()).toBe(true);
   });
 
+  it('lets a box know that the person left it only while it is open', async () => {
+    const { dialog } = await createModal(true);
+    const box = document.createElement('input');
+    const left = vi.fn();
+    box.addEventListener('blur', left);
+    dialog.append(box);
+
+    box.dispatchEvent(new FocusEvent('blur'));
+    expect(left).toHaveBeenCalledTimes(1);
+
+    // The browser takes [open] away before it moves the focus out of the dialog.
+    dialog.close();
+    box.dispatchEvent(new FocusEvent('blur'));
+    expect(left).toHaveBeenCalledTimes(1);
+  });
+
+  it('covers the screen behind only while it is leaving', async () => {
+    const { fixture, dialog } = await createModal(true);
+    const leave = animate(dialog);
+    const shield = () => fixture.nativeElement.querySelector('.shield') as HTMLElement | null;
+    expect(shield()).toBeNull();
+
+    dialog.close();
+    await fixture.whenStable();
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    shield()!.dispatchEvent(press);
+    // Without this, a click there would take the focus away from the button that opened it.
+    expect(press.defaultPrevented).toBe(true);
+
+    leave.finish();
+    await settle();
+    await fixture.whenStable();
+    expect(shield()).toBeNull();
+  });
+
   it('is named by its heading', async () => {
     const { dialog } = await createModal(true);
 
