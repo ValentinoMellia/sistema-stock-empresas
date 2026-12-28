@@ -11,4 +11,11 @@ record CatalogChanged(Product product, CatalogChangeType type, BigDecimal oldPri
 		return new CatalogChanged(product, CatalogChangeType.PRICE, oldPrice, product.price(), product.published(), userId);
 	}
 
+	/** Both are for other companies: what is offered now, with its price, or that it is not offered any more. */
+	static CatalogChanged publication(Product product, Long userId) {
+		return product.published()
+				? new CatalogChanged(product, CatalogChangeType.PUBLISHED, null, product.price(), true, userId)
+				: new CatalogChanged(product, CatalogChangeType.WITHDRAWN, null, null, true, userId);
+	}
+
 }

@@ -91,6 +91,21 @@ class ProductService {
 		return product;
 	}
 
+	/** Whoever stopped selling can still stop offering, so only publishing asks for it. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	Product changePublication(SignedInUser user, Long id, ChangePublicationRequest request) {
+		if (request.published()) {
+			user.requireSelling();
+		}
+		Product product = lock(user, id, request.version());
+		if (product.changePublication(request.published())) {
+			flush();
+			events.publishEvent(CatalogChanged.publication(product, user.id()));
+		}
+		return product;
+	}
+
 	/**
 	 * The lock is the first read of the product. The version alone is not enough: a sale does not
 	 * change it, so saving a product read before the sale would bring the old stock back.

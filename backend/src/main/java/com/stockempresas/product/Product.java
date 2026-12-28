@@ -85,6 +85,18 @@ class Product {
 		return true;
 	}
 
+	/** Returns false if it was already like that. */
+	boolean changePublication(boolean publish) {
+		if (publish == published) {
+			return false;
+		}
+		if (publish && price == null) {
+			throw new BusinessException(ErrorCode.PRICE_REQUIRED);
+		}
+		published = publish;
+		return true;
+	}
+
 	void receive(int quantity) {
 		if (quantity > MAX_STOCK - stock) {
 			throw new InvalidFieldException("quantity", "El stock puede llegar hasta 1.000.000.000");
