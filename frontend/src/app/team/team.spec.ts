@@ -308,4 +308,26 @@ describe('Team', () => {
     const focused = [...dialog()!.querySelectorAll<HTMLInputElement>('[autofocus]')];
     expect(focused.map((input) => input.value)).toEqual(['ADMIN']);
   });
+
+  it.each([
+    ['page', 0, '/team?invitations=1'],
+    ['invitations', 1, '/team?page=1'],
+  ])('offers the way back from a %s that is not there', async (param, list, back) => {
+    const { router, press, asked, text, element, stable } = await openTeam();
+    const other = param === 'page' ? 'invitations' : 'page';
+    router.navigateByUrl(`/team?${other}=1&${param}=9`);
+    (await asked(list ? '/api/v1/invitations' : '/api/v1/users')).flush({
+      content: [],
+      page: { number: 8, size: 20, totalElements: 28, totalPages: 2 },
+    });
+    await stable();
+    const pager = () => element().querySelectorAll('app-pager')[list];
+    expect(pager().textContent).toContain('No queda nada en esta página');
+    expect(text()).not.toContain('a 28 de 28');
+    expect(text()).not.toContain('Página 9 de 2');
+
+    press('Ver la primera página');
+    await vi.waitFor(() => expect(router.url).toBe(back));
+    expect(pager().contains(document.activeElement)).toBe(true);
+  });
 });

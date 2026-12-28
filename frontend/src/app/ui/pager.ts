@@ -23,10 +23,21 @@ export const pageNumber = (value: string | undefined) =>
   selector: 'app-pager',
   imports: [DecimalPipe, Icon, RouterLink],
   template: `
-    <p role="status">
-      {{ first() | number }} a {{ last() | number }} de {{ page().totalElements | number }}
+    <p #status role="status" tabindex="-1">
+      @if (past()) {
+        No queda nada en esta página.
+        <a
+          routerLink="."
+          [queryParams]="start()"
+          queryParamsHandling="merge"
+          (click)="status.focus()"
+          >Ver la primera página</a
+        >
+      } @else {
+        {{ first() | number }} a {{ last() | number }} de {{ page().totalElements | number }}
+      }
     </p>
-    @if (page().totalPages > 1) {
+    @if (page().totalPages > 1 && !past()) {
       <nav aria-label="Páginas">
         @if (page().number > 0) {
           <a
@@ -73,7 +84,7 @@ export const pageNumber = (value: string | undefined) =>
       display: flex;
       align-items: center;
     }
-    a {
+    nav a {
       display: grid;
       place-items: center;
       width: var(--touch);
@@ -87,6 +98,11 @@ export class Pager {
   /** Its name in the address, for a screen with more than one list. */
   readonly param = input('page');
 
+  /** The address asks for a page after the last one. */
+  protected readonly past = computed(
+    () => this.page().number > 0 && this.page().number >= this.page().totalPages,
+  );
+  protected readonly start = computed(() => ({ [this.param()]: null }));
   protected readonly previous = computed(() => ({
     [this.param()]: this.page().number > 1 ? this.page().number : null,
   }));
