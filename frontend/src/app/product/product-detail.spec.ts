@@ -134,6 +134,20 @@ async function openProduct(
   };
 }
 
+/** Lets the screen ask for what it is going to ask. Waiting to be stable would wait for the answer. */
+const askedByNow = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** jsdom does not animate: the dialog takes to leave what the test decides, as in a browser. */
+function slowExit(dialog: HTMLDialogElement): () => Promise<void> {
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  dialog.getAnimations = () => [{ finished } as unknown as Animation];
+  return async () => {
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+}
+
 describe('ProductDetail', () => {
   it('shows the product, its movements and its old prices', async () => {
     const { element } = await openProduct();
@@ -420,5 +434,55 @@ describe('ProductDetail', () => {
     write('Precio nuevo', 'abc');
 
     expect(box('Precio nuevo').closest('app-field')?.textContent).toContain('1.650,50');
+  });
+
+  it('reads again after a change only when the dialog is out of sight, and once', async () => {
+    const { server, press, write, dialog, refresh, stable } = await openProduct();
+    const product = { method: 'GET', url: '/api/v1/products/7' };
+    await press('Cambiar precio');
+    write('Precio nuevo', '1650');
+    await press('Guardar precio');
+    const leave = slowExit(dialog()!);
+    server
+      .expectOne({ method: 'PUT', url: '/api/v1/products/7/price' })
+      .flush({ ...COLA, price: 1650, version: 5 });
+    await askedByNow();
+
+    // With the new price it would say in red that it already is the price.
+    server.expectNone(product);
+    expect(dialog()?.querySelector('[aria-invalid]')).toBeNull();
+
+    await leave();
+    await refresh({ price: 1650, version: 5 });
+    server.expectNone(product);
+    expect(dialog()).toBeNull();
+  });
+
+  it('does not bring back a used dialog when reading again fails', async () => {
+    const { server, press, write, dialog, stable, element } = await openProduct();
+    const failReading = async () => {
+      await askedByNow();
+      server
+        .match({ method: 'GET', url: '/api/v1/products/7' })
+        .forEach((request) => request.error(new ProgressEvent('error')));
+      await askedByNow();
+    };
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    await press('Descontar 6');
+    const leave = slowExit(dialog()!);
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/movements' })
+      .flush(MOVEMENT, CREATED);
+    await failReading();
+    await leave();
+    await failReading();
+
+    await press('Probar de nuevo');
+    await vi.waitFor(() => server.expectOne('/api/v1/products/7').flush(COLA));
+    await askedByNow();
+
+    expect(element().querySelector('dl')).toBeTruthy();
+    expect(dialog()).toBeNull();
   });
 });

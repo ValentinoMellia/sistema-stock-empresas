@@ -28,6 +28,29 @@ const ON_ITS_WAY = {
 };
 const CLOSED = { ...ON_ITS_WAY, status: 'RECEIVED', actions: [], version: 4 };
 
+/** Lets the screen ask for what it is going to ask. Waiting to be stable would wait for the answer. */
+const askedByNow = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** jsdom does not animate: the dialog takes to leave what the test decides, as in a browser. */
+function slowExit(dialog: HTMLDialogElement): () => Promise<void> {
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  dialog.getAnimations = () => [{ finished } as unknown as Animation];
+  return async () => {
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+}
+
+/** The answer to reading again is lost, if something was asked. */
+async function failReading(screen: Awaited<ReturnType<typeof open>>) {
+  await askedByNow();
+  screen.server
+    .match('/api/v1/shipments/57')
+    .forEach((request) => request.error(new ProgressEvent('error')));
+  await screen.stable();
+}
+
 async function open(address: string, shipment: object = ON_ITS_WAY) {
   const screen = await openScreen(ROUTES, address, KIOSK);
   (await screen.asked('/api/v1/shipments/57')).flush(shipment);
@@ -84,6 +107,47 @@ describe('A shipment, for who receives it', () => {
 
     expect(element().querySelector('[role=alert]')?.textContent).toContain('Mirá cómo quedó');
     expect(has('Rechazar todo')).toBe(false);
+  });
+
+  it('reads again after rejecting only when the dialog is out of sight, and once', async () => {
+    const { press, write, asked, server, dialog, stable } = await open('/shipments/57');
+    press('Rechazar todo');
+    write('Motivo', 'Llegó en mal estado');
+    press('Rechazar el envío');
+    const request = await asked('/api/v1/shipments/57/reject', 'POST');
+    const leave = slowExit(dialog()!);
+    request.flush({});
+    await askedByNow();
+    server.expectNone('/api/v1/shipments/57');
+
+    await leave();
+    (await asked('/api/v1/shipments/57')).flush({ ...ON_ITS_WAY, status: 'REJECTED', actions: [] });
+    await stable();
+    server.expectNone('/api/v1/shipments/57');
+    expect(dialog()).toBeNull();
+  });
+
+  it.each([
+    ['rejected', 200],
+    ['changed by another person', 409],
+  ])('does not bring back the dialog when %s and reading again fails', async (_, status) => {
+    const screen = await open('/shipments/57');
+    const { press, write, asked, dialog, stable } = screen;
+    press('Rechazar todo');
+    write('Motivo', 'Llegó en mal estado');
+    press('Rechazar el envío');
+    const request = await asked('/api/v1/shipments/57/reject', 'POST');
+    const leave = slowExit(dialog()!);
+    request.flush(status === 200 ? {} : { code: 'INVALID_STATUS' }, { status, statusText: 'x' });
+    await failReading(screen);
+    await leave();
+    await failReading(screen);
+
+    press('Probar de nuevo');
+    (await asked('/api/v1/shipments/57')).flush(ON_ITS_WAY);
+    await stable();
+
+    expect(dialog()).toBeNull();
   });
 
   it('says why they are asked to count again', async () => {
@@ -194,6 +258,28 @@ describe('Counting what arrived', () => {
     await stable();
     expect(text()).toContain('Tu stock no cambia hasta que');
     expect(box('Cuántas')).toBeNull();
+  });
+
+  it('does not bring back the dialog when another person counted and reading fails', async () => {
+    const screen = await open('/shipments/57/count');
+    const { press, write, asked, dialog, server, stable } = screen;
+    write('Cuántas llegaron de Alfajor', '24');
+    write('Cuántas llegaron de Gaseosa', '10');
+    press('Revisar lo contado');
+    press('Recibir y sumar');
+    const request = await asked(COUNT, 'POST');
+    const leave = slowExit(dialog()!);
+    request.flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    await askedByNow();
+    server.expectNone('/api/v1/shipments/57');
+    await leave();
+    await failReading(screen);
+
+    press('Probar de nuevo');
+    (await asked('/api/v1/shipments/57')).flush(ON_ITS_WAY);
+    await stable();
+
+    expect(dialog()).toBeNull();
   });
 
   it('keeps what was counted when going back to count', async () => {
