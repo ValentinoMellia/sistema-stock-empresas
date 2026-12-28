@@ -107,6 +107,16 @@ class StockCorrectionTest extends AbstractApiTest {
 	}
 
 	@Test
+	void looksAtTheVersionBeforeWhatIsReserved() {
+		jdbc.update("UPDATE product SET reserved = 10, version = 5");
+
+		assertThat(correct(KEY, correction(9, 30, 4)).error()).isEqualTo("409 VERSION_CONFLICT");
+
+		assertThat(products()).containsExactly("G-225|30|10|5");
+		assertThat(quantities()).isEmpty();
+	}
+
+	@Test
 	void letsOnlyOneOfTwoSimultaneousCorrectionsIn() {
 		var answers = overlapping("SELECT id FROM product FOR UPDATE", () -> correct(newKey(), TWO_BROKEN),
 				() -> correct(newKey(), TWO_BROKEN));
