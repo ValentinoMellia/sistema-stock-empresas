@@ -156,12 +156,12 @@ describe('ProductDetail', () => {
     const { element } = await openProduct();
 
     const text = element().textContent;
-    ['Gaseosa cola', 'G-225', '300', '290', '$ 1.500', 'Publicado'].forEach((part) =>
+    ['Gaseosa cola', 'G-225', '300', '290', '$\u00a01.500', 'Publicado'].forEach((part) =>
       expect(text).toContain(part),
     );
     expect(text).toContain('Corrección: rotura');
     expect(text).toContain('Nora Díaz');
-    expect(text).toContain('$ 1.350');
+    expect(text).toContain('$\u00a01.350');
   });
 
   it.each([
@@ -436,7 +436,7 @@ describe('ProductDetail', () => {
     await refresh({ price: 1700, version: 5 });
     await stable();
 
-    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain('$ 1.700');
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain('$\u00a01.700');
     expect(box('Precio nuevo').value).toBe('1650');
     expect(has('Guardar precio')).toBe(false);
 
@@ -577,7 +577,7 @@ describe('ProductDetail', () => {
     await refresh({ published: false, price: 1700, version: 5 });
     await stable();
 
-    expect(dialog()?.textContent).toContain('$ 1.700');
+    expect(dialog()?.textContent).toContain('$\u00a01.700');
     expect(document.activeElement?.tagName).toBe('APP-BANNER');
     await press('Entendido');
     await stable();
