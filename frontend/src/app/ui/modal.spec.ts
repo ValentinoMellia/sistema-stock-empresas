@@ -61,6 +61,24 @@ describe('Modal', () => {
     expect(open()).toBe(false);
   });
 
+  it('lets Escape close it, unless it is saving', async () => {
+    const busy = signal(false);
+    const fixture = TestBed.createComponent(Modal, {
+      bindings: [inputBinding('heading', () => 'Cargando'), inputBinding('busy', busy)],
+    });
+    const escape = async () => {
+      await fixture.whenStable();
+      const cancel = new Event('cancel', { cancelable: true });
+      fixture.nativeElement.querySelector('dialog').dispatchEvent(cancel);
+      return cancel.defaultPrevented;
+    };
+
+    expect(await escape()).toBe(false);
+
+    busy.set(true);
+    expect(await escape()).toBe(true);
+  });
+
   it('is named by its heading', async () => {
     const { dialog } = await createModal(true);
 

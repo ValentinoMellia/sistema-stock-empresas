@@ -23,7 +23,7 @@ let created = 0;
       #dialog
       [attr.aria-labelledby]="headingId"
       [attr.closedby]="busy() ? 'none' : null"
-      (cancel)="busy() && $event.preventDefault()"
+      (cancel)="keepWhileBusy($event)"
       (close)="leave(dialog)"
     >
       <h2 [id]="headingId">{{ heading() }}</h2>
@@ -129,6 +129,13 @@ export class Modal {
         dialog.close();
       }
     });
+  }
+
+  /** In the template it would answer "false", which for Angular also means "do not close". */
+  protected keepWhileBusy(escape: Event): void {
+    if (this.busy()) {
+      escape.preventDefault();
+    }
   }
 
   /** The screen removes it when told: it is told after the exit, or it would not be seen. */
