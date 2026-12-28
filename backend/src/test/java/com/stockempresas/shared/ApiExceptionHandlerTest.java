@@ -110,6 +110,24 @@ class ApiExceptionHandlerTest {
 		assertThat(body.toString()).doesNotContain("java", "zzz");
 	}
 
+	// The name is the one Bean Validation gives: the last case has the right type and a wrong value.
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', textBlock = """
+			number;            {"number":"zzz"}
+			company.type;      {"company":{"type":"zzz"}}
+			company.type;      {"company":{"type":{"zzz":1}}}
+			lines[1].quantity; {"lines":[{"quantity":1},{"quantity":"zzz"}]}
+			lines[1];          {"lines":[{"quantity":1},"zzz"]}
+			lines[1].quantity; {"lines":[{"quantity":1},{"quantity":-98765}]}
+			""")
+	void namesTheWholePathOfAWrongField(String field, String json) {
+		var body = assertProblem(post("/test/orders", json), HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+
+		assertThat(body.get("errors")).asInstanceOf(LIST).extracting(error -> ((Map<?, ?>) error).get("field"))
+			.isEqualTo(List.of(field));
+		assertThat(body.toString()).doesNotContain("zzz", "-98765", "java");
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "[]", "5", "" })
 	void namesNoFieldWhenTheWholeJsonIsWrong(String json) {
@@ -198,7 +216,11 @@ class ApiExceptionHandlerTest {
 	}
 
 	private MvcTestResult post(String json) {
-		return mvc.post().uri("/test/products").with(csrf())
+		return post("/test/products", json);
+	}
+
+	private MvcTestResult post(String uri, String json) {
+		return mvc.post().uri(uri).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content(json).exchange();
 	}
 
@@ -258,6 +280,19 @@ class ApiExceptionHandlerTest {
 
 		@PostMapping("/test/products")
 		void create(@Valid @RequestBody Product product) {
+		}
+
+		@PostMapping("/test/orders")
+		void order(@Valid @RequestBody Order order) {
+		}
+
+		record Order(Integer number, Company company, List<@Valid Line> lines) {
+		}
+
+		record Company(Status type) {
+		}
+
+		record Line(@Positive(message = "Tiene que ser mayor a cero") int quantity) {
 		}
 
 		record Filter(int page, Status status) {

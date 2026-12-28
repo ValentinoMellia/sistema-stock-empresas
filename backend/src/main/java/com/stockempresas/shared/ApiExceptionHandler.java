@@ -128,8 +128,22 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		// InputCoercionException is a number that does not fit, such as 99999999999.
 		String field = ex.getCause() instanceof JacksonException wrong && !wrong.getPath().isEmpty()
 				&& (wrong instanceof DatabindException || wrong instanceof InputCoercionException)
-						? wrong.getPath().getFirst().getPropertyName() : null;
+						? fieldName(wrong.getPath()) : null;
 		return sendWrongField(ex, field, INVALID_VALUE, headers, status, request);
+	}
+
+	/** The whole path, written as Bean Validation does: "company.type" or "lines[0].quantity". */
+	private String fieldName(List<JacksonException.Reference> path) {
+		StringBuilder name = new StringBuilder();
+		for (var step : path) {
+			if (step.getPropertyName() == null) {
+				name.append("[").append(step.getIndex()).append("]");
+			}
+			else {
+				name.append(name.isEmpty() ? "" : ".").append(step.getPropertyName());
+			}
+		}
+		return name.toString();
 	}
 
 	private ResponseEntity<Object> sendWrongField(Exception ex, String field, String message, HttpHeaders headers,
