@@ -182,6 +182,16 @@ describe('Making a purchase', () => {
     await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
   });
 
+  it('says that the supplier is not there when the search cannot find it', async () => {
+    const { write, asked, text, has } = await openCatalog();
+    write('Buscar por nombre', 'cola');
+    (await asked('/api/v1/companies/1/catalog')).flush({ code: 'NOT_FOUND' }, NOT_FOUND);
+
+    await vi.waitFor(() => expect(text()).toContain('No encontramos lo que buscás.'));
+    expect(has('Probar de nuevo')).toBe(false);
+    expect(has('Revisar pedido')).toBe(false);
+  });
+
   it('keeps what was chosen when going back to the catalog', async () => {
     const { press, box, stable } = await openReview();
     press('Seguir eligiendo');
@@ -369,6 +379,17 @@ describe('Making a purchase', () => {
     await vi.waitFor(() =>
       expect(text()).toContain('Distribuidora Norte no está recibiendo pedidos'),
     );
+  });
+
+  it('explains it too when only the search finds that the supplier left', async () => {
+    const { write, asked, text, has } = await openCatalog('/purchases/128/edit');
+    write('Buscar por nombre', 'cola');
+    (await asked('/api/v1/companies/1/catalog')).flush({ code: 'NOT_FOUND' }, NOT_FOUND);
+
+    await vi.waitFor(() =>
+      expect(text()).toContain('Distribuidora Norte no está recibiendo pedidos'),
+    );
+    expect(has('Revisar pedido')).toBe(false);
   });
 
   it('is not changed when the server does not offer it', async () => {

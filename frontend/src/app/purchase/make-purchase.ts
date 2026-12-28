@@ -108,14 +108,14 @@ export class MakePurchase {
       : undefined,
   );
   protected readonly list = shownPage(this.catalog, () => !!this.q() || this.page() > 1);
-  /** Suspended: the purchase is still there, but its supplier cannot be found. */
-  protected readonly supplierGone = computed(
-    () => !!this.changing() && doesNotExist(this.company.error()),
+  /** It can be suspended while its catalog is open: then only the next search finds out. */
+  private readonly noSupplier = computed(
+    () => doesNotExist(this.company.error()) || doesNotExist(this.catalog.error()),
   );
+  /** Suspended: the purchase is still there, but its supplier cannot be found. */
+  protected readonly supplierGone = computed(() => !!this.changing() && this.noSupplier());
   protected readonly missing = computed(
-    () =>
-      doesNotExist(this.purchase.error()) ||
-      (!this.purchaseId() && doesNotExist(this.company.error())),
+    () => doesNotExist(this.purchase.error()) || (!this.purchaseId() && this.noSupplier()),
   );
   protected readonly nothing = computed(() =>
     nothingIn(
