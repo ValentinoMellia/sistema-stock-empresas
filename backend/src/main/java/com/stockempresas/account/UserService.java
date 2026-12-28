@@ -79,9 +79,12 @@ class UserService {
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 	}
 
-	/** Called before a change that takes the administration away from the person. */
+	/**
+	 * Asking for another one is enough: whoever asks is an active administrator, so the answer is no only
+	 * when they are the last one and act on themselves.
+	 */
 	private void keepAnAdministrator(SignedInUser user, AppUser person) {
-		if (person.activeAdministrator() && !users.hasAnotherActiveAdministrator(user.companyId(), person.id())) {
+		if (!users.hasAnotherActiveAdministrator(user.companyId(), person.id())) {
 			throw new BusinessException(ErrorCode.LAST_ADMIN);
 		}
 	}

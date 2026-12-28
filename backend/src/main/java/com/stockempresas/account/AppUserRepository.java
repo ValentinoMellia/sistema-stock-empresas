@@ -67,7 +67,7 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 			where u.id = :id and u.company.id = :companyId and u.role = Role.ADMIN and u.active = true""")
 	boolean isActiveAdministrator(Long id, Long companyId);
 
-	/** The same rule as AppUser.activeAdministrator. */
+	/** Without confirming the email nobody signs in, so that administrator does not count. */
 	@Query("""
 			select count(u) > 0 from AppUser u
 			where u.company.id = :companyId and u.id <> :id
