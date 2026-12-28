@@ -34,7 +34,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.stockempresas.Browser.Answer;
 
 /** Real port and real PostgreSQL. Each test starts with one company and its administrator, and deletes its rows. */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+// On a busy machine a mail accepted after 2 seconds would be sent again, and some tests count the mails.
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
+		properties = "spring.mail.properties.mail.smtp.timeout=30000")
 @Import(AbstractApiTest.Configuration.class)
 @ExtendWith(OutputCaptureExtension.class)
 public abstract class AbstractApiTest {
