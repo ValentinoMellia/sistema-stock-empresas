@@ -335,6 +335,43 @@ class PriceAndPublicationTest extends AbstractApiTest {
 	}
 
 	@Test
+	void createsAProductWithItsFirstPrice() {
+		var created = create(",\"price\":1650.5,\"initialStock\":12");
+
+		assertThat(created.status()).isEqualTo(201);
+		assertThat(created.response().body()).contains("\"price\":1650.50,");
+		assertThat(created.body()).containsEntry("published", false).containsEntry("version", 0);
+		assertThat(products()).containsExactly(UNCHANGED, "NEW|12|1650.50|f|0");
+		assertThat(notices()).containsExactly(String.join("|", "PRICE", "Nueva", "", "1650.50", "f",
+				"" + created.body().get("id"), "" + companyId, "" + userId));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", ",\"price\":null" })
+	void createsAProductWithoutAPrice(String price) {
+		assertThat(create(price).body()).containsEntry("price", null);
+
+		assertThat(products()).containsExactly(UNCHANGED, "NEW|0|f|0");
+		assertThat(notices()).isEmpty();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0", "-1", "1650.555", "10000000000", "1e999999999", "\"caro\"" })
+	void doesNotCreateAProductWithAWrongPrice(String price) {
+		assertRejected(create(",\"price\":" + price), "price");
+		assertNothingChanged();
+	}
+
+	@Test
+	void keepsNoProductWhenTheNoticeOfItsPriceFails() {
+		withoutNotices(() -> {
+			assertThat(create(",\"price\":1650,\"initialStock\":12").error()).isEqualTo("500 UNEXPECTED_ERROR");
+			assertNothingChanged();
+			assertThat(jdbc.queryForObject("SELECT count(*) FROM stock_movement", Long.class)).isZero();
+		});
+	}
+
+	@Test
 	void letsOnlyThePeopleOfTheCompanyIn() {
 		insertUser(insertCompany("Kiosco de prueba", "30999999992"), "pedro@prueba.example", "ADMIN");
 		insertUser(null, "platform@prueba.example", "PLATFORM_ADMIN");
@@ -375,6 +412,10 @@ class PriceAndPublicationTest extends AbstractApiTest {
 	private List<Map<String, Object>> content(Answer answer) {
 		assertThat(answer.status()).isEqualTo(200);
 		return (List<Map<String, Object>>) answer.body().get("content");
+	}
+
+	private Answer create(String more) {
+		return browser.send("POST", "/api/v1/products", "{\"code\":\"NEW\",\"name\":\"Nueva\"" + more + "}");
 	}
 
 	private String path(Long product) {

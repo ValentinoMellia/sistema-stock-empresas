@@ -56,13 +56,20 @@ class ProductService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional
 	Product create(SignedInUser user, CreateProductRequest request) {
-		Product product = products.save(new Product(user.companyId(), request.code(), request.name(),
-				request.barcode(), request.initialStock()));
+		Product product = new Product(user.companyId(), request.code(), request.name(), request.barcode(),
+				request.initialStock());
+		if (request.price() != null) {
+			product.changePrice(request.price());
+		}
+		products.save(product);
 		flush();
 		// The database does not accept a movement of zero units.
 		if (product.stock() > 0) {
 			movements.save(new StockMovement(product, MovementType.INITIAL_STOCK, product.stock(), user.id(),
 					clock.instant()));
+		}
+		if (product.price() != null) {
+			events.publishEvent(CatalogChanged.price(product, null, user.id()));
 		}
 		return product;
 	}
