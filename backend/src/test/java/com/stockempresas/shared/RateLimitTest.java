@@ -2,6 +2,9 @@ package com.stockempresas.shared;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -27,6 +30,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -267,7 +271,6 @@ class RateLimitTest {
 
 		@Test
 		void sharesOneLimitAmongCodesAndInvitationsApartFromTheSignIn() {
-			// The last two arrive with T28: they are counted already.
 			var paths = List.of("/api/v1/email-confirmations", "/api/v1/email-confirmations/resend",
 					"/api/v1/invitations/check", "/api/v1/invitations/accept", "/api/v1/session/code",
 					"/api/v1/session/code/resend");
@@ -279,6 +282,31 @@ class RateLimitTest {
 				assertThat(browser.send("POST", path, "{}").error()).as(path).isEqualTo("429 TOO_MANY_REQUESTS");
 			}
 			assertThat(browser.signIn(EMAIL, PASSWORD).status()).isEqualTo(200);
+		}
+
+		// With a real code waiting: the right one is refused too, and no more mails leave.
+		@Test
+		void stopsTheCodeOfTheSignInAndItsResend() {
+			jdbc.update("UPDATE app_user SET two_factor = true WHERE id = ?", userId);
+			assertThat(browser.signIn(EMAIL, PASSWORD).body()).isEqualTo(Map.of("codeRequired", true));
+			var mail = ArgumentCaptor.forClass(String.class);
+			verify(mailer).send(eq(EMAIL), any(), mail.capture());
+			String code = "{\"code\":\"%s\"}".formatted(mail.getValue().replaceAll("(?s).*?([0-9]{6}).*", "$1"));
+			assertThat(browser.send("POST", SESSION + "/code/resend", "").error()).isEqualTo("429 TOO_MANY_REQUESTS");
+			for (int i = 0; i < 9; i++) {
+				assertThat(browser.send("POST", SESSION + "/code", "{}").error()).isEqualTo("400 VALIDATION_ERROR");
+			}
+
+			var refused = browser.send("POST", SESSION + "/code", code);
+
+			assertThat(refused.error()).isEqualTo("429 TOO_MANY_REQUESTS");
+			assertThat(retryAfter(refused)).isEqualTo(60);
+			assertThat(browser.get(SESSION).error()).isEqualTo("401 SESSION_REQUIRED");
+			clock.advance(Duration.ofSeconds(59));
+			assertThat(browser.send("POST", SESSION + "/code/resend", "").error()).isEqualTo("429 TOO_MANY_REQUESTS");
+			verify(mailer).send(any(), any(), any());
+			clock.advance(Duration.ofSeconds(1));
+			assertThat(browser.send("POST", SESSION + "/code", code).status()).isEqualTo(200);
 		}
 
 		@Test
