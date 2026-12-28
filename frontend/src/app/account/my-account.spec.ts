@@ -165,6 +165,30 @@ describe('MyAccount', () => {
       expect(text()).not.toContain('Probá de nuevo');
     });
 
+    it('says that it is still on when the lost answer had not turned it off', async () => {
+      const { request, asked, dialog, has, text } = await send();
+      request.error(new ProgressEvent('error'));
+      (await asked(SESSION)).flush({ ...ME, twoFactor: true });
+
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(text()).toContain('No pudimos completar la operación.');
+      expect(text()).toContain('Está activada');
+      expect(has('Desactivar')).toBe(true);
+    });
+
+    // Each mistake counts for the limit of the account.
+    it('sends the password once when Enter is pressed twice', async () => {
+      const { write, dialog, server } = await openDialog();
+      write('Tu contraseña', PASSWORD);
+      const form = dialog()!.querySelector('form')!;
+      form.requestSubmit();
+      form.requestSubmit();
+
+      // Fails if there is more than one.
+      await vi.waitFor(() => server.expectOne({ method: 'PUT', url: TWO_FACTOR }));
+      server.expectNone(TWO_FACTOR);
+    });
+
     it('does not say how it is when nobody knows, and takes the person there', async () => {
       const { request, asked, dialog, text } = await send();
       request.error(new ProgressEvent('error'));
