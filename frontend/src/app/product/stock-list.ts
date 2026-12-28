@@ -8,7 +8,7 @@ import { ActionBar } from '../ui/action-bar';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
-import { ListPage, oneOf, searchText, shownPage } from '../ui/list-page';
+import { ListPage, filterList, nothingIn, oneOf, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
@@ -80,20 +80,12 @@ export class StockList {
     },
   }));
   protected readonly list = shownPage(this.products, () => this.filtered());
-  protected readonly nothing = computed(() => {
-    const list = this.list();
-    if (this.products.error() || !list || list.content.length) {
-      return '';
-    }
-    return list.filtered ? 'No encontramos nada con esos filtros' : 'Todavía no tenés productos';
-  });
+  protected readonly nothing = computed(() =>
+    nothingIn(this.products, this.list(), 'Todavía no tenés productos'),
+  );
 
   /** A null takes it out of the address. Any change goes back to the first page. */
   protected change(params: { show?: string | null; sort?: string }): void {
-    this.router.navigate([], {
-      queryParams: { ...params, page: null },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    filterList(this.router, params);
   }
 }

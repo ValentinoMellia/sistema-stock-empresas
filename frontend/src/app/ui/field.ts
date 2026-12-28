@@ -32,8 +32,8 @@ let created = 0;
       [value]="value()"
       [attr.aria-invalid]="message() ? true : null"
       [attr.aria-describedby]="describedBy()"
-      (input)="value.set(box.value)"
-      (blur)="touch.emit()"
+      (input)="write(box)"
+      (blur)="leave(box)"
     />
     @if (message()) {
       <p class="error" [id]="id + '-error'"><app-icon name="alert" [size]="18" />{{ message() }}</p>
@@ -79,7 +79,7 @@ let created = 0;
 export class Field implements FormValueControl<string> {
   readonly label = input.required<string>();
   readonly value = model('');
-  readonly type = input<'text' | 'email' | 'password' | 'tel' | 'search'>('text');
+  readonly type = input<'text' | 'email' | 'password' | 'tel' | 'search' | 'date'>('text');
   readonly autocomplete = input<string>();
   /** Opens the numbers keyboard in a phone. */
   readonly numeric = input(false, { transform: booleanAttribute });
@@ -104,6 +104,20 @@ export class Field implements FormValueControl<string> {
     return ids.filter((id) => id).join(' ') || null;
   });
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
+
+  /** A date that is half written has no value: giving that back would erase the rest of it. */
+  protected write({ value, validity }: HTMLInputElement): void {
+    if (this.type() !== 'date' || !validity.badInput) {
+      this.value.set(value);
+    }
+  }
+
+  protected leave({ validity }: HTMLInputElement): void {
+    if (this.type() === 'date' && validity.badInput) {
+      this.value.set('');
+    }
+    this.touch.emit();
+  }
 
   focus(): void {
     this.box().nativeElement.focus();

@@ -1,5 +1,6 @@
 import { HttpResourceRef } from '@angular/common/http';
 import { Signal, linkedSignal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import { PageInfo } from './pager';
 import { Option } from './select';
 
@@ -34,3 +35,26 @@ export const oneOf = (options: Option[]) => (value: string | undefined) =>
 
 /** What the address says to search, up to what the longest name can have. */
 export const searchText = (value: string | undefined) => (value ?? '').slice(0, 160);
+
+/** What to say instead of the list when it has no rows. Nothing while it loads, or if it failed. */
+export function nothingIn<T>(
+  resource: HttpResourceRef<ListPage<T> | undefined>,
+  list: ShownPage<T> | undefined,
+  empty: string,
+  noMatch = 'No encontramos nada con esos filtros',
+): string {
+  if (resource.error() || !list || list.content.length) {
+    return '';
+  }
+  return list.filtered ? noMatch : empty;
+}
+
+/** Leaves the filters in the address, and goes back to the first page. An empty one is taken out. */
+export function filterList(router: Router, filters: Record<string, string | null>): void {
+  const params = Object.entries(filters).map(([name, value]) => [name, value || null]);
+  router.navigate([], {
+    queryParams: { ...Object.fromEntries(params), page: null },
+    queryParamsHandling: 'merge',
+    replaceUrl: true,
+  });
+}

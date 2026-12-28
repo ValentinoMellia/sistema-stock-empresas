@@ -25,7 +25,7 @@ import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Field } from '../ui/field';
 import { focusLater } from '../ui/focus-later';
-import { ListPage, searchText, shownPage } from '../ui/list-page';
+import { ListPage, nothingIn, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
@@ -114,15 +114,14 @@ export class MakePurchase {
       doesNotExist(this.purchase.error()) ||
       (!this.purchaseId() && doesNotExist(this.company.error())),
   );
-  protected readonly nothing = computed(() => {
-    const list = this.list();
-    if (this.catalog.error() || !list || list.content.length) {
-      return '';
-    }
-    return list.filtered
-      ? 'No encontramos nada con esa búsqueda'
-      : 'Esta empresa todavía no publicó productos';
-  });
+  protected readonly nothing = computed(() =>
+    nothingIn(
+      this.catalog,
+      this.list(),
+      'Esta empresa todavía no publicó productos',
+      'No encontramos nada con esa búsqueda',
+    ),
+  );
 
   protected readonly basket = new Basket<CatalogProduct>(
     () => this.list()?.content ?? [],

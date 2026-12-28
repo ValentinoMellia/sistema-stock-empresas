@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Company, companyType } from '../core/company';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
-import { ListPage, searchText, shownPage } from '../ui/list-page';
+import { ListPage, nothingIn, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
@@ -70,13 +70,12 @@ export class CompanyList {
     params: { ...(this.q() && { q: this.q() }), sells: true, page: this.page() - 1 },
   }));
   protected readonly list = shownPage(this.companies, () => !!this.q() || this.page() > 1);
-  protected readonly nothing = computed(() => {
-    const list = this.list();
-    if (this.companies.error() || !list || list.content.length) {
-      return '';
-    }
-    return list.filtered
-      ? 'No encontramos ninguna empresa que venda con ese nombre'
-      : 'Todavía no hay empresas que vendan';
-  });
+  protected readonly nothing = computed(() =>
+    nothingIn(
+      this.companies,
+      this.list(),
+      'Todavía no hay empresas que vendan',
+      'No encontramos ninguna empresa que venda con ese nombre',
+    ),
+  );
 }

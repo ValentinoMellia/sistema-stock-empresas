@@ -111,6 +111,12 @@ export const routes: Routes = [
         loadChildren: async () => (await import('./network/news.routes')).NEWS_ROUTES,
       },
       {
+        path: 'activity',
+        title: 'Actividad · Pedidos y stock',
+        canActivate: [allowOnly('SUPERVISOR', 'ADMIN')],
+        loadComponent: async () => (await import('./activity/activity')).Activity,
+      },
+      {
         path: 'team',
         canActivate: [allowOnly('ADMIN')],
         loadChildren: async () => (await import('./team/team.routes')).TEAM_ROUTES,

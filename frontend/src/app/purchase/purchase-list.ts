@@ -7,7 +7,7 @@ import { ActionBar } from '../ui/action-bar';
 import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
-import { ListPage, oneOf, searchText, shownPage } from '../ui/list-page';
+import { ListPage, filterList, nothingIn, oneOf, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
@@ -70,19 +70,11 @@ export class PurchaseList {
     this.purchases,
     () => !!this.q() || !!this.status() || this.page() > 1,
   );
-  protected readonly nothing = computed(() => {
-    const list = this.list();
-    if (this.purchases.error() || !list || list.content.length) {
-      return '';
-    }
-    return list.filtered ? 'No encontramos nada con esos filtros' : 'Todavía no hay pedidos';
-  });
+  protected readonly nothing = computed(() =>
+    nothingIn(this.purchases, this.list(), 'Todavía no hay pedidos'),
+  );
 
   protected filterBy(status: string): void {
-    this.router.navigate([], {
-      queryParams: { status: status || null, page: null },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    filterList(this.router, { status });
   }
 }

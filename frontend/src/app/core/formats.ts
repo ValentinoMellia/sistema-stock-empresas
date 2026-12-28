@@ -18,7 +18,7 @@ export const moneyText = (amount: number): string =>
   `$ ${(Number.isInteger(amount) ? whole : cents).format(amount)}`;
 
 export const unitsText = (quantity: number): string =>
-  `${whole.format(quantity)} ${quantity === 1 ? 'unidad' : 'unidades'}`;
+  `${whole.format(quantity)} ${Math.abs(quantity) === 1 ? 'unidad' : 'unidades'}`;
 
 /** The whole date, for what is printed. */
 export const dateText = (date: string): string =>
