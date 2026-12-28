@@ -43,6 +43,9 @@ let created = 0;
       border: 0;
       border-radius: var(--radius);
       color: var(--ink);
+      /* A long name without spaces, in the heading or in a button, would push things out of it.
+         It is inherited by everything inside, also by what the screens put there. */
+      overflow-wrap: anywhere;
       box-shadow: 0 16px 40px rgb(31 29 29 / 25%);
       /* This is how it leaves: nothing inside what is closed, or closing, can be touched. */
       opacity: 0;
