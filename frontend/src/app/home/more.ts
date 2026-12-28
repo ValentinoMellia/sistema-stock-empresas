@@ -1,9 +1,11 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IN_SIGHT } from '../core/layout/layout';
+import { IN_SIGHT, Place } from '../core/layout/layout';
 import { placesOf } from '../core/places';
 import { Session } from '../core/session';
 import { Icon } from '../ui/icon';
+
+const MY_ACCOUNT: Place = { label: 'Mi cuenta', icon: 'person', path: '/account' };
 
 /** The places that do not fit in the menu of a phone. */
 @Component({
@@ -40,5 +42,8 @@ import { Icon } from '../ui/icon';
 })
 export class More {
   private readonly user = inject(Session).user;
-  protected readonly places = computed(() => placesOf(this.user()!.role).slice(IN_SIGHT));
+  protected readonly places = computed(() => [
+    ...placesOf(this.user()!.role).slice(IN_SIGHT),
+    MY_ACCOUNT,
+  ]);
 }

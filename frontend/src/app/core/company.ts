@@ -12,4 +12,6 @@ const TYPES = new Map([
   ['RETAILER', 'Comercio'],
 ]);
 
+export const COMPANY_TYPES = [...TYPES].map(([value, label]) => ({ value, label }));
+
 export const companyType = (type: string): string => TYPES.get(type) ?? 'Empresa';

@@ -34,7 +34,7 @@ export async function openScreen(
   const signedIn = TestBed.inject(Session).signIn('ana@example.com', 'a made-up password');
   server
     .expectOne('/api/v1/session')
-    .flush({ name: 'Ana Pérez', role, company, sellsToCompanies: sells });
+    .flush({ name: 'Ana Pérez', role, company, sellsToCompanies: sells, twoFactor: false });
   await signedIn;
 
   const harness = await RouterTestingHarness.create();

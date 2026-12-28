@@ -10,6 +10,8 @@ export interface SignedInUser {
   /** Null only for the administrator of the platform. */
   company: string | null;
   sellsToCompanies: boolean;
+  /** Also asks for a code to sign in. Without it, nobody knows. */
+  twoFactor?: boolean;
 }
 
 const ADDRESS = '/api/v1/session';
@@ -70,6 +72,28 @@ export class Session {
 
   async enterCode(code: string): Promise<void> {
     this.enter(await firstValueFrom(this.http.post<SignedInUser>(`${ADDRESS}/code`, { code })));
+  }
+
+  /** What this person has just changed, already accepted by the server. */
+  update(change: Partial<Pick<SignedInUser, 'sellsToCompanies' | 'twoFactor'>>): void {
+    this.current.update((user) => user && { ...user, ...change });
+  }
+
+  /** Asks again who this is and what changed. False if nobody answered: nothing changes. */
+  async refresh(): Promise<boolean> {
+    const before = this.current();
+    try {
+      const user = await firstValueFrom(this.http.get<SignedInUser>(ADDRESS));
+      // Something changed meanwhile, so this answer is already old.
+      if (this.current() !== before) {
+        return false;
+      }
+      this.current.set(user);
+      return true;
+    } catch {
+      // A session that ended is handled where all the others are.
+      return false;
+    }
   }
 
   private enter(user: SignedInUser): void {

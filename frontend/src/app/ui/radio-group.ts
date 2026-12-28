@@ -47,8 +47,10 @@ let created = 0;
       align-items: center;
       gap: 10px;
       min-height: var(--touch);
+      padding: 4px 0;
     }
     input {
+      flex-shrink: 0;
       width: 20px;
       height: 20px;
       margin: 0;

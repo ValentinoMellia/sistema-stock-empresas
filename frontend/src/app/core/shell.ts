@@ -4,14 +4,8 @@ import { Banner } from '../ui/banner';
 import { errorMessage } from './error-messages';
 import { Layout } from './layout/layout';
 import { placesOf } from './places';
-import { Role, Session } from './session';
-
-const ROLE_NAMES: Record<Role, string> = {
-  PLATFORM_ADMIN: 'Administrador de la plataforma',
-  ADMIN: 'Administrador',
-  SUPERVISOR: 'Supervisor',
-  OPERATOR: 'Operador',
-};
+import { ROLE_NAMES } from './roles';
+import { Session } from './session';
 
 /** Puts the frame around every screen of a signed in person. */
 @Component({

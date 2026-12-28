@@ -8,7 +8,7 @@ export interface Data {
   halfSignedIn: number | null;
   companies: Company[];
   people: Person[];
-  invitations: { token: string; companyId: number; email: string; role: Role }[];
+  invitations: Invitation[];
   products: Product[];
   movements: Movement[];
   prices: Price[];
@@ -18,6 +18,14 @@ export interface Data {
   matches: { companyId: number; supplierProductId: number; productId: number }[];
   /** The answers already given, by key. */
   answered: Record<string, { sent: string; status: number; body: unknown }>;
+}
+
+export interface Invitation {
+  token: string;
+  companyId: number;
+  email: string;
+  role: Role;
+  expiresAt: string;
 }
 
 export interface Company {
@@ -222,7 +230,12 @@ export function initialData(): Data {
       person(6, 3, 'Rosa Inventada', 'admin@almacen.example', 'ADMIN'),
       person(7, null, 'Sol Plataforma', 'plataforma@example.com', 'PLATFORM_ADMIN'),
     ],
-    invitations: [{ token: 'demo', companyId: 2, email: 'marta@kiosco.example', role: 'OPERATOR' }],
+    invitations: [
+      {
+        ...{ token: 'demo', companyId: 2, email: 'marta@kiosco.example', role: 'OPERATOR' },
+        expiresAt: daysAgo(-2),
+      },
+    ],
     products: [
       product(10, 1, 'G-225', 'Gaseosa cola 2,25 L', '7791234500062', 300, 10, 1500, true),
       product(11, 1, 'A-03', 'Alfajor triple', '7791234500031', 1260, 12, 800, true),

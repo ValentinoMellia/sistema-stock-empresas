@@ -1,0 +1,14 @@
+h2 {
+  margin-top: 14px;
+}
+
+td button {
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

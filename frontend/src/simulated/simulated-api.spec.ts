@@ -52,7 +52,13 @@ describe('simulatedApi', () => {
     expect(await refused(confirm('000000'))).toEqual([401, 'INVALID_CODE']);
     await confirm('123456');
     expect(await signIn(email)).toEqual({
-      ...{ name: 'Pepe', role: 'ADMIN', company: 'Don Pepe', sellsToCompanies: false },
+      ...{
+        name: 'Pepe',
+        role: 'ADMIN',
+        company: 'Don Pepe',
+        sellsToCompanies: false,
+        twoFactor: false,
+      },
     });
   });
 
@@ -223,5 +229,41 @@ describe('simulatedApi', () => {
     expect(await refused(as(buyer, 'POST', `${address}/cancel`, cancel))).toEqual([
       ...[409, 'INVALID_STATUS'],
     ]);
+  });
+
+  it('keeps one administrator, and the team closed to the rest', async () => {
+    await signIn('operador@distribuidora.example');
+    expect(await refused(ask('GET', '/users'))).toEqual([403, 'NOT_ALLOWED']);
+    await signIn('supervisor@distribuidora.example');
+    expect(await refused(ask('GET', '/invitations'))).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn('admin@distribuidora.example');
+    expect(await refused(ask('PUT', '/users/1/role', { role: 'OPERATOR' }))).toEqual([
+      ...[409, 'LAST_ADMIN'],
+    ]);
+    expect(await refused(ask('POST', '/users/1/deactivate'))).toEqual([409, 'LAST_ADMIN']);
+    // Somebody of another company.
+    expect(await refused(ask('POST', '/users/5/deactivate'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(ask('PUT', '/users/3/role', { role: 'PLATFORM_ADMIN' }))).toEqual([
+      ...[400, 'VALIDATION_ERROR'],
+    ]);
+    await ask('PUT', '/users/3/role', { role: 'ADMIN' });
+    await ask('POST', '/users/1/deactivate');
+    expect(await refused(ask('GET', '/users'))).toEqual([401, 'SESSION_REQUIRED']);
+  });
+
+  it('does not stop selling with purchases without finishing', async () => {
+    await signIn('admin@distribuidora.example');
+    const body = { type: 'DISTRIBUTOR', sellsToCompanies: false, delivers: true };
+
+    expect(await refused(ask('PUT', '/company/settings', body))).toEqual([409, 'OPEN_PURCHASES']);
+  });
+
+  it('does not tell in the list of invitations who already has an account', async () => {
+    await signIn('admin@distribuidora.example');
+    await ask('POST', '/invitations', { email: 'admin@kiosco.example', role: 'OPERATOR' });
+
+    const { content } = await ask<{ content: object[] }>('GET', '/invitations');
+    expect(content).toEqual([expect.objectContaining({ email: 'admin@kiosco.example' })]);
   });
 });
