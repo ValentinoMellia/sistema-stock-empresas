@@ -342,7 +342,11 @@ class UserManagementTest extends AbstractApiTest {
 			var answers = Stream.<Supplier<Answer>>of(() -> changeRole(browser, carlaId, "SUPERVISOR"),
 					() -> deactivate(browser, carlaId)).map(CompletableFuture::supplyAsync).toList();
 			assertThat(answers).allSatisfy(answer -> assertThat(answer).succeedsWithin(Duration.ofSeconds(15))
-				.extracting(this::result).isEqualTo("503 BUSY"));
+				.satisfies(busy -> {
+					assertThat(result(busy)).isEqualTo("503 BUSY");
+					assertThat(busy.body()).containsEntry("detail",
+							"Otra operación está en curso y no se guardó nada. Probá de nuevo.");
+				}));
 			assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofSeconds(3));
 		});
 
