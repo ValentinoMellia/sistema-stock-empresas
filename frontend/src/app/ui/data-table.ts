@@ -48,7 +48,7 @@ import { Component, ViewEncapsulation } from '@angular/core';
       table[appDataTable] {
         th,
         td {
-          padding: 0 4px;
+          padding: 0 3px;
         }
       }
     }
