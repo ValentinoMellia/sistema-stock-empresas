@@ -91,6 +91,18 @@ describe('Team', () => {
     expect(expiry[1]).toContain('10/1/2020');
   });
 
+  it('warns that whoever is deactivated cannot come back', async () => {
+    const { press, dialog } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    press('Desactivar a Marta Ruiz');
+
+    await vi.waitFor(() =>
+      expect(dialog()!.textContent).toContain(
+        'No se puede reactivar, y su mail no se puede usar en otra cuenta.',
+      ),
+    );
+  });
+
   it('asks for the page of each list by itself', async () => {
     const { router, asked, server } = await openTeam();
     router.navigateByUrl('/team?page=2');
