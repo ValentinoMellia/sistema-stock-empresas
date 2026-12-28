@@ -199,7 +199,7 @@ class SignInTest extends AbstractAccountTest {
 		browser.signIn(EMAIL, PASSWORD);
 
 		assertThat(output)
-			.contains("Sign in failed. userId=" + userId, "Sign in. userId=" + userId,
+			.contains("Password refused. userId=" + userId, "Sign in. userId=" + userId,
 					"Sign in refused: email not confirmed. userId=" + userId,
 					"Sign in refused: company suspended. userId=" + userId)
 			.doesNotContain("Falta de pago", EMAIL, "nobody@prueba.example", PASSWORD, "wrong-password-1", HASH,

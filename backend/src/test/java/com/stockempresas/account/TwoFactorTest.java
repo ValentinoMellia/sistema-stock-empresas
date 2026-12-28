@@ -101,7 +101,7 @@ class TwoFactorTest extends AbstractRegistrationTest {
 		var answer = turnOff(browser, "wrong");
 
 		assertThat(answer.error()).isEqualTo("401 BAD_CREDENTIALS");
-		assertThat(answer.body()).containsEntry("detail", "La contraseña no es correcta.");
+		assertThat(answer.body()).containsEntry("detail", "El mail o la contraseña no son correctos.");
 		assertThat(storedTwoFactor(EMAIL)).isTrue();
 		assertThat(attempts()).containsEntry("failed_attempts", 1);
 		assertThat(browser.get(SESSION).body()).containsEntry("twoFactor", true);
@@ -125,7 +125,8 @@ class TwoFactorTest extends AbstractRegistrationTest {
 		verify(passwords, never()).matches(any(), any());
 		assertThat(attempts()).containsEntry("failed_attempts", 5);
 		assertThat(storedTwoFactor(EMAIL)).isTrue();
-		assertThat(output).doesNotContain(EMAIL, PASSWORD);
+		assertThat(output).contains("Password refused. userId=" + userId, "Password refused while waiting. userId=" + userId)
+			.doesNotContain(EMAIL, PASSWORD);
 		clock.advance(Duration.ofMinutes(1));
 		assertThat(turnOff(browser, PASSWORD).status()).isEqualTo(204);
 		assertThat(attempts()).containsEntry("failed_attempts", 5);

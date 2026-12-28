@@ -69,7 +69,7 @@ class AuthService {
 			log.info("Sign in failed. Unknown email");
 			throw new BusinessException(ErrorCode.BAD_CREDENTIALS);
 		}
-		SignedInUser user = checkPassword(found.get(), password, PasswordUse.SIGN_IN, this::startSignIn);
+		SignedInUser user = checkPassword(found.get(), password, this::startSignIn);
 		if (user.twoFactor()) {
 			PendingSignIn pending = sendCode(user.id(), found.get().email());
 			log.info("Sign in waits for the code. userId={}", user.id());
@@ -134,8 +134,9 @@ class AuthService {
 	/** Whoever finds a session open must not leave the account without the code. Turning it on takes nothing away. */
 	@PreAuthorize("isAuthenticated()")
 	void turnOffTwoFactor(SignedInUser user, String password) {
-		AppUser found = users.findWithCompany(user.id()).orElseThrow(PasswordUse.TURN_OFF::wrongPassword);
-		checkPassword(found, password, PasswordUse.TURN_OFF, person -> {
+		AppUser found = users.findWithCompany(user.id())
+			.orElseThrow(() -> new BusinessException(ErrorCode.BAD_CREDENTIALS));
+		checkPassword(found, password, person -> {
 			person.turnTwoFactor(false);
 			return new Attempt(person.toSignedInUser(), null);
 		});
@@ -149,16 +150,15 @@ class AuthService {
 	}
 
 	/** Both uses count the failures together: an open session must not serve to try passwords without a limit. */
-	private SignedInUser checkPassword(AppUser user, String password, PasswordUse use,
-			Function<AppUser, Attempt> whenRight) {
+	private SignedInUser checkPassword(AppUser user, String password, Function<AppUser, Attempt> whenRight) {
 		Duration wait = user.waitAt(clock.instant());
 		if (wait.isPositive()) {
-			throw refusedWhileWaiting(user, wait, use);
+			throw refusedWhileWaiting(user, wait);
 		}
 		boolean rightPassword = passwords.matches(password, user.passwordHash());
 
 		Attempt attempt = transaction
-			.execute(status -> decide(user.id(), user.passwordHash(), rightPassword, use, whenRight));
+			.execute(status -> decide(user.id(), user.passwordHash(), rightPassword, whenRight));
 		// Throwing inside the transaction would undo the failed attempt that was just counted.
 		if (attempt.rejection() != null) {
 			throw attempt.rejection();
@@ -172,24 +172,24 @@ class AuthService {
 	}
 
 	/** Everything is checked again: other attempts may have finished while this one compared the password. */
-	private Attempt decide(Long userId, String comparedHash, boolean rightPassword, PasswordUse use,
+	private Attempt decide(Long userId, String comparedHash, boolean rightPassword,
 			Function<AppUser, Attempt> whenRight) {
 		AppUser user = users.findByIdForUpdate(userId);
 		if (user == null) {
 			// A new registration replaced this account, which had not confirmed its email.
-			log.info("{} failed. The account is gone. userId={}", use.text, userId);
-			return Attempt.rejected(use.wrongPassword());
+			log.info("Password refused. The account is gone. userId={}", userId);
+			return Attempt.rejected(new BusinessException(ErrorCode.BAD_CREDENTIALS));
 		}
 		Instant now = clock.instant();
 		Duration wait = user.waitAt(now);
 		if (wait.isPositive()) {
-			return Attempt.rejected(refusedWhileWaiting(user, wait, use));
+			return Attempt.rejected(refusedWhileWaiting(user, wait));
 		}
 		boolean samePassword = comparedHash.equals(user.passwordHash());
 		if (!rightPassword || !samePassword || !user.active()) {
 			user.recordFailure(now, lockout);
-			log.info("{} failed. userId={}", use.text, userId);
-			return Attempt.rejected(use.wrongPassword());
+			log.info("Password refused. userId={}", userId);
+			return Attempt.rejected(new BusinessException(ErrorCode.BAD_CREDENTIALS));
 		}
 		return whenRight.apply(user);
 	}
@@ -215,34 +215,13 @@ class AuthService {
 				Map.of("reason", user.company().suspensionReason()));
 	}
 
-	private BusinessException refusedWhileWaiting(AppUser user, Duration wait, PasswordUse use) {
-		log.info("{} refused while waiting. userId={}", use.text, user.id());
+	private BusinessException refusedWhileWaiting(AppUser user, Duration wait) {
+		log.info("Password refused while waiting. userId={}", user.id());
 		return new TooManyRequestsException(wait);
 	}
 
 	/** Either who signed in or, when a code is still missing, who has to write it. */
 	record SignInResult(SignedInUser user, PendingSignIn pending) {
-	}
-
-	/** What the password was asked for: how the log names it, and what the person reads when it is wrong. */
-	private enum PasswordUse {
-
-		SIGN_IN("Sign in", ErrorCode.BAD_CREDENTIALS.detail()),
-		TURN_OFF("Turning two factor off", "La contraseña no es correcta.");
-
-		private final String text;
-
-		private final String wrongDetail;
-
-		PasswordUse(String text, String wrongDetail) {
-			this.text = text;
-			this.wrongDetail = wrongDetail;
-		}
-
-		private BusinessException wrongPassword() {
-			return new BusinessException(ErrorCode.BAD_CREDENTIALS, wrongDetail);
-		}
-
 	}
 
 	/** Either who the person is or why not. */
