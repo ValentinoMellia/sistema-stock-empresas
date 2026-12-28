@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.BrokenBarrierException;
@@ -208,6 +209,28 @@ class RegistrationResendTest extends AbstractRegistrationTest {
 		limit.take(ANA);
 
 		assertThat(limit).extracting("requests", MAP).containsOnlyKeys(ANA);
+	}
+
+	// Going through every email on each request would make everybody wait for the lock.
+	@Test
+	void cleansTheAskedEmailAndTheOthersOnlyOnceAMinute() {
+		var time = new MovableClock();
+		var limit = new MailRequestLimit(time);
+		limit.take(PEDRO);
+		limit.take(ANA);
+		time.advance(Duration.ofMinutes(60).minusSeconds(30));
+		limit.take("eva@prueba.example");
+		time.advance(Duration.ofSeconds(30));
+
+		limit.take(PEDRO);
+
+		assertThat(limit).extracting("requests", MAP).as("the last cleaning was 30 seconds ago")
+			.containsOnlyKeys(PEDRO, ANA, "eva@prueba.example")
+			.hasEntrySatisfying(PEDRO, previous -> assertThat((Collection<?>) previous).hasSize(1));
+		time.advance(Duration.ofSeconds(30));
+		limit.take("leo@prueba.example");
+		assertThat(limit).extracting("requests", MAP)
+			.containsOnlyKeys(PEDRO, "eva@prueba.example", "leo@prueba.example");
 	}
 
 	@Test

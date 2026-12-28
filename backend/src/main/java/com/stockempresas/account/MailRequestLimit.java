@@ -27,10 +27,14 @@ class MailRequestLimit {
 
 	private static final int PER_PERIOD = 5;
 
+	private static final Duration CLEANING_PAUSE = Duration.ofMinutes(1);
+
 	/** The requests of the last hour, the oldest one first. */
 	private final Map<String, Deque<Instant>> requests = new HashMap<>();
 
 	private final Clock clock;
+
+	private Instant nextCleaning = Instant.MIN;
 
 	MailRequestLimit(Clock clock) {
 		this.clock = clock;
@@ -41,6 +45,7 @@ class MailRequestLimit {
 		Instant now = clock.instant();
 		forgetOldRequests(now);
 		Deque<Instant> previous = requests.computeIfAbsent(email, unknown -> new ArrayDeque<>());
+		removeExpired(previous, now);
 		if (!previous.isEmpty()) {
 			Instant next = previous.getLast().plus(PAUSE);
 			if (previous.size() == PER_PERIOD) {
@@ -63,12 +68,23 @@ class MailRequestLimit {
 		}
 	}
 
-	/** Of every email: nobody comes back for most of them, and the map would only grow. */
+	/**
+	 * Of every email: nobody comes back for most of them, and the map would only grow. Once a minute at
+	 * most, because everybody else waits while it goes through the whole map.
+	 */
 	private void forgetOldRequests(Instant now) {
+		if (now.isBefore(nextCleaning)) {
+			return;
+		}
+		nextCleaning = now.plus(CLEANING_PAUSE);
 		requests.values().removeIf(previous -> {
-			previous.removeIf(request -> !now.isBefore(request.plus(PERIOD)));
+			removeExpired(previous, now);
 			return previous.isEmpty();
 		});
+	}
+
+	private static void removeExpired(Deque<Instant> previous, Instant now) {
+		previous.removeIf(request -> !now.isBefore(request.plus(PERIOD)));
 	}
 
 }
