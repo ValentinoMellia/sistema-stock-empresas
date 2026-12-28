@@ -117,6 +117,23 @@ async function openProduct(
       box(label).dispatchEvent(new Event('blur'));
       harness.detectChanges();
     },
+    /** For when the screen may look at the product more than once. */
+    settle: async (changed: Partial<Product>) => {
+      let asked = false;
+      // Twice: after the answer the screen may ask for the product again.
+      for (let round = 0; round < 2; round++) {
+        await vi.waitFor(() => {
+          harness.detectChanges();
+          const requests = server.match({ method: 'GET', url: '/api/v1/products/7' });
+          asked ||= requests.length > 0;
+          requests.forEach((request) => request.flush({ ...COLA, ...changed }));
+          answerHistory();
+          expect(asked && harness.fixture.isStable()).toBe(true);
+        });
+        await new Promise((resolve) => setTimeout(resolve));
+        harness.detectChanges();
+      }
+    },
     /** After a change, the screen asks again for everything. */
     refresh: async (changed: Partial<Product>) => {
       await vi.waitFor(() => {
@@ -579,4 +596,84 @@ describe('ProductDetail', () => {
 
     expect(box('Precio nuevo').closest('app-field')?.textContent).toContain('1.650,50');
   });
+
+  /** The answer is lost, the person sends it again, and the server says it has changed. */
+  const retryAfterALostAnswer = async (
+    screen: Awaited<ReturnType<typeof openProduct>>,
+    what: 'price' | 'publication',
+    button: string,
+  ) => {
+    const { server, press, dialog, stable } = screen;
+    const sent = () => server.expectOne({ method: 'PUT', url: `/api/v1/products/7/${what}` });
+    await press(button);
+    sent().error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')).toBeTruthy());
+    await stable();
+    await press(button);
+    sent().flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+  };
+
+  it.each([
+    [1650, true],
+    [1700, false],
+  ])('after a lost answer, a price left at %s counts as saved: %s', async (price, saved) => {
+    const screen = await openProduct();
+    const { element, press, write, dialog, settle } = screen;
+    await press('Cambiar precio');
+    write('Precio nuevo', '1650');
+    await retryAfterALostAnswer(screen, 'price', 'Guardar precio');
+    await settle({ price, version: 5 });
+
+    expect(dialog() === null).toBe(saved);
+    expect(element().textContent?.includes('El precio quedó en')).toBe(saved);
+    expect(element().textContent?.includes('Otra persona cambió')).toBe(!saved);
+  });
+
+  it.each([
+    [false, 'Publicar', true, 'ya está en tu catálogo'],
+    [true, 'Dejar de ofrecer', false, 'salió de tu catálogo'],
+  ])(
+    'after a lost answer, says it is done if it is: from %s with %s',
+    async (published, button, sent, notice) => {
+      const screen = await openProduct({ published });
+      const { element, press, dialog, settle } = screen;
+      await press(button);
+      await retryAfterALostAnswer(screen, 'publication', button);
+      await settle({ published: sent, version: 5 });
+
+      expect(dialog()).toBeNull();
+      expect(element().textContent).toContain(notice);
+    },
+  );
+
+  it('after a lost answer, shows the change of another person if it is not done', async () => {
+    const screen = await openProduct({ published: false });
+    const { press, dialog, settle } = screen;
+    await press('Publicar');
+    await retryAfterALostAnswer(screen, 'publication', 'Publicar');
+    await settle({ published: false, version: 5 });
+
+    expect(dialog()?.textContent).toContain('Otra persona cambió este producto');
+  });
+
+  it.each([
+    [false, 'Publicar'],
+    [true, 'Dejar de ofrecer'],
+  ])(
+    'does not leave the focus on the opposite of what was asked: from %s with %s',
+    async (published, button) => {
+      const { server, press, dialog, settle, stable } = await openProduct({ published });
+      await press(button);
+      await press(button);
+      server
+        .expectOne({ method: 'PUT', url: '/api/v1/products/7/publication' })
+        .flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+      await settle({ published: !published, version: 5 });
+      expect(dialog()?.textContent).toContain('Otra persona cambió este producto');
+
+      await press('Entendido');
+      await stable();
+      expect(document.activeElement?.textContent?.trim()).toBe('Cancelar');
+    },
+  );
 });

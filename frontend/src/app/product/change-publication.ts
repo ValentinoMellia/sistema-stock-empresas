@@ -53,6 +53,7 @@ import { ProductDialog } from './product-dialog';
         </p>
       }
       <button
+        #cancel
         actions
         appButton="secondary"
         type="button"
@@ -73,6 +74,8 @@ import { ProductDialog } from './product-dialog';
 export class ChangePublication extends ProductDialog {
   private readonly injector = inject(Injector);
   private readonly main = viewChild('main', { read: ElementRef<HTMLElement> });
+  private readonly cancel = viewChild('cancel', { read: ElementRef<HTMLElement> });
+  private wanted?: boolean;
   protected readonly working = signal(false);
   protected readonly replaced = signal(false);
   protected readonly price = computed(() => {
@@ -82,7 +85,9 @@ export class ChangePublication extends ProductDialog {
 
   protected understood(): void {
     this.replaced.set(false);
-    afterNextRender(() => this.main()?.nativeElement.focus(), { injector: this.injector });
+    // If it is already as asked, the main button now does the opposite: an Enter must not undo it.
+    const safe = this.product().published === this.wanted ? this.cancel : this.main;
+    afterNextRender(() => safe()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected async save(): Promise<void> {
@@ -91,19 +96,30 @@ export class ChangePublication extends ProductDialog {
     }
     const { name, version, published: before } = this.product();
     const published = !before;
+    this.wanted = published;
     this.working.set(true);
     this.error.set('');
     try {
       await firstValueFrom(this.http.put(`${this.address()}/publication`, { published, version }));
-      this.finish(`«${name}» ${published ? 'ya está en' : 'salió de'} tu catálogo.`);
+      this.done(name, published);
     } catch (error) {
       if (apiErrorOf(error)?.code === 'VERSION_CONFLICT') {
-        this.replaced.set(!!(await this.refresh()));
+        const latest = await this.refresh();
+        // With a lost answer before, finding it as asked means that it was this person.
+        if (this.uncertain && latest?.published === published) {
+          this.done(name, published);
+        } else {
+          this.replaced.set(!!latest);
+        }
       } else {
         this.error.set(this.explain(error));
       }
     } finally {
       this.working.set(false);
     }
+  }
+
+  private done(name: string, published: boolean): void {
+    this.finish(`«${name}» ${published ? 'ya está en' : 'salió de'} tu catálogo.`);
   }
 }
