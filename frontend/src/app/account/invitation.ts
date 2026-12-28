@@ -1,6 +1,7 @@
 import { Location } from '@angular/common';
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormField,
   FormRoot,
@@ -9,8 +10,14 @@ import {
   maxLength,
   required,
 } from '@angular/forms/signals';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  NavigationSkipped,
+  Router,
+  RouterLink,
+} from '@angular/router';
+import { filter, firstValueFrom } from 'rxjs';
 import { apiErrorOf, mayBeDone } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
@@ -22,12 +29,9 @@ import { focusFirstError } from '../ui/forms';
 import { PageState } from '../ui/page-state';
 import { newPasswordRules, phoneRules, withoutMarks } from './person-rules';
 
-/**
- * Where the link of an invitation arrives, as /invitation#token=... What follows the # never
- * leaves the browser, so the token does not end up written in the records of any server.
- */
+/** What one link of an invitation shows. Another link is another one of these, with nothing kept. */
 @Component({
-  selector: 'app-invitation',
+  selector: 'app-invitation-screen',
   imports: [Banner, Button, Field, FormField, FormRoot, PageState, RouterLink],
   template: `
     <main>
@@ -43,7 +47,7 @@ import { newPasswordRules, phoneRules, withoutMarks } from './person-rules';
           administrador que te invite de nuevo.
         </p>
         <a appButton routerLink="/sign-in">Ingresar</a>
-      } @else if (!token) {
+      } @else if (!token()) {
         <h1>Falta una parte del enlace.</h1>
         <p>Abrí de nuevo el enlace del mail.</p>
       } @else if (broken()) {
@@ -79,18 +83,17 @@ import { newPasswordRules, phoneRules, withoutMarks } from './person-rules';
   `,
   styleUrl: './box.css',
 })
-export class Invitation {
+class InvitationScreen {
+  readonly token = input.required<string>();
+
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly session = inject(Session);
-  protected readonly token =
-    new URLSearchParams(inject(ActivatedRoute).snapshot.fragment ?? '').get('token') ?? '';
-
   /** The first question to the server brings the protection against CSRF that any POST needs. */
   private readonly ready = signal(false);
   protected readonly invitation = httpResource<{ company: string; email: string }>(() =>
-    this.token && this.ready()
-      ? { url: '/api/v1/invitations/check', method: 'POST', body: { token: this.token } }
+    this.token() && this.ready()
+      ? { url: '/api/v1/invitations/check', method: 'POST', body: { token: this.token() } }
       : undefined,
   );
   private readonly used = signal(false);
@@ -112,9 +115,6 @@ export class Invitation {
   );
 
   constructor() {
-    // It stays in the memory of this screen, and not in the address nor in the history.
-    const location = inject(Location);
-    location.replaceState(location.path());
     this.session.whenKnown().then(() => this.ready.set(true));
   }
 
@@ -130,7 +130,7 @@ export class Invitation {
     try {
       await firstValueFrom(
         this.http.post('/api/v1/invitations/accept', {
-          token: this.token,
+          token: this.token(),
           name,
           phone: withoutMarks(phone),
           password,
@@ -163,6 +163,44 @@ export class Invitation {
     if (this.session.user()) {
       await this.session.signOut().catch(() => undefined);
     }
+  }
+}
+
+/**
+ * Where the link of an invitation arrives, as /invitation#token=... What follows the # never
+ * leaves the browser, so the token does not end up written in the records of any server.
+ */
+@Component({
+  selector: 'app-invitation',
+  imports: [InvitationScreen],
+  template: `
+    @for (link of [token()]; track link) {
+      <app-invitation-screen [token]="link" />
+    }
+  `,
+})
+export class Invitation {
+  protected readonly token = signal('');
+
+  constructor() {
+    inject(ActivatedRoute)
+      .fragment.pipe(takeUntilDestroyed())
+      .subscribe((fragment) => {
+        if (fragment !== null) {
+          this.token.set(new URLSearchParams(fragment).get('token') ?? '');
+        }
+      });
+
+    // The token stays only in memory: it is taken out of the address, and of the history of this
+    // tab. The browser may already have saved the address it was opened with.
+    // Skipped is the same link pasted again. Both come after the router writes the address.
+    const location = inject(Location);
+    inject(Router)
+      .events.pipe(
+        filter((event) => event instanceof NavigationEnd || event instanceof NavigationSkipped),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => location.replaceState(location.path()));
   }
 }
 

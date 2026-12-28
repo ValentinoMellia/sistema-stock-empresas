@@ -543,6 +543,39 @@ describe('Invitation', () => {
     );
   });
 
+  it('starts over with another link pasted in the same tab', async () => {
+    const screen = await openInvitation();
+    screen.check.flush({ company: 'Kiosco Don Pepe', email: 'marta@example.com' });
+    await screen.stable();
+    screen.write('Nombre y apellido', 'Marta Ruiz');
+
+    await screen.router.navigateByUrl('/invitation#token=another-made-up-token');
+    const check = await vi.waitFor(() => {
+      screen.detectChanges();
+      return screen.server.expectOne({ method: 'POST', url: '/api/v1/invitations/check' });
+    });
+    expect(check.request.body).toEqual({ token: 'another-made-up-token' });
+    check.flush({ company: 'Almacén Sur', email: 'juan@example.com' });
+    await screen.stable();
+
+    expect(screen.element().textContent).toContain('Almacén Sur');
+    expect(screen.box('Nombre y apellido').value).toBe('');
+    expect(TestBed.inject(Location).path(true)).toBe('/invitation');
+  });
+
+  it('takes the token out again when the same link is pasted again', async () => {
+    const { check, router, stable } = await openInvitation();
+    check.flush({ company: 'Kiosco Don Pepe', email: 'marta@example.com' });
+    await stable();
+    const location = TestBed.inject(Location);
+    location.replaceState(`/invitation#token=${TOKEN}`);
+
+    // The router skips the address it already has: nothing on the screen changes.
+    await router.navigateByUrl(`/invitation#token=${TOKEN}`);
+
+    expect(location.path(true)).toBe('/invitation');
+  });
+
   // Only spaces, or far too long: trying again would never work.
   it('explains that a link the server cannot read no longer works', async () => {
     const { element, check, stable } = await openInvitation();
