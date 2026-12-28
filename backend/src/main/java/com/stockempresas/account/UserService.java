@@ -67,11 +67,12 @@ class UserService {
 
 	/**
 	 * Locks the company first. Two administrators who deactivate each other change two different rows, and
-	 * each one would still see the other active. While waiting, whoever asks may have lost the role.
+	 * each one would still see the other active. While waiting, whoever asks may have lost the role,
+	 * or the company may have been suspended.
 	 */
 	private AppUser findToChange(SignedInUser user, Long id) {
-		companies.findByIdForUpdate(user.companyId());
-		if (!users.isActiveAdministrator(user.id(), user.companyId())) {
+		Company company = companies.findByIdForUpdate(user.companyId());
+		if (company.suspended() || !users.isActiveAdministrator(user.id(), user.companyId())) {
 			throw new BusinessException(ErrorCode.NOT_ALLOWED);
 		}
 		return users.findByIdAndCompanyIdForUpdate(id, user.companyId())

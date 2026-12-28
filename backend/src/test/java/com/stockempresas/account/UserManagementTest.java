@@ -308,6 +308,15 @@ class UserManagementTest extends AbstractApiTest {
 		assertThat(people()).contains("carla OPERATOR true");
 	}
 
+	@Test
+	void changesNothingWhenTheCompanyIsSuspendedWhileWaiting() {
+		var answers = overlapping("UPDATE company SET suspended_at = now(), suspension_reason = 'Falta de pago' WHERE id = "
+				+ companyId, () -> changeRole(browser, carlaId, "SUPERVISOR"), () -> deactivate(browser, carlaId));
+
+		assertThat(answers).extracting(this::result).containsOnly("403 NOT_ALLOWED");
+		assertNothingChanged();
+	}
+
 	// Three failures are being stored when the change arrives, and one more comes at the same time.
 	// The second case is an administrator who leaves: the one who asks and the person are the same.
 	@ParameterizedTest
