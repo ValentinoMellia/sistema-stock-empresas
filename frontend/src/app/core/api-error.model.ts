@@ -23,5 +23,8 @@ const statusOf = (error: unknown) => (error instanceof HttpErrorResponse ? error
 /** An address that is not a number gives a 400: for the person it is the same, it does not exist. */
 export const doesNotExist = (error: unknown): boolean => [400, 404].includes(statusOf(error));
 
+/** True if it is not there any more. For who wanted to take it out, that is done. */
+export const isGone = (error: unknown): boolean => statusOf(error) === 404;
+
 /** True if nobody knows whether something was done: the answer was lost, or the server broke. */
 export const mayBeDone = (error: unknown): boolean => !statusOf(error) || statusOf(error) >= 500;

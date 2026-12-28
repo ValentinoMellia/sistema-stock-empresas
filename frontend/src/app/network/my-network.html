@@ -1,0 +1,109 @@
+<div class="top">
+  <h1>Mi empresa</h1>
+  @if (network.hasValue()) {
+    <button appButton type="button" (click)="act.ask('invite')">Invitar a la red</button>
+  }
+</div>
+@if (!sells) {
+  <h2>Tu empresa no le vende a otras.</h2>
+  <p>La red es para avisarles tus cambios a quienes te compran. Lo podés activar en Mi cuenta.</p>
+  <div><a appButton routerLink="/account">Ir a Mi cuenta</a></div>
+} @else {
+  <app-tabs label="Mi empresa" [tabs]="tabs" />
+  @if (act.notice(); as notice) {
+    <app-banner appTakeFocus tone="ok" [heading]="notice" />
+  }
+  @if (act.warning(); as warning) {
+    <app-banner appTakeFocus tone="warn" [heading]="warning" />
+  }
+  @if (network.hasValue()) {
+    <div>
+      <h2>{{ network.value().name }}</h2>
+      <p>Proveedor de la red: {{ company }}</p>
+      <p>Tu red recibe un aviso cuando cambiás precios o tu catálogo. Nadie ve tu stock.</p>
+    </div>
+    @if (members.error()) {
+      <app-page-state kind="error" (retry)="members.reload()" />
+    } @else if (list(); as list) {
+      @if (list.content.length) {
+        <table appDataTable [attr.aria-busy]="members.isLoading()">
+          <thead>
+            <tr>
+              <th scope="col">Empresa</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Estado</th>
+              <th scope="col"><span class="only-read">Sacar</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (member of list.content; track member.companyId) {
+              <tr>
+                <td class="title">{{ member.company }}</td>
+                <td>{{ companyType(member.type) }}</td>
+                <td>
+                  <app-chip [tone]="statuses[member.status].tone">{{
+                    statuses[member.status].label
+                  }}</app-chip>
+                </td>
+                <td class="aside">
+                  @if (member.status === 'ACTIVE') {
+                    <button
+                      type="button"
+                      [attr.aria-label]="'Sacar a ' + member.company"
+                      (click)="act.ask(member)"
+                    >
+                      Sacar
+                    </button>
+                  } @else if (member.status === 'INVITED') {
+                    <button
+                      type="button"
+                      [attr.aria-label]="'Cancelar la invitación de ' + member.company"
+                      (click)="act.ask(member)"
+                    >
+                      Cancelar
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <app-pager [page]="list.page" />
+      } @else if (list.page.totalElements) {
+        <h2>No queda nada en esta página</h2>
+        <p><a routerLink=".">Ver la primera página</a></p>
+      } @else {
+        <h2>Todavía no invitaste a nadie</h2>
+      }
+    } @else {
+      <app-page-state kind="loading" />
+    }
+  } @else if (none()) {
+    <app-create-network (created)="created($event)" />
+  } @else if (network.error()) {
+    <app-page-state kind="error" (retry)="network.reload()" />
+  } @else {
+    <app-page-state kind="loading" />
+  }
+}
+@if (act.chosen() === 'invite') {
+  <app-invite-company [run]="invite" (closed)="act.closed($event)" />
+}
+@if (member(); as member) {
+  @let invited = member.status === 'INVITED';
+  <app-action-dialog
+    [heading]="
+      invited
+        ? '¿Cancelar la invitación de ' + member.company + '?'
+        : '¿Sacar a ' + member.company + ' de tu red?'
+    "
+    [button]="invited ? 'Cancelar invitación' : 'Sacar de la red'"
+    [run]="takeOut"
+    (closed)="act.closed($event)"
+  >
+    <p>
+      {{ invited ? 'No va a poder sumarse a tu red.' : 'Deja de recibir avisos.' }}
+      Puede seguir pidiéndote.
+    </p>
+  </app-action-dialog>
+}

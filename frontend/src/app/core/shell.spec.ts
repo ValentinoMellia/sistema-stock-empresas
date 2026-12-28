@@ -104,9 +104,12 @@ describe('the frame of a signed in person', () => {
   });
 
   it.each([
-    ['OPERATOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
-    ['SUPERVISOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Más']],
-    ['ADMIN', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Mi empresa', 'Más']],
+    ['OPERATOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Más']],
+    ['SUPERVISOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Más']],
+    [
+      'ADMIN',
+      ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Mi empresa', 'Más'],
+    ],
     ['PLATFORM_ADMIN', ['Empresas']],
   ])('shows a %s only the places of their role: %s', async (role, places) => {
     const { element } = await openWeb('/not-allowed', { ...ANA, role });
@@ -119,7 +122,7 @@ describe('the frame of a signed in person', () => {
     const { element } = await openWeb('/more', ANA);
 
     const links = [...element.querySelectorAll('main a')].map((a) => a.textContent?.trim());
-    expect(links).toEqual(['Empresas', 'Mi cuenta']);
+    expect(links).toEqual(['Empresas', 'Novedades', 'Mi cuenta']);
   });
 
   it.each(['OPERATOR', 'SUPERVISOR', 'PLATFORM_ADMIN'])(
@@ -172,6 +175,17 @@ describe('the frame of a signed in person', () => {
       expect(element.textContent).toContain('Tu rol no permite hacer esto.');
     },
   );
+
+  it.each([
+    ['/news/networks', 'OPERATOR'],
+    ['/news/networks', 'SUPERVISOR'],
+    ['/team/network', 'SUPERVISOR'],
+    ['/news', 'PLATFORM_ADMIN'],
+  ])('does not open %s to a %s', async (address, role) => {
+    const { element } = await openWeb(address, { ...ANA, role });
+
+    expect(element.textContent).toContain('Tu rol no permite hacer esto.');
+  });
 
   it('opens the account from the name of the person, also to the platform', async () => {
     const { element } = await openWeb('/not-allowed', PLATFORM);

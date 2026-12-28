@@ -12,6 +12,10 @@ export interface Data {
   products: Product[];
   movements: Movement[];
   prices: Price[];
+  networks: Network[];
+  members: Member[];
+  /** What the networks hear of. */
+  changes: CatalogChange[];
   shipments: Shipment[];
   purchases: Purchase[];
   /** The own product of each one received, once it is known. */
@@ -139,6 +143,31 @@ export interface Price {
   createdAt: string;
 }
 
+/** The network of a company, where it tells its changes. */
+export interface Network {
+  id: number;
+  companyId: number;
+  name: string;
+}
+
+export interface Member {
+  networkId: number;
+  companyId: number;
+  status: 'INVITED' | 'ACTIVE' | 'REJECTED' | 'LEFT';
+  since: string | null;
+  lastSeenId: number;
+}
+
+export interface CatalogChange {
+  id: number;
+  companyId: number;
+  type: 'PUBLISHED' | 'PRICE' | 'WITHDRAWN';
+  product: string;
+  oldPrice: number | null;
+  newPrice: number | null;
+  createdAt: string;
+}
+
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
 export function initialData(): Data {
@@ -160,6 +189,26 @@ export function initialData(): Data {
     confirmed: true,
     active: true,
     twoFactor: email === 'codigo@distribuidora.example',
+  });
+  const member = (
+    networkId: number,
+    companyId: number,
+    status: Member['status'],
+    lastSeenId: number,
+  ): Member => ({
+    ...{ networkId, companyId, status, lastSeenId },
+    since: status === 'ACTIVE' ? daysAgo(20) : null,
+  });
+  const change = (
+    id: number,
+    companyId: number,
+    type: CatalogChange['type'],
+    product: string,
+    oldPrice: number | null,
+    newPrice: number | null,
+    days: number,
+  ): CatalogChange => ({
+    ...{ id, companyId, type, product, oldPrice, newPrice, createdAt: daysAgo(days) },
   });
   const product = (
     id: number,
@@ -326,6 +375,18 @@ export function initialData(): Data {
           event(5, 'RECEIVED', 'Pedro Prueba', 5),
         ],
       },
+    ],
+    networks: [
+      { id: 60, companyId: 1, name: 'Avisos del Centro' },
+      { id: 61, companyId: 4, name: 'Avisos del Sur' },
+    ],
+    members: [member(60, 2, 'ACTIVE', 71), member(60, 3, 'ACTIVE', 0), member(61, 2, 'INVITED', 0)],
+    changes: [
+      change(70, 1, 'PUBLISHED', 'Alfajor triple', null, 780, 6),
+      change(71, 1, 'WITHDRAWN', 'Fideos 500 g', 1090, null, 5),
+      change(72, 1, 'PRICE', 'Alfajor triple', 780, 800, 1),
+      change(73, 1, 'PRICE', 'Gaseosa cola 2,25 L', 1350, 1500, 0),
+      change(74, 4, 'PRICE', 'Yerba 1 kg', 3000, 3200, 0),
     ],
     prices: [
       {

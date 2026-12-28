@@ -279,4 +279,32 @@ describe('simulatedApi', () => {
     const { content } = await ask<{ content: object[] }>('GET', '/invitations');
     expect(content).toEqual([expect.objectContaining({ email: 'admin@kiosco.example' })]);
   });
+
+  it('tells the changes only to who joined, and never of what is not published', async () => {
+    const news = async (email: string) => {
+      await signIn(email);
+      const { content } = await ask<{ content: { product: string; isNew: boolean }[] }>(
+        ...(['GET', '/news'] as const),
+      );
+      return content;
+    };
+    await signIn('admin@distribuidora.example');
+    const { version } = await ask<{ version: number }>('GET', '/products/12');
+    await ask('PUT', '/products/12/price', { price: 900, version });
+
+    const seen = await news('admin@kiosco.example');
+    expect(seen.map(({ product }) => product)).not.toContain('Fiambre por kilo');
+    // Invited to that one, but they did not accept yet.
+    expect(seen.map(({ product }) => product)).not.toContain('Yerba 1 kg');
+    await ask('POST', '/memberships/61/accept');
+    expect((await news('admin@kiosco.example')).map(({ product }) => product)).toContain(
+      'Yerba 1 kg',
+    );
+    expect(await refused(ask('POST', '/memberships/61/accept'))).toEqual([409, 'INVALID_STATUS']);
+    await signIn('admin@almacen.example');
+    expect(await refused(ask('POST', '/memberships/61/accept'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(ask('POST', '/network', { name: 'Red' }))).toEqual([
+      ...[403, 'COMPANY_DOES_NOT_SELL'],
+    ]);
+  });
 });

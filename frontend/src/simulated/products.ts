@@ -1,4 +1,4 @@
-import { Data, Movement, Product } from './data';
+import { CatalogChange, Data, Movement, Product } from './data';
 import { Answer, Call, MANAGERS, Operation, Refusal, TEAM, nextId, pageOf, wrong } from './server';
 
 const answer = ({ companyId, ...product }: Product) => ({
@@ -38,7 +38,24 @@ function setPrice(data: Data, product: Product, newPrice: number, user: string):
     ...{ id: nextId(data), productId: product.id, oldPrice: product.price, newPrice, user },
     createdAt: new Date().toISOString(),
   });
+  if (product.published && product.price !== newPrice) {
+    announce(data, product, 'PRICE', product.price, newPrice);
+  }
   product.price = newPrice;
+}
+
+/** The networks of the company hear of it. Never of its stock. */
+function announce(
+  data: Data,
+  { companyId, name }: Product,
+  type: CatalogChange['type'],
+  oldPrice: number | null,
+  newPrice: number | null,
+): void {
+  const createdAt = new Date().toISOString();
+  data.changes.push({
+    ...{ id: nextId(data), companyId, type, product: name, oldPrice, newPrice, createdAt },
+  });
 }
 
 /** Every change of stock leaves its movement. */
@@ -166,6 +183,17 @@ export const PRODUCTS: Operation[] = [
       checkVersion(product, body.version);
       if (body.published && product.price === null) {
         throw new Refusal(409, 'PRICE_REQUIRED');
+      }
+      if (product.published !== body.published) {
+        const { price } = product;
+        const now = body.published;
+        announce(
+          call.data,
+          product,
+          now ? 'PUBLISHED' : 'WITHDRAWN',
+          now ? null : price,
+          now ? price : null,
+        );
       }
       product.published = body.published;
       product.version++;
