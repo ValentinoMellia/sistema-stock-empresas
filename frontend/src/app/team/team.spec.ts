@@ -299,4 +299,13 @@ describe('Team', () => {
 
     await vi.waitFor(() => expect(router.url).toBe('/home'));
   });
+
+  it('puts the focus on the role the person has', async () => {
+    const { press, dialog } = await openTeam();
+    press('Cambiar rol o desactivar a Pepe García');
+
+    // showModal of the browser focuses what says autofocus; jsdom has none.
+    const focused = [...dialog()!.querySelectorAll<HTMLInputElement>('[autofocus]')];
+    expect(focused.map((input) => input.value)).toEqual(['ADMIN']);
+  });
 });

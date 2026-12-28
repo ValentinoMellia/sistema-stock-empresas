@@ -22,7 +22,7 @@ import { Member, ROLE_OPTIONS } from './member.model';
       @if (error()) {
         <app-banner tone="bad" [heading]="error()" />
       }
-      <app-radio-group label="Rol" [options]="roles" [(value)]="role" />
+      <app-radio-group label="Rol" [options]="roles" [(value)]="role" focusChecked />
       <button
         class="deactivate"
         appButton="secondary"
