@@ -341,7 +341,7 @@ class UserManagementTest extends AbstractApiTest {
 			long start = System.nanoTime();
 			var answers = Stream.<Supplier<Answer>>of(() -> changeRole(browser, carlaId, "SUPERVISOR"),
 					() -> deactivate(browser, carlaId)).map(CompletableFuture::supplyAsync).toList();
-			assertThat(answers).allSatisfy(answer -> assertThat(answer).succeedsWithin(Duration.ofSeconds(15))
+			assertThat(answers).allSatisfy(answer -> assertThat(answer).succeedsWithin(Duration.ofSeconds(8))
 				.satisfies(busy -> {
 					assertThat(result(busy)).isEqualTo("503 BUSY");
 					assertThat(busy.body()).containsEntry("detail",
