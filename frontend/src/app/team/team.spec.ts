@@ -291,6 +291,27 @@ describe('Team', () => {
     expect(text()).toContain('Desactivado');
   });
 
+  it('still reads again after trying once more what was not allowed', async () => {
+    const { press, asked, answer, text, stable } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    press('Desactivar a Marta Ruiz');
+    await stable();
+    press('Desactivar');
+    (await asked('/api/v1/users/2/deactivate', 'POST')).flush(...NOT_ALLOWED);
+    await vi.waitFor(() => expect(text()).toContain('No tenés permiso para hacer esto.'));
+    press('Desactivar');
+    (await asked('/api/v1/users/2/deactivate', 'POST')).flush(
+      { code: 'TOO_MANY_REQUESTS' },
+      { status: 429, statusText: 'Too Many Requests' },
+    );
+    await vi.waitFor(() => expect(text()).toContain('Esperá un momento'));
+    press('Volver');
+    (await asked('/api/v1/session')).flush(ME);
+    await answer([PEPE, { ...MARTA, active: false }]);
+
+    expect(text()).toContain('Desactivado');
+  });
+
   it('takes to the home whoever may no longer send an invitation again', async () => {
     const { press, asked, router } = await openTeam();
     press('Invitar de nuevo a juan@a.example');

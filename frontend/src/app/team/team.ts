@@ -145,7 +145,7 @@ export class Team {
     try {
       await firstValueFrom(request);
     } catch (error) {
-      this.refused = apiErrorOf(error)?.code === 'NOT_ALLOWED';
+      this.refused ||= apiErrorOf(error)?.code === 'NOT_ALLOWED';
       throw error;
     }
   }
