@@ -417,6 +417,26 @@ describe('ProductDetail', () => {
     );
   });
 
+  it('does not promise that nothing was saved if the answer before was lost', async () => {
+    const { server, press, write, dialog, stable } = await openProduct();
+    const sell = () => server.expectOne({ method: 'POST', url: '/api/v1/products/7/movements' });
+    const alert = () => dialog()?.querySelector('[role=alert]')?.textContent;
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    await press('Descontar 6');
+    sell().error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(alert()).toBeTruthy());
+    await stable();
+
+    await press('Descontar 6');
+    sell().flush({ code: 'BUSY' }, { status: 503, statusText: 'Service Unavailable' });
+    await vi.waitFor(() => expect(alert()).toBeTruthy());
+    await stable();
+
+    expect(alert()).toContain('No pudimos completar la operación. Probá de nuevo.');
+    expect(alert()).not.toContain('no se guardó nada');
+  });
+
   it('shows the change of another person before publishing', async () => {
     const { server, press, dialog, has, refresh, stable } = await openProduct({ published: false });
     await press('Publicar');
