@@ -225,6 +225,53 @@ describe('the session', () => {
       server.expectOne({ method: 'GET', url: ADDRESS });
     });
 
+    it('still notices Beto when Ana had just changed something', async () => {
+      const { server, fixture, page, session } = await comeBack();
+
+      session.update({ twoFactor: true });
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+      await fixture.whenStable();
+
+      expect(page.textContent).toContain('Ahora está conectado Beto');
+    });
+
+    it('takes the keyboard to the notice', async () => {
+      const { server, fixture, page } = await comeBack();
+      document.body.append(page);
+
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(page.querySelector('h1'));
+      page.remove();
+    });
+
+    it('does not blame another tab for who has just signed in here', async () => {
+      const { server, fixture, page, session } = await comeBack();
+      const signedIn = session.signIn('beto@example.com', 'a made-up password');
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+
+      server.expectOne({ method: 'POST', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+      await signedIn;
+      await fixture.whenStable();
+
+      expect(page.textContent).not.toContain('Ahora está conectado');
+      expect(session.user()?.name).toBe('Beto');
+    });
+
+    it('does not say that the session expired to who has just signed out', async () => {
+      const { server, session } = await comeBack();
+      const signedOut = session.signOut();
+      server
+        .expectOne({ method: 'GET', url: ADDRESS })
+        .flush({ code: 'SESSION_REQUIRED' }, NO_SESSION);
+
+      server.expectOne({ method: 'DELETE', url: ADDRESS }).flush(null);
+      await signedOut;
+
+      expect(session.expired()).toBe(false);
+    });
+
     it('asks once although the browser warns twice', async () => {
       const { server } = await comeBack();
 

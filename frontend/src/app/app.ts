@@ -3,17 +3,18 @@ import { RouterOutlet } from '@angular/router';
 import { Session } from './core/session';
 import { Button } from './ui/button';
 import { PageState } from './ui/page-state';
+import { TakeFocus } from './ui/take-focus';
 
 @Component({
   selector: 'app-root',
-  imports: [Button, PageState, RouterOutlet],
+  imports: [Button, PageState, RouterOutlet, TakeFocus],
   template: `
     @if (session.unreachable()) {
       <main><app-page-state kind="error" (retry)="session.ask()" /></main>
     }
     @if (session.replacedBy(); as other) {
       <main>
-        <h1 role="alert">
+        <h1 appTakeFocus role="alert">
           Ahora está conectado {{ other.name }}{{ other.company ? ', de ' + other.company : '' }}.
         </h1>
         <p>

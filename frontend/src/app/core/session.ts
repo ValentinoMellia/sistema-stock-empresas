@@ -99,12 +99,13 @@ export class Session {
     const before = this.current();
     try {
       const user = await firstValueFrom(this.http.get<SignedInUser>(ADDRESS));
-      // Something changed meanwhile, so this answer is already old.
-      if (this.current() !== before) {
+      const now = this.current();
+      if (before && now && samePerson(before, now) && !samePerson(now, user)) {
+        this.newcomer.set(user);
         return false;
       }
-      if (before && !samePerson(before, user)) {
-        this.newcomer.set(user);
+      // Something changed meanwhile, so this answer is already old.
+      if (now !== before) {
         return false;
       }
       // The same object while nothing changed: what is on its way still belongs to this person.
@@ -130,12 +131,14 @@ export class Session {
 
   private enter(user: SignedInUser): void {
     this.current.set(user);
+    this.newcomer.set(null);
     this.timedOut.set(false);
   }
 
   async signOut(): Promise<void> {
     await firstValueFrom(this.http.delete(ADDRESS));
     this.current.set(null);
+    this.timedOut.set(false);
   }
 
   expire(): void {
