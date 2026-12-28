@@ -143,6 +143,13 @@ export class ProductDetail {
     this.changed = true;
   }
 
+  /** The history is asked for together with the product: one touch reads again what failed. */
+  protected retry(): void {
+    [this.product, this.movements, this.prices]
+      .filter((one) => one.error())
+      .forEach((one) => one.reload());
+  }
+
   private reload(): void {
     this.product.reload();
     this.reloadHistory();

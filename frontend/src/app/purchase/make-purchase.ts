@@ -170,6 +170,11 @@ export class MakePurchase {
     });
   }
 
+  /** The company and its catalog are asked for together: one touch reads again what failed. */
+  protected retrySupplier(): void {
+    [this.company, this.catalog].filter((one) => one.error()).forEach((one) => one.reload());
+  }
+
   protected review(): void {
     const problem = this.basket.firstProblem();
     if (problem) {

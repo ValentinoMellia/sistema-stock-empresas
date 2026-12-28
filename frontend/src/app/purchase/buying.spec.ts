@@ -136,6 +136,39 @@ describe('Making a purchase', () => {
     return screen;
   }
 
+  const LIMITED = [
+    { code: 'TOO_MANY_REQUESTS' },
+    { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '200' } },
+  ] as const;
+
+  it('reads again with one touch everything that failed', async () => {
+    const { asked, press, text, stable } = await openScreen(ROUTES, '/companies/1', KIOSK);
+    (await asked('/api/v1/companies/1')).flush(...LIMITED);
+    (await asked('/api/v1/companies/1/catalog')).flush(...LIMITED);
+    await stable();
+    expect(text()).toContain('Probá de nuevo en 4 minutos.');
+
+    press('Probar de nuevo');
+    (await asked('/api/v1/companies/1')).flush(NORTH);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SODA]));
+    await stable();
+
+    expect(text()).toContain('Gaseosa cola');
+  });
+
+  it('does not ask again for what did not fail', async () => {
+    const { asked, press, server, stable } = await openScreen(ROUTES, '/companies/1', KIOSK);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SODA]));
+    (await asked('/api/v1/companies/1')).flush(...LIMITED);
+    await stable();
+
+    press('Probar de nuevo');
+    (await asked('/api/v1/companies/1')).flush(NORTH);
+    await stable();
+
+    server.expectNone((request) => request.url === '/api/v1/companies/1/catalog');
+  });
+
   it('shows the total before sending, and sends it once', async () => {
     const { text, press, asked, server, router } = await openReview();
     expect(text()).toContain('$ 19.200');

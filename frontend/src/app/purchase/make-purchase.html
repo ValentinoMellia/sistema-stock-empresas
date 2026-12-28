@@ -23,7 +23,7 @@
     "
   />
 } @else if (company.error()) {
-  <app-page-error [error]="company.error()" (retry)="company.reload()" />
+  <app-page-error [error]="company.error()" (retry)="retrySupplier()" />
 } @else if (closed()) {
   <h1>Pedido {{ purchaseId() }}</h1>
   <app-banner
