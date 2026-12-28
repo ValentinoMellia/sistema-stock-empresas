@@ -16,6 +16,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
+import { Arrival } from './enter-code';
 
 @Component({
   selector: 'app-sign-in',
@@ -48,6 +49,9 @@ import { focusFirstError } from '../ui/forms';
         />
         <button appButton type="submit" [working]="signInForm().submitting()">Ingresar</button>
       </form>
+      <p>¿Tu empresa todavía no está?</p>
+      <a appButton="secondary" routerLink="/register">Registrar mi empresa</a>
+      <p>Si trabajás en una empresa que ya está, pedile a tu administrador que te invite.</p>
     </main>
   `,
   styleUrl: './box.css',
@@ -75,8 +79,16 @@ export class SignIn {
     this.error.set('');
     this.blocked.set(false);
     try {
-      await this.session.signIn(email, password);
+      if ((await this.session.signIn(email, password)) === 'code-required') {
+        await this.router.navigate(['/sign-in/code'], { queryParamsHandling: 'preserve' });
+        return undefined;
+      }
     } catch (error) {
+      if (apiErrorOf(error)?.code === 'EMAIL_NOT_CONFIRMED') {
+        const info: Arrival = { email, password, unconfirmed: true };
+        await this.router.navigateByUrl('/confirm-email', { info });
+        return undefined;
+      }
       const errors = serverErrors(this.signInForm, error);
       this.blocked.set(apiErrorOf(error)?.code === 'TOO_MANY_REQUESTS');
       this.error.set(errors.length ? '' : errorMessage(error));

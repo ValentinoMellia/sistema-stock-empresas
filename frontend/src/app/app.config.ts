@@ -10,6 +10,7 @@ import {
 import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
 import { routes } from './app.routes';
 import { SafeErrorHandler, logApiErrors } from './core/error-log';
+import { pendingApi } from './core/pending-api';
 import { leaveWhenExpired } from './core/session-expired';
 
 // Writes the numbers as here: 1.260.
@@ -20,7 +21,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     { provide: LOCALE_ID, useValue: 'es-AR' },
     { provide: ErrorHandler, useClass: SafeErrorHandler },
-    provideHttpClient(withInterceptors([logApiErrors, leaveWhenExpired])),
+    provideHttpClient(withInterceptors([logApiErrors, leaveWhenExpired, ...pendingApi])),
     provideRouter(
       routes,
       withComponentInputBinding(),

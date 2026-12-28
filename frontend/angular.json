@@ -49,6 +49,14 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "simulated": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/core/pending-api.ts",
+                  "with": "src/simulated/pending-api.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -61,6 +69,10 @@
             },
             "development": {
               "buildTarget": "frontend:build:development"
+            },
+            "simulated": {
+              "buildTarget": "frontend:build:development,simulated",
+              "port": 4201
             }
           },
           "defaultConfiguration": "development",

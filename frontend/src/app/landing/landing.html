@@ -13,7 +13,10 @@
           Pedís, te mandan, contás lo que llegó y el stock se actualiza en las dos empresas. Sin
           planillas ni PDF de precios.
         </p>
-        <a appButton="secondary" routerLink="/" fragment="how">Ver cómo funciona</a>
+        <div class="buttons">
+          <a appButton="secondary" routerLink="/register">Registrar mi empresa</a>
+          <a routerLink="/" fragment="how">Ver cómo funciona</a>
+        </div>
       </div>
       <div class="sides">
         @for (side of sides; track side.company) {
@@ -83,7 +86,7 @@
   <section>
     <div class="width last">
       <h2>Empezá con tu empresa</h2>
-      <a appButton routerLink="/sign-in">Ingresar</a>
+      <a appButton routerLink="/register">Registrar mi empresa</a>
     </div>
   </section>
 </main>

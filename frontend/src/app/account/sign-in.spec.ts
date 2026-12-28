@@ -92,7 +92,6 @@ describe('SignIn', () => {
     [401, 'BAD_CREDENTIALS', 'El mail o la contraseña no coinciden.'],
     [429, 'TOO_MANY_REQUESTS', 'Probaste muchas veces.'],
     [403, 'COMPANY_SUSPENDED', 'Tu empresa está suspendida.'],
-    [403, 'EMAIL_NOT_CONFIRMED', 'Falta confirmar tu mail.'],
     [500, 'UNEXPECTED_ERROR', 'No pudimos completar la operación. Probá de nuevo.'],
   ])('explains a %s %s and lets the person try again', async (status, code, message) => {
     const { element, server, button, stable, fill } = await openSignIn();

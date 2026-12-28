@@ -20,7 +20,7 @@ main {
   background: var(--surface);
 }
 
-main > a {
+main > a:not([appButton]) {
   justify-self: start;
   display: flex;
   align-items: center;
@@ -29,7 +29,40 @@ main > a {
   font-weight: 700;
 }
 
+main.wide {
+  width: min(760px, 100%);
+}
+
+p {
+  color: var(--muted);
+}
+
+h2 {
+  margin-top: 8px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 14px 16px;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 @media (max-width: 767px) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
+
+  .buttons {
+    display: grid;
+  }
+
   main {
     padding: 24px 20px;
   }

@@ -46,6 +46,20 @@ h3 {
   color: var(--surface);
 }
 
+.hero .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.hero .buttons a:not([appButton]) {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: inherit;
+}
+
 .hero a:focus-visible {
   outline-color: var(--surface);
 }

@@ -1,0 +1,92 @@
+import {
+  HttpErrorResponse,
+  HttpInterceptorFn,
+  HttpRequest,
+  HttpResponse,
+} from '@angular/common/http';
+import { delay, dematerialize, materialize, of, throwError } from 'rxjs';
+import { ACCOUNTS } from './accounts';
+import { Company, Data, Person, initialData } from './data';
+import { PRODUCTS } from './products';
+import { Answer, Operation, Refusal } from './server';
+
+const OPERATIONS: Operation[] = [...ACCOUNTS, ...PRODUCTS];
+const API = '/api/v1';
+const STORED = 'simulated-api';
+/** Long enough to see a button working. */
+const WAIT = 350;
+
+const read = (): Data => JSON.parse(localStorage.getItem(STORED) ?? 'null') ?? initialData();
+
+/** Starts again with the first data. */
+export function forgetEverything(): void {
+  localStorage.removeItem(STORED);
+}
+
+/**
+ * Answers as the contract says the server will, to try the screens whose operations do not exist
+ * yet. It never goes in the real web, and it proves nothing about the real server.
+ */
+export const simulatedApi: HttpInterceptorFn = (request, next) => {
+  if (!request.url.startsWith(API)) {
+    return next(request);
+  }
+  const data = read();
+  try {
+    const { status, body } = answer(request, data);
+    localStorage.setItem(STORED, JSON.stringify(data));
+    // What travels is a copy, as in a real answer.
+    return of(new HttpResponse({ status, body: structuredClone(body), url: request.url })).pipe(
+      delay(WAIT),
+    );
+  } catch (error) {
+    if (!(error instanceof Refusal)) {
+      throw error;
+    }
+    const { status, code, extra } = error;
+    const body = { status, code, traceId: 'simulated', data: null, ...extra };
+    return throwError(
+      () => new HttpErrorResponse({ status, statusText: code, url: request.url, error: body }),
+    ).pipe(materialize(), delay(WAIT), dematerialize());
+  }
+};
+
+function answer(request: HttpRequest<unknown>, data: Data): Answer {
+  const path = request.url.slice(API.length);
+  for (const operation of OPERATIONS) {
+    const found =
+      operation.method === request.method &&
+      new RegExp(`^${operation.path.replaceAll(/:\w+/g, '(\\d+)')}$`).exec(path);
+    if (found) {
+      const me = data.people.find(({ id, active }) => id === data.signedIn && active);
+      const company = data.companies.find(({ id }) => id === me?.companyId);
+      allow(operation, me, company);
+      const result = operation.run({
+        data,
+        me: me!,
+        company: company!,
+        ids: found.slice(1).map(Number),
+        body: request.body,
+        params: new URLSearchParams(request.params.toString()),
+      });
+      return result instanceof Answer ? result : new Answer(200, result ?? null);
+    }
+  }
+  // An operation out of the contract, or one that nobody simulated yet.
+  throw new Refusal(404, 'NOT_FOUND');
+}
+
+function allow({ roles, sells }: Operation, me?: Person, company?: Company): void {
+  if (!roles) {
+    return;
+  }
+  if (!me) {
+    throw new Refusal(401, 'SESSION_REQUIRED');
+  }
+  if (!roles.includes(me.role)) {
+    throw new Refusal(403, 'NOT_ALLOWED');
+  }
+  if (sells && !company?.sells) {
+    throw new Refusal(403, 'COMPANY_DOES_NOT_SELL');
+  }
+}
