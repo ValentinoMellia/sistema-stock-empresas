@@ -25,6 +25,7 @@ import { firstValueFrom } from 'rxjs';
 import { apiErrorOf } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
+import { parseMoney } from '../core/formats';
 import { ActionBar } from '../ui/action-bar';
 import { Back } from '../ui/back';
 import { Banner } from '../ui/banner';
@@ -33,16 +34,18 @@ import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { PageState } from '../ui/page-state';
 import { barcodeProblem } from './barcode';
+import { priceProblem } from './price';
 import { Product } from './product.model';
+import { MOST_STOCK } from './quantity';
 
 const ADDRESS = '/api/v1/products';
-const MOST_STOCK = 1_000_000;
 
 const toForm = (product?: Product) => ({
   code: product?.code ?? '',
   name: product?.name ?? '',
   barcode: product?.barcode ?? '',
   initialStock: '',
+  price: '',
 });
 
 /** Creates a product, or edits the one of the address. */
@@ -69,6 +72,8 @@ export class ProductForm {
     [400, 404].includes((this.saved.error() as HttpErrorResponse | undefined)?.status ?? 0),
   );
 
+  /** Where the person came from. */
+  protected readonly before = computed(() => (this.id() ? ['/stock', this.id()] : ['/stock']));
   protected readonly error = signal('');
   /** What someone else saved while this person was writing. */
   protected readonly latest = signal<Product | null>(null);
@@ -92,6 +97,10 @@ export class ProductForm {
         return Number(text) > MOST_STOCK
           ? { kind: 'stock', message: 'Puede ser hasta 1.000.000.' }
           : undefined;
+      });
+      validate(product.price, ({ value }) => {
+        const message = value().trim() && priceProblem(value());
+        return message ? { kind: 'price', message } : undefined;
       });
     },
     { submission: { action: () => this.save(), onInvalid: focusFirstError } },
@@ -124,16 +133,20 @@ export class ProductForm {
       this.conflict()?.nativeElement.focus();
       return undefined;
     }
-    const { initialStock, ...rest } = this.productForm().value();
+    const { initialStock, price, ...rest } = this.productForm().value();
     const product = { ...rest, barcode: rest.barcode.trim() || null };
     this.error.set('');
     try {
       const saved = await firstValueFrom(
         this.id()
           ? this.http.put<Product>(this.address(), { ...product, version: this.version() })
-          : this.http.post<Product>(ADDRESS, { ...product, initialStock: Number(initialStock) }),
+          : this.http.post<Product>(ADDRESS, {
+              ...product,
+              initialStock: Number(initialStock),
+              price: parseMoney(price),
+            }),
       );
-      await this.router.navigate(['/stock'], {
+      await this.router.navigate(this.before(), {
         queryParamsHandling: 'preserve',
         info: { notice: `«${saved.name}» quedó guardado.` },
       });

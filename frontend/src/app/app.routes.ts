@@ -8,6 +8,7 @@ import { Shell } from './core/shell';
 import { Home } from './home/home';
 import { Landing } from './landing/landing';
 import { NotFound } from './not-found';
+import { ProductDetail } from './product/product-detail';
 import { ProductForm } from './product/product-form';
 import { StockList } from './product/stock-list';
 import { PageState } from './ui/page-state';
@@ -66,6 +67,7 @@ export const routes: Routes = [
         children: [
           { path: '', title: 'Stock · Pedidos y stock', component: StockList },
           { path: 'new', title: 'Producto nuevo · Pedidos y stock', component: ProductForm },
+          { path: ':id', title: 'Producto · Pedidos y stock', component: ProductDetail },
           { path: ':id/edit', title: 'Editar producto · Pedidos y stock', component: ProductForm },
         ],
       },

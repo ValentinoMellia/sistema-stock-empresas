@@ -1,4 +1,6 @@
-<a appBack routerLink="/stock" queryParamsHandling="preserve">Stock</a>
+<a appBack [routerLink]="before()" queryParamsHandling="preserve">{{
+  id() ? 'Producto' : 'Stock'
+}}</a>
 @if (missing()) {
   <app-page-state kind="not-found" />
 } @else if (saved.error()) {
@@ -46,10 +48,16 @@
           numeric
           [formField]="productForm.initialStock"
         />
+        <app-field
+          label="Precio de venta (opcional)"
+          help="Por unidad, en pesos. Hace falta para publicarlo."
+          decimal
+          [formField]="productForm.price"
+        />
       }
     </div>
     <app-action-bar>
-      <a appButton="secondary" routerLink="/stock" queryParamsHandling="preserve">Cancelar</a>
+      <a appButton="secondary" [routerLink]="before()" queryParamsHandling="preserve">Cancelar</a>
       <button appButton type="submit" [working]="productForm().submitting()">
         Guardar producto
       </button>

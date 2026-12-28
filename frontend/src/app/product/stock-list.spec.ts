@@ -291,4 +291,19 @@ describe('StockList', () => {
 
     expect(element().querySelector('table')?.textContent).toContain('Gaseosa cola');
   });
+
+  it('shows a seller the price and what is published, and filters by it', async () => {
+    const { asked, element, stable } = await openList('/stock?show=published', true);
+    const request = await asked();
+    expect(params(request)['published']).toBe('true');
+    expect(params(request)['withoutStock']).toBeUndefined();
+    request.flush({
+      ...page(['Alfajor']),
+      content: [{ ...product('Alfajor'), price: 800, published: true }],
+    });
+    await stable();
+
+    expect(element().querySelector('tbody')?.textContent).toContain('$ 800');
+    expect(element().querySelector('tbody')?.textContent).toContain('Publicado');
+  });
 });

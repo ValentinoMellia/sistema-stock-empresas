@@ -81,6 +81,7 @@ describe('ProductForm', () => {
     write('Tu código', ' 041 ');
     write('Nombre', 'Turrón 25 g');
     write('Stock inicial', '12');
+    write('Precio de venta', '250,50');
     press('Guardar producto');
 
     const request = server.expectOne({ method: 'POST', url: '/api/v1/products' });
@@ -89,6 +90,7 @@ describe('ProductForm', () => {
       name: 'Turrón 25 g',
       barcode: null,
       initialStock: 12,
+      price: 250.5,
     });
     request.flush({ ...ALFAJOR, name: 'Turrón 25 g' }, { status: 201, statusText: 'Created' });
 
@@ -206,7 +208,7 @@ describe('ProductForm', () => {
       version: 5,
     });
     second.flush(ALFAJOR);
-    await vi.waitFor(() => expect(router.url).toBe('/stock'));
+    await vi.waitFor(() => expect(router.url).toBe('/stock/7'));
   });
 
   it('can take the data of the other person after a conflict', async () => {

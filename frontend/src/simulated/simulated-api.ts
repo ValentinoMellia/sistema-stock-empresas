@@ -12,7 +12,7 @@ import { Answer, Operation, Refusal } from './server';
 
 const OPERATIONS: Operation[] = [...ACCOUNTS, ...PRODUCTS];
 const API = '/api/v1';
-const STORED = 'simulated-api';
+const STORED = 'simulated-api-2';
 /** Long enough to see a button working. */
 const WAIT = 350;
 
@@ -61,6 +61,18 @@ function answer(request: HttpRequest<unknown>, data: Data): Answer {
       const me = data.people.find(({ id, active }) => id === data.signedIn && active);
       const company = data.companies.find(({ id }) => id === me?.companyId);
       allow(operation, me, company);
+      const key = operation.key && `${company?.id} ${request.headers.get('Idempotency-Key')}`;
+      const sent = JSON.stringify([path, request.body]);
+      if (operation.key && !request.headers.has('Idempotency-Key')) {
+        throw new Refusal(400, 'VALIDATION_ERROR');
+      }
+      const before = key && data.answered[key];
+      if (before) {
+        if (before.sent !== sent) {
+          throw new Refusal(422, 'KEY_REUSED');
+        }
+        return new Answer(before.status, before.body);
+      }
       const result = operation.run({
         data,
         me: me!,
@@ -69,7 +81,11 @@ function answer(request: HttpRequest<unknown>, data: Data): Answer {
         body: request.body,
         params: new URLSearchParams(request.params.toString()),
       });
-      return result instanceof Answer ? result : new Answer(200, result ?? null);
+      const given = result instanceof Answer ? result : new Answer(200, result ?? null);
+      if (key) {
+        data.answered[key] = { sent, status: given.status, body: given.body };
+      }
+      return given;
     }
   }
   // An operation out of the contract, or one that nobody simulated yet.

@@ -43,8 +43,10 @@ import { Component, input } from '@angular/core';
       p:empty {
         display: none;
       }
+      /* Two buttons side by side when they fit: this is always in sight and takes room. */
       div {
         display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
         gap: 8px;
       }
     }
