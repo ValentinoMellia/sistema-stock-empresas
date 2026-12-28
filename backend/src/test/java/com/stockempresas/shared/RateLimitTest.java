@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -349,6 +350,54 @@ class RateLimitTest {
 
 		private String signInClaiming(String header, String value) {
 			return browser.sendWithHeader(header, value, "POST", SESSION, credentials(NOBODY, "wrong")).error();
+		}
+
+	}
+
+	/** The tests reach Tomcat from 127.0.0.1, which it trusts as it trusts the network where nginx runs. */
+	@Nested
+	@RealLimits
+	@TestPropertySource(properties = "server.forward-headers-strategy=native")
+	class BehindTheProxy extends AbstractApiTest {
+
+		@BeforeEach
+		void startNewWindows() {
+			clock.advance(Duration.ofHours(1));
+			browser.get(SESSION);
+		}
+
+		@Test
+		void countsEachAddressThatTheProxySees() {
+			for (int i = 0; i < 10; i++) {
+				assertThat(signInFrom("203.0.113.7")).isEqualTo("401 BAD_CREDENTIALS");
+			}
+
+			assertThat(signInFrom("203.0.113.7")).isEqualTo("429 TOO_MANY_REQUESTS");
+			assertThat(signInFrom("198.51.100.4")).isEqualTo("401 BAD_CREDENTIALS");
+		}
+
+		// Only the last address that is not of our network counts: what comes before it, anyone can write.
+		@Test
+		void ignoresTheAddressesInventedInFrontAndTheOtherHeaders() {
+			for (int i = 0; i < 10; i++) {
+				signInFrom("6.6.6." + i + ", 203.0.113.7");
+			}
+
+			assertThat(signInFrom("6.6.6.99, 203.0.113.7")).isEqualTo("429 TOO_MANY_REQUESTS");
+			for (var header : Map.of("Forwarded", "for=6.6.6.6", "X-Real-IP", "6.6.6.6").entrySet()) {
+				var other = new Browser(port);
+				other.get(SESSION);
+				for (int i = 0; i < 10; i++) {
+					other.send("POST", SESSION, credentials(NOBODY, "wrong"));
+				}
+				assertThat(other.sendWithHeader(header.getKey(), header.getValue(), "POST", SESSION, credentials(NOBODY, "wrong"))
+					.error()).as(header.getKey()).isEqualTo("429 TOO_MANY_REQUESTS");
+				clock.advance(Duration.ofMinutes(1));
+			}
+		}
+
+		private String signInFrom(String forwardedFor) {
+			return browser.sendWithHeader("X-Forwarded-For", forwardedFor, "POST", SESSION, credentials(NOBODY, "wrong")).error();
 		}
 
 	}
