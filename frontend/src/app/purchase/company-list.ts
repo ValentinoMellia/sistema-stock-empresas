@@ -1,7 +1,6 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { withoutMarks } from '../account/person-rules';
 import { Company, companyType } from '../core/company';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
@@ -11,8 +10,10 @@ import { PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 
 /** A CUIT can be written with its dashes, but it is searched by its 11 numbers. */
-const searched = (q: string) =>
-  /^[\d\s-]+$/.test(q) && /^\d{11}$/.test(withoutMarks(q)) ? withoutMarks(q) : q;
+const searched = (q: string) => {
+  const cuit = q.replace(/[\s-]/g, '');
+  return /^\d{11}$/.test(cuit) ? cuit : q;
+};
 
 /** Who can be bought from: any company that sells. */
 @Component({
@@ -55,7 +56,6 @@ const searched = (q: string) =>
             }
           </tbody>
         </table>
-        <app-pager [page]="list.page" />
       } @else if (nothing()) {
         <h2>{{ nothing() }}</h2>
         @if (list.filtered) {
@@ -63,8 +63,9 @@ const searched = (q: string) =>
             >Limpiar búsqueda</a
           >
         }
-      } @else {
-        <!-- After the last page there is nothing to say about the search. -->
+      }
+      <!-- Only one, also for a page after the last one, so that it keeps the focus. -->
+      @if (!nothing()) {
         <app-pager [page]="list.page" />
       }
     } @else {

@@ -89,6 +89,9 @@ describe('Choosing who to buy from', () => {
 
     press('Ver la primera página');
     await vi.waitFor(() => expect(router.url).toBe('/companies'));
+    (await asked('/api/v1/companies')).flush(pageOf([NORTH]));
+    await vi.waitFor(() => expect(text()).toContain(NORTH.name));
+    expect(document.activeElement?.textContent?.trim()).toBe('1 a 1 de 1');
   });
 
   it.each([
@@ -225,6 +228,9 @@ describe('Making a purchase', () => {
 
     press('Ver la primera página');
     await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SODA]));
+    await vi.waitFor(() => expect(text()).toContain(SODA.name));
+    expect(document.activeElement?.textContent?.trim()).toBe('1 a 1 de 1');
   });
 
   it('says that the supplier is not there when the search cannot find it', async () => {
@@ -235,6 +241,28 @@ describe('Making a purchase', () => {
     await vi.waitFor(() => expect(text()).toContain('No encontramos lo que buscás.'));
     expect(has('Probar de nuevo')).toBe(false);
     expect(has('Revisar pedido')).toBe(false);
+  });
+
+  it('still goes back to the list as it was after reviewing', async () => {
+    const { write, press, element, router, stable } = await openCatalog(
+      '/companies/1?listQ=norte&listPage=2',
+    );
+    write('Cantidad de Alfajor triple', '24');
+    press('Revisar pedido');
+    await vi.waitFor(() => expect(element().querySelector('app-priced-lines')).toBeTruthy());
+    press('Seguir eligiendo');
+    await stable();
+    press('Empresas');
+    await vi.waitFor(() => expect(router.url).toBe('/companies?q=norte&page=2'));
+  });
+
+  it('lets the keyboard reach the lines, which can scroll sideways', async () => {
+    const { element } = await openReview();
+    const lines = element().querySelector<HTMLElement>('app-priced-lines')!;
+    lines.focus();
+    expect(document.activeElement).toBe(lines);
+    expect(lines.getAttribute('role')).toBe('region');
+    expect(lines.getAttribute('aria-label')).toBe('Productos');
   });
 
   it('keeps what was chosen when going back to the catalog', async () => {

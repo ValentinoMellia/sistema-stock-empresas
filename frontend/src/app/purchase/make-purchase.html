@@ -99,7 +99,6 @@
             }
           </tbody>
         </table>
-        <app-pager [page]="list.page" />
       } @else if (nothing()) {
         <h2>{{ nothing() }}</h2>
         @if (list.filtered) {
@@ -113,8 +112,9 @@
             >Limpiar búsqueda</a
           >
         }
-      } @else {
-        <!-- After the last page there is nothing to say about the search. -->
+      }
+      <!-- Only one, also for a page after the last one, so that it keeps the focus. -->
+      @if (!nothing()) {
         <app-pager [page]="list.page" />
       }
     } @else {
