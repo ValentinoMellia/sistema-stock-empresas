@@ -17,6 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
 
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
@@ -367,6 +368,16 @@ class StockCorrectionTest extends AbstractApiTest {
 	@CsvSource({ "sort, 'sort=id,desc'", "sort, 'sort=createdAt,asc'", "size, size=0", "size, size=101", "page, page=-1" })
 	void namesTheWrongFieldOfTheHistory(String field, String query) {
 		assertRejected(history(browser, productId, "?" + query), field);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "sort.x=1", "sort%5B0%5D=1", "sort%5Bx%5D=1", "page%5B0%5D=1" })
+	void ignoresAPartOfAFieldOfTheHistoryWithoutLoggingAnError(String parameter, CapturedOutput output) {
+		insertMovement(1001, productId, userId);
+
+		assertThat(content(history(browser, productId, "?" + parameter))).hasSize(1);
+
+		assertThat(output).doesNotContain(" ERROR ");
 	}
 
 	@Test
