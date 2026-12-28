@@ -50,4 +50,10 @@ class ProductController {
 		return ProductResponse.of(products.edit(user, id, request));
 	}
 
+	@PutMapping("/{id}/price")
+	ProductResponse changePrice(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody ChangePriceRequest request) {
+		return ProductResponse.of(products.changePrice(user, id, request));
+	}
+
 }

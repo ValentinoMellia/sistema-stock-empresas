@@ -1,8 +1,10 @@
 package com.stockempresas.product;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -28,11 +30,15 @@ class ProductService {
 
 	private final StockMovementRepository movements;
 
+	private final ApplicationEventPublisher events;
+
 	private final Clock clock;
 
-	ProductService(ProductRepository products, StockMovementRepository movements, Clock clock) {
+	ProductService(ProductRepository products, StockMovementRepository movements, ApplicationEventPublisher events,
+			Clock clock) {
 		this.products = products;
 		this.movements = movements;
+		this.events = events;
 		this.clock = clock;
 	}
 
@@ -63,20 +69,38 @@ class ProductService {
 		return products.findAll(ProductSpecifications.matching(user.companyId(), filter), PAGES.create(page));
 	}
 
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	Product edit(SignedInUser user, Long id, EditProductRequest request) {
+		Product product = lock(user, id, request.version());
+		product.edit(request.code(), request.name(), request.barcode());
+		flush();
+		return product;
+	}
+
+	/** Every change of price leaves its notice, saved by CatalogChangeListener in this transaction. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	Product changePrice(SignedInUser user, Long id, ChangePriceRequest request) {
+		Product product = lock(user, id, request.version());
+		BigDecimal oldPrice = product.price();
+		if (product.changePrice(request.price())) {
+			flush();
+			events.publishEvent(CatalogChanged.price(product, oldPrice, user.id()));
+		}
+		return product;
+	}
+
 	/**
 	 * The lock is the first read of the product. The version alone is not enough: a sale does not
 	 * change it, so saving a product read before the sale would bring the old stock back.
 	 */
-	@PreAuthorize("hasRole('OPERATOR')")
-	@Transactional
-	Product edit(SignedInUser user, Long id, EditProductRequest request) {
+	private Product lock(SignedInUser user, Long id, long seenVersion) {
 		Product product = products.findByIdAndCompanyIdForUpdate(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-		if (product.version() != request.version()) {
+		if (product.version() != seenVersion) {
 			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
 		}
-		product.edit(request.code(), request.name(), request.barcode());
-		flush();
 		return product;
 	}
 
