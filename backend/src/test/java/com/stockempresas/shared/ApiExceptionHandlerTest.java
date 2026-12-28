@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import java.net.URI;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +43,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.stockempresas.shared.RateLimitProperties.Limit;
+
 @WebMvcTest(controllers = ApiExceptionHandlerTest.FailingController.class)
 @Import({ SecurityConfig.class, ApiExceptionHandlerTest.FailingController.class })
 @ExtendWith(OutputCaptureExtension.class)
@@ -50,6 +53,14 @@ class ApiExceptionHandlerTest {
 
 	@Autowired
 	MockMvcTester mvc;
+
+	// Nothing here replaces the numbers of the application, and RateLimitTest sets its own.
+	@Test
+	void loadsTheAgreedRateLimits(@Autowired RateLimitProperties limits) {
+		assertThat(limits).isEqualTo(new RateLimitProperties(new Limit(100, Duration.ofMinutes(1)),
+				new Limit(10, Duration.ofMinutes(1)), new Limit(5, Duration.ofHours(1)),
+				new Limit(10, Duration.ofMinutes(1))));
+	}
 
 	@Test
 	void reportsEveryWrongFieldWithoutLoggingTheValues(CapturedOutput output) {
