@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { Banner } from '../ui/banner';
 import { errorMessage } from './error-messages';
+import { COMPANY_ROLES } from './guards';
 import { Layout, Place } from './layout/layout';
 import { Role, Session } from './session';
 
@@ -11,6 +12,11 @@ const ROLE_NAMES: Record<Role, string> = {
   SUPERVISOR: 'Supervisor',
   OPERATOR: 'Operador',
 };
+
+/** Each place is added by the task that builds its screen. */
+const PLACES: (Place & { roles: Role[] })[] = [
+  { label: 'Stock', icon: 'stock', path: '/stock', roles: COMPANY_ROLES },
+];
 
 /** Puts the frame around every screen of a signed in person. */
 @Component({
@@ -22,7 +28,7 @@ const ROLE_NAMES: Record<Role, string> = {
         [company]="user.company ?? 'Pedidos y stock'"
         [person]="user.name"
         [personRole]="roleName()"
-        [places]="places"
+        [places]="places()"
         [leaving]="leaving()"
         (signOut)="signOut()"
       >
@@ -42,8 +48,9 @@ export class Shell {
   protected readonly roleName = computed(() => ROLE_NAMES[this.user()!.role]);
   protected readonly leaving = signal(false);
   protected readonly signOutError = signal('');
-  /** Each place is added by the task that builds its screen. */
-  protected readonly places: Place[] = [];
+  protected readonly places = computed(() =>
+    PLACES.filter((place) => place.roles.includes(this.user()!.role)),
+  );
 
   protected async signOut(): Promise<void> {
     this.leaving.set(true);

@@ -11,7 +11,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorOf } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
-import { HOME } from '../core/guards';
 import { Session } from '../core/session';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
@@ -56,7 +55,8 @@ import { focusFirstError } from '../ui/forms';
 export class SignIn {
   protected readonly session = inject(Session);
   private readonly router = inject(Router);
-  private readonly returnTo = inject(ActivatedRoute).snapshot.queryParamMap.get('returnTo') ?? HOME;
+  /** The presentation sends whoever is signed in to the first screen of their role. */
+  private readonly returnTo = inject(ActivatedRoute).snapshot.queryParamMap.get('returnTo') ?? '/';
 
   protected readonly error = signal('');
   protected readonly blocked = signal(false);

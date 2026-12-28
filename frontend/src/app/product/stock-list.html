@@ -1,0 +1,84 @@
+<h1>Tu stock</h1>
+@if (notice) {
+  <app-banner tone="ok" [heading]="notice" />
+}
+<div class="filters">
+  <app-field
+    label="Buscar por nombre, código o código de barras"
+    type="search"
+    [value]="text()"
+    (valueChange)="type($event)"
+  />
+  <app-select
+    label="Mostrar"
+    [options]="filters"
+    [value]="show()"
+    (valueChange)="change({ show: $event || null })"
+  />
+  <app-select
+    label="Ordenar por"
+    [options]="sorts"
+    [value]="sort()"
+    (valueChange)="change({ sort: $event })"
+  />
+</div>
+
+<!-- Always there: a screen reader only announces what changes inside it. -->
+<p class="only-read" role="status">{{ nothing() }}</p>
+@if (products.error()) {
+  <app-page-state kind="error" (retry)="products.reload()" />
+} @else if (list(); as list) {
+  @if (list.content.length) {
+    <table appDataTable [attr.aria-busy]="products.isLoading()">
+      <thead>
+        <tr>
+          <th scope="col">Código</th>
+          <th scope="col">Producto</th>
+          @if (!sells()) {
+            <th scope="col">Código de barras</th>
+          }
+          <th scope="col" class="number">Stock</th>
+          @if (sells()) {
+            <th scope="col" class="number">Reservado</th>
+            <th scope="col" class="number">Disponible</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (product of list.content; track product.id) {
+          <tr>
+            <td>{{ product.code }}</td>
+            <td class="title">
+              <a [routerLink]="[product.id, 'edit']" queryParamsHandling="preserve">
+                {{ product.name }}
+              </a>
+            </td>
+            @if (sells()) {
+              <td class="number" data-label="stock">{{ product.stock | number }}</td>
+              <td class="number" data-label="reservado">{{ product.reserved | number }}</td>
+              <td class="number aside" data-label="disponible">{{ product.available | number }}</td>
+            } @else {
+              <td>{{ product.barcode ?? 'Sin código de barras' }}</td>
+              <td class="number aside" data-label="stock">{{ product.stock | number }}</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+    <app-pager [page]="list.page" />
+  } @else if (list.filtered) {
+    <h2>{{ nothing() }}</h2>
+    <a appButton="secondary" class="clear" routerLink="/stock" (click)="reset('')"
+      >Limpiar filtros</a
+    >
+  } @else {
+    <h2>{{ nothing() }}</h2>
+    <p>Agregá el primero, o se cargan solos cuando recibas un envío.</p>
+  }
+} @else {
+  <app-page-state kind="loading" />
+}
+
+<app-action-bar>
+  <a appButton routerLink="/stock/new" queryParamsHandling="preserve">Agregar producto</a>
+</app-action-bar>

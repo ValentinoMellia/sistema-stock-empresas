@@ -1,0 +1,16 @@
+/* The action bar has to be a direct part of the frame to stay at the bottom. */
+form {
+  display: contents;
+}
+
+.fields {
+  display: grid;
+  gap: 16px;
+  max-width: 640px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
