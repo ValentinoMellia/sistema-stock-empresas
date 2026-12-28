@@ -36,4 +36,17 @@ class InvitationController {
 		invitations.invite(user, request);
 	}
 
+	/** Open to anyone who has the token. */
+	@PostMapping("/check")
+	InvitationCheckResponse check(@Valid @RequestBody InvitationCheckRequest request) {
+		return InvitationCheckResponse.of(invitations.check(request.token()));
+	}
+
+	/** Open to anyone who has the token. It does not sign in. */
+	@PostMapping("/accept")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void accept(@Valid @RequestBody AcceptInvitationRequest request) {
+		invitations.accept(request);
+	}
+
 }

@@ -37,6 +37,12 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 			order by u.id""")
 	List<AppUser> findByEmailOrCuitForUpdate(String email, String cuit);
 
+	/** Up to 3 seconds: whoever asks already holds a company. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("select u from AppUser u where u.email = :email")
+	Optional<AppUser> findByEmailForUpdate(String email);
+
 	/**
 	 * Locks the row until the transaction ends, so simultaneous attempts are counted one by one.
 	 * The company is not joined: with an outer join Hibernate would read first and lock in a second query.

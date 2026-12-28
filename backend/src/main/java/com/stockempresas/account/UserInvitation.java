@@ -62,6 +62,14 @@ class UserInvitation {
 		this.expiresAt = now.plus(LIFETIME);
 	}
 
+	boolean pendingAt(Instant now) {
+		return usedAt == null && now.isBefore(expiresAt);
+	}
+
+	void use(Instant now) {
+		usedAt = now;
+	}
+
 	Company company() {
 		return company;
 	}
@@ -72,6 +80,10 @@ class UserInvitation {
 
 	Role role() {
 		return role;
+	}
+
+	Long invitedBy() {
+		return invitedBy;
 	}
 
 	Instant expiresAt() {
