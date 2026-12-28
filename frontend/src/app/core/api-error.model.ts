@@ -18,6 +18,22 @@ export function apiErrorOf(error: unknown): ApiError | undefined {
   return fromTheApi ? (body as ApiError) : undefined;
 }
 
+/** What is left of a product that NOT_ENOUGH_STOCK did not reach for. */
+export interface Shortage {
+  productId: number;
+  available: number;
+}
+
+/** Gives nothing when "data" does not come, or comes in another way. */
+export function shortagesOf(error: unknown): Shortage[] {
+  const data = apiErrorOf(error)?.data as { products?: Partial<Shortage>[] } | null | undefined;
+  const products = Array.isArray(data?.products) ? data.products : [];
+  return products.filter(
+    (product): product is Shortage =>
+      typeof product?.productId === 'number' && typeof product.available === 'number',
+  );
+}
+
 const statusOf = (error: unknown) => (error instanceof HttpErrorResponse ? error.status : 0);
 
 /** An address that is not a number gives a 400: for the person it is the same, it does not exist. */

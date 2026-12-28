@@ -4,6 +4,7 @@ import { Component, computed, inject, input, signal, viewChild } from '@angular/
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, firstValueFrom } from 'rxjs';
+import { Shortage, shortagesOf } from '../core/api-error.model';
 import { Basket, Problem } from '../core/basket';
 import { Company, companyType } from '../core/company';
 import { moneyText, unitsText } from '../core/formats';
@@ -113,6 +114,7 @@ export class NewShipment {
   protected readonly asking = signal(false);
   private readonly key = new RequestKey();
   private created?: number;
+  private shortages: Shortage[] = [];
   private readonly focusAfterRender = focusLater();
   private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
@@ -159,29 +161,31 @@ export class NewShipment {
         .map(({ product, quantity }) => ({ productId: product.id, quantity })),
     };
     const headers = this.key.headersFor(body);
-    const created = await firstValueFrom(
-      this.http.post<Shipment>('/api/v1/shipments', body, { headers }),
-    );
-    this.created = created.id;
+    try {
+      const created = await firstValueFrom(
+        this.http.post<Shipment>('/api/v1/shipments', body, { headers }),
+      );
+      this.created = created.id;
+    } catch (error) {
+      // The dialog only passes on the words of the error: what is left is kept here.
+      this.shortages = shortagesOf(error);
+      throw error;
+    }
   };
 
-  /** Somebody took the stock meanwhile. Reads again what was chosen, to say which one is short. */
-  protected async outdated(message: string): Promise<void> {
-    try {
-      const products = await Promise.all(
-        this.basket
-          .lines()
-          .map(({ product }) =>
-            firstValueFrom(this.http.get<Product>(`/api/v1/products/${product.id}`)),
-          ),
-      );
-      // Only the product: the quantity may have been written again while waiting.
-      products.forEach((product) => this.basket.refresh(product));
-      this.products.reload();
-      this.complain(this.basket.firstProblem() ?? { text: message });
-    } catch {
-      this.complain({ text: message });
+  /**
+   * Somebody took the stock meanwhile. The answer says what is left of what is short: asking for
+   * each product again would use up what a person can ask in a minute.
+   */
+  protected outdated(message: string): void {
+    for (const { product } of this.basket.lines()) {
+      const short = this.shortages.find(({ productId }) => productId === product.id);
+      if (short) {
+        this.basket.refresh({ ...product, available: short.available });
+      }
     }
+    this.products.reload();
+    this.complain(this.basket.firstProblem() ?? { text: message });
   }
 
   protected close(uncertain: boolean): void {
