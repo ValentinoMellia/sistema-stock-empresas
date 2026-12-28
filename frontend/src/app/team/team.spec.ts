@@ -247,6 +247,27 @@ describe('Team', () => {
     expect(text()).toContain('Desactivado');
   });
 
+  it('says that nothing was saved when the first try to deactivate finds it busy', async () => {
+    const { press, asked, text, stable } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    press('Desactivar a Marta Ruiz');
+    await stable();
+    press('Desactivar');
+    (await asked('/api/v1/users/2/deactivate', 'POST')).flush(...BUSY);
+
+    await vi.waitFor(() => expect(text()).toContain('no se guardó nada'));
+  });
+
+  it('says it too on the first try to change the role', async () => {
+    const { press, choose, asked, text } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    choose('Supervisor');
+    press('Guardar rol');
+    (await asked('/api/v1/users/2/role', 'PUT')).flush(...BUSY);
+
+    await vi.waitFor(() => expect(text()).toContain('no se guardó nada'));
+  });
+
   it('does not promise that nothing was saved when busy follows a lost answer', async () => {
     const { press, asked, text, stable } = await openTeam();
     press('Cambiar rol o desactivar a Marta Ruiz');
