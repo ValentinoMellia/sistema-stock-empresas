@@ -18,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.account.UserDirectory;
-import com.stockempresas.product.CatalogController.CatalogFilter;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.InvalidFieldException;
