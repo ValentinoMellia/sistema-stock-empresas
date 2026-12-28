@@ -11,7 +11,7 @@ import {
 } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiErrorOf } from '../core/api-error.model';
+import { apiErrorOf, mayBeDone } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { Session } from '../core/session';
@@ -35,6 +35,13 @@ import { newPasswordRules, phoneRules, withoutMarks } from './person-rules';
       @if (created()) {
         <h1>Tu cuenta ya está creada.</h1>
         <p>Ingresá con tu mail y la contraseña que elegiste.</p>
+        <a appButton routerLink="/sign-in">Ingresar</a>
+      } @else if (mayExist()) {
+        <h1>Puede que tu cuenta ya esté creada.</h1>
+        <p>
+          Probá ingresar con tu mail y la contraseña que elegiste. Si no podés, pedile a tu
+          administrador que te invite de nuevo.
+        </p>
         <a appButton routerLink="/sign-in">Ingresar</a>
       } @else if (!token) {
         <h1>Falta una parte del enlace.</h1>
@@ -89,6 +96,9 @@ export class Invitation {
   private readonly used = signal(false);
   /** The account exists, but signing in with it failed. */
   protected readonly created = signal(false);
+  /** An answer was lost, and then the link no longer worked: it may have been used by us. */
+  protected readonly mayExist = signal(false);
+  private uncertain = false;
   protected readonly error = signal('');
   protected readonly person = form(
     signal({ name: '', phone: '', password: '' }),
@@ -127,7 +137,13 @@ export class Invitation {
         }),
       );
     } catch (error) {
-      this.used.set(isBroken(error));
+      if (isBroken(error) && this.uncertain) {
+        await this.leaveOtherAccount();
+        this.mayExist.set(true);
+      } else {
+        this.used.set(isBroken(error));
+      }
+      this.uncertain ||= mayBeDone(error);
       const errors = serverErrors(this.person, error);
       this.error.set(errors.length ? '' : errorMessage(error));
       return errors;
@@ -136,13 +152,17 @@ export class Invitation {
       await this.session.signIn(this.invitation.value()!.email, password);
       await this.router.navigateByUrl('/');
     } catch {
-      // If another person was signed in, it would open their company instead of asking.
-      if (this.session.user()) {
-        await this.session.signOut().catch(() => undefined);
-      }
+      await this.leaveOtherAccount();
       this.created.set(true);
     }
     return undefined;
+  }
+
+  /** If another person was signed in, "Ingresar" would open their company instead of asking. */
+  private async leaveOtherAccount(): Promise<void> {
+    if (this.session.user()) {
+      await this.session.signOut().catch(() => undefined);
+    }
   }
 }
 

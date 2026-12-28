@@ -508,6 +508,41 @@ describe('Invitation', () => {
     await vi.waitFor(() => expect(element().textContent).toContain('Este enlace ya no sirve.'));
   });
 
+  async function loseTheAnswer(signedIn = false) {
+    const screen = await fillAndSend(signedIn);
+    screen.request.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(screen.element().querySelector('[role=alert]')).not.toBeNull());
+    await screen.stable();
+    screen.press('Crear mi cuenta');
+    screen.server
+      .expectOne('/api/v1/invitations/accept')
+      .flush({ code: 'INVALID_INVITATION' }, { status: 404, statusText: 'Not Found' });
+    return screen;
+  }
+
+  it('says that the account may exist when the link stops working after a lost answer', async () => {
+    const { element } = await loseTheAnswer();
+
+    await vi.waitFor(() =>
+      expect(element().textContent).toContain('Puede que tu cuenta ya esté creada.'),
+    );
+    expect(element().textContent).not.toContain('Este enlace ya no sirve.');
+    expect(element().querySelector('a[href="/sign-in"]:last-of-type')?.textContent).toContain(
+      'Ingresar',
+    );
+  });
+
+  it('takes out who was using the browser when the account may exist', async () => {
+    const { element, server } = await loseTheAnswer(true);
+
+    await vi.waitFor(() =>
+      server.expectOne({ method: 'DELETE', url: '/api/v1/session' }).flush(null, NOTHING),
+    );
+    await vi.waitFor(() =>
+      expect(element().textContent).toContain('Puede que tu cuenta ya esté creada.'),
+    );
+  });
+
   // Only spaces, or far too long: trying again would never work.
   it('explains that a link the server cannot read no longer works', async () => {
     const { element, check, stable } = await openInvitation();
