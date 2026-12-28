@@ -62,9 +62,9 @@ describe('errorMessage', () => {
     expect(errorMessage(new Error('a bug'))).toBe(GENERAL_MESSAGE);
   });
 
-  it('says that nothing was saved when the product is busy', () => {
+  it('says that nothing was saved when another operation is under way', () => {
     expect(errorMessage(answer('BUSY', 503))).toBe(
-      'El producto está ocupado y no se guardó nada. Probá de nuevo.',
+      'Otra operación está en curso y no se guardó nada. Probá de nuevo.',
     );
   });
 

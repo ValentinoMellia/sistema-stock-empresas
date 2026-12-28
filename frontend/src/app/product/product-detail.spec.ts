@@ -405,7 +405,7 @@ describe('ProductDetail', () => {
     await stable();
 
     expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain(
-      'El producto está ocupado y no se guardó nada. Probá de nuevo.',
+      'Otra operación está en curso y no se guardó nada. Probá de nuevo.',
     );
     expect(dialog()?.open).toBe(true);
     expect(box('Cantidad').value).toBe('6');
