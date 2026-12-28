@@ -290,6 +290,19 @@ class PriceAndPublicationTest extends AbstractApiTest {
 		assertThat(notices()).hasSize(4);
 	}
 
+	@Test
+	void showsOnlyThePricesOfTheProductThatWasAskedFor() {
+		Long other = insertProduct(companyId, "OTHER");
+		assertThat(changePrice("1650", 4).status()).isEqualTo(200);
+		assertThat(browser.send("PUT", path(other) + "/price", "{\"price\":1700,\"version\":4}").status()).isEqualTo(200);
+
+		var answer = history("");
+
+		assertThat(content(answer)).extracting(row -> row.get("newPrice")).containsExactly(1650.0);
+		assertThat(answer.body()).containsEntry("page", Map.of("size", 20, "number", 0, "totalElements", 1, "totalPages", 1));
+		assertThat(notices()).hasSize(2);
+	}
+
 	// The ids are inserted backwards, so the order of the rows on disk is not the order of the ids.
 	@Test
 	void showsEveryPriceOnceAcrossThePages() {
