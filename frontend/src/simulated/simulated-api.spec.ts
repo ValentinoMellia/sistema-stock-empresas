@@ -179,6 +179,10 @@ describe('simulatedApi', () => {
     expect((await as(buyer, 'POST', '/purchases', wanted, 'one')).id).toBe(sent.id);
     const address = `/purchases/${sent.id}`;
     expect(await stock()).toEqual(start);
+    const linesFor = async (email: string) =>
+      (await as<{ lines: object[] }>(email, 'GET', address)).lines;
+    expect(await linesFor(seller)).toMatchObject([{ available: start.available }]);
+    expect(await linesFor(buyer)).toMatchObject([{ stock: null, available: null }]);
 
     const cheap = { ...wanted, lines: [{ ...lines[0], seenPrice: 1 }] };
     expect(await refused(as(buyer, 'POST', '/purchases', cheap, 'two'))).toEqual([

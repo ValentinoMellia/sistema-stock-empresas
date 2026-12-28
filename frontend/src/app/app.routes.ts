@@ -11,7 +11,6 @@ import { NotFound } from './not-found';
 import { ProductDetail } from './product/product-detail';
 import { ProductForm } from './product/product-form';
 import { StockList } from './product/stock-list';
-import { DELIVERY_NOTE_ROUTE, SHIPMENT_ROUTES } from './shipment/shipment.routes';
 import { PageState } from './ui/page-state';
 
 // Angular replaces this name with "false" in the final build, which removes the page of the pieces.
@@ -56,7 +55,12 @@ export const routes: Routes = [
   ...(ngDevMode
     ? [{ path: 'pieces', loadComponent: () => import('./pieces/pieces').then((m) => m.Pieces) }]
     : []),
-  { ...DELIVERY_NOTE_ROUTE, canActivate: [signedInOnly, allowOnly(...COMPANY_ROLES)] },
+  {
+    // Outside the frame: the menu is not printed.
+    path: 'shipments/:id/note',
+    canActivate: [signedInOnly, allowOnly(...COMPANY_ROLES)],
+    loadChildren: async () => (await import('./shipment/shipment.routes')).DELIVERY_NOTE_ROUTES,
+  },
   {
     path: '',
     component: Shell,
@@ -87,7 +91,7 @@ export const routes: Routes = [
       {
         path: 'shipments',
         canActivate: [allowOnly(...COMPANY_ROLES)],
-        children: SHIPMENT_ROUTES,
+        loadChildren: async () => (await import('./shipment/shipment.routes')).SHIPMENT_ROUTES,
       },
       {
         path: 'not-allowed',
