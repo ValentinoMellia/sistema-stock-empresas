@@ -234,9 +234,9 @@ class ProductListTest extends AbstractApiTest {
 	void ignoresAPartOfAFieldWithoutLoggingAnError(String parameter, CapturedOutput output) {
 		products(3);
 
-		var answer = list("?sort=code,desc&" + parameter);
+		var answer = list("?" + parameter);
 
-		assertThat(values(answer, "code")).containsExactly("C-3", "C-2", "C-1");
+		assertThat(values(answer, "code")).containsExactly("C-1", "C-2", "C-3");
 		assertThat(output).doesNotContain(" ERROR ");
 	}
 
