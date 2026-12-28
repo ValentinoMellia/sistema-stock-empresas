@@ -118,12 +118,14 @@ export class MakePurchase {
     () => doesNotExist(this.purchase.error()) || (!this.purchaseId() && this.noSupplier()),
   );
   protected readonly nothing = computed(() =>
-    nothingIn(
-      this.catalog,
-      this.list(),
-      'Esta empresa todavía no publicó productos',
-      'No encontramos nada con esa búsqueda',
-    ),
+    this.list()?.page.number
+      ? ''
+      : nothingIn(
+          this.catalog,
+          this.list(),
+          'Esta empresa todavía no publicó productos',
+          'No encontramos nada con esa búsqueda',
+        ),
   );
 
   protected readonly basket = new Basket<CatalogProduct>(

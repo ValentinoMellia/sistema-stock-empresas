@@ -43,6 +43,10 @@ const SENT = {
 const PURCHASE = '/api/v1/purchases/128';
 
 const NOT_FOUND = { status: 404, statusText: 'Not Found' };
+const pastTheEnd = {
+  content: [],
+  page: { number: 98, size: 20, totalElements: 3, totalPages: 1 },
+};
 
 describe('Choosing who to buy from', () => {
   it('only lists the companies that sell', async () => {
@@ -56,6 +60,21 @@ describe('Choosing who to buy from', () => {
 
     press('Distribuidora Norte');
     await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
+  });
+
+  it('offers the first page, and not a search, after the last one', async () => {
+    const { asked, text, has, press, router } = await openScreen(
+      ROUTES,
+      '/companies?page=99',
+      KIOSK,
+    );
+    (await asked('/api/v1/companies')).flush(pastTheEnd);
+    await vi.waitFor(() => expect(text()).toContain('No queda nada en esta página.'));
+    expect(text()).not.toContain('No encontramos');
+    expect(has('Limpiar búsqueda')).toBe(false);
+
+    press('Ver la primera página');
+    await vi.waitFor(() => expect(router.url).toBe('/companies'));
   });
 
   it.each([
@@ -179,6 +198,18 @@ describe('Making a purchase', () => {
     );
 
     press('Limpiar búsqueda');
+    await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
+  });
+
+  it('offers the first page of the catalog, and not a search, after the last one', async () => {
+    const { asked, text, press, router } = await openScreen(ROUTES, '/companies/1?page=99', KIOSK);
+    (await asked('/api/v1/companies/1')).flush(NORTH);
+    (await asked('/api/v1/companies/1/catalog')).flush(pastTheEnd);
+    await vi.waitFor(() => expect(text()).toContain('No queda nada en esta página.'));
+    expect(text()).not.toContain('No encontramos');
+    expect(text()).not.toContain('todavía no publicó');
+
+    press('Ver la primera página');
     await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
   });
 

@@ -51,13 +51,16 @@ import { SearchBox } from '../ui/search-box';
           </tbody>
         </table>
         <app-pager [page]="list.page" />
-      } @else {
+      } @else if (nothing()) {
         <h2>{{ nothing() }}</h2>
         @if (list.filtered) {
           <a appButton="secondary" class="clear" routerLink="." (click)="search.reset('')"
             >Limpiar búsqueda</a
           >
         }
+      } @else {
+        <!-- After the last page there is nothing to say about the search. -->
+        <app-pager [page]="list.page" />
       }
     } @else {
       <app-page-state kind="loading" />
@@ -76,11 +79,13 @@ export class CompanyList {
   }));
   protected readonly list = shownPage(this.companies, () => !!this.q() || this.page() > 1);
   protected readonly nothing = computed(() =>
-    nothingIn(
-      this.companies,
-      this.list(),
-      'Todavía no hay empresas que vendan',
-      'No encontramos ninguna empresa que venda con ese nombre',
-    ),
+    this.list()?.page.number
+      ? ''
+      : nothingIn(
+          this.companies,
+          this.list(),
+          'Todavía no hay empresas que vendan',
+          'No encontramos ninguna empresa que venda con ese nombre',
+        ),
   );
 }
