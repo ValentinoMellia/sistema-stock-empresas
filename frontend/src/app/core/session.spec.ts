@@ -132,4 +132,177 @@ describe('the session', () => {
 
     expect(session.user()?.name).toBe('Beto');
   });
+
+  describe('coming back to a tab', () => {
+    /** Ana is working in the team, and then comes back from another tab. */
+    async function comeBack() {
+      const web = await openWeb('/team');
+      (await question(web.server)).flush(user('ADMIN'));
+      await web.arrived;
+      await web.fixture.whenStable();
+      window.dispatchEvent(new Event('focus'));
+      return { ...web, page: web.fixture.nativeElement as HTMLElement };
+    }
+
+    it('takes away the screen of Ana when Beto signed in from another tab', async () => {
+      const { server, fixture, page, session } = await comeBack();
+
+      server
+        .expectOne({ method: 'GET', url: ADDRESS })
+        .flush({ ...user('OPERATOR'), name: 'Beto', company: 'Distribuidora Sur' });
+      await fixture.whenStable();
+
+      expect(page.textContent).not.toContain('Pantalla');
+      expect(page.querySelector('[role=alert]')?.textContent).toContain(
+        'Ahora está conectado Beto, de Distribuidora Sur.',
+      );
+      // A plain link loads the whole web again, so nothing of Ana stays in memory.
+      expect(page.querySelector('a')?.getAttribute('href')).toBe('/home');
+      expect(session.user()?.name).toBe('Ana');
+    });
+
+    it('also notices the same name in another company', async () => {
+      const { server, fixture, page } = await comeBack();
+
+      server
+        .expectOne({ method: 'GET', url: ADDRESS })
+        .flush({ ...user('ADMIN'), company: 'Distribuidora Sur' });
+      await fixture.whenStable();
+
+      expect(page.textContent).toContain('Ahora está conectado Ana, de Distribuidora Sur.');
+    });
+
+    it('names the administrator of the platform without a company', async () => {
+      const { server, fixture, page } = await comeBack();
+
+      server
+        .expectOne({ method: 'GET', url: ADDRESS })
+        .flush({ ...user('PLATFORM_ADMIN'), name: 'Pía', company: null });
+      await fixture.whenStable();
+
+      expect(page.textContent).toContain('Ahora está conectado Pía.');
+    });
+
+    it('changes nothing for the same person, not even what the screens are looking at', async () => {
+      const { server, fixture, page, session } = await comeBack();
+      const before = session.user();
+
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush(user('ADMIN'));
+      await fixture.whenStable();
+
+      expect(page.textContent).toContain('Pantalla');
+      expect(session.user()).toBe(before);
+    });
+
+    it('learns the new role of the same person', async () => {
+      const { server, fixture, page, session } = await comeBack();
+
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush(user('SUPERVISOR'));
+      await fixture.whenStable();
+
+      expect(session.user()?.role).toBe('SUPERVISOR');
+      expect(page.textContent).toContain('Pantalla');
+    });
+
+    it('asks to sign in when nobody is signed in any more', async () => {
+      const { server, router } = await comeBack();
+
+      server
+        .expectOne({ method: 'GET', url: ADDRESS })
+        .flush({ code: 'SESSION_REQUIRED' }, NO_SESSION);
+
+      await vi.waitFor(() => expect(router.url).toBe('/sign-in?returnTo=%2Fteam'));
+    });
+
+    it('leaves the screen as it was without connection, and asks the next time', async () => {
+      const { server, fixture, page } = await comeBack();
+
+      server.expectOne({ method: 'GET', url: ADDRESS }).error(new ProgressEvent('error'));
+      await fixture.whenStable();
+      expect(page.textContent).toContain('Pantalla');
+
+      window.dispatchEvent(new Event('focus'));
+      server.expectOne({ method: 'GET', url: ADDRESS });
+    });
+
+    it('still notices Beto when Ana had just changed something', async () => {
+      const { server, fixture, page, session } = await comeBack();
+
+      session.update({ twoFactor: true });
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+      await fixture.whenStable();
+
+      expect(page.textContent).toContain('Ahora está conectado Beto');
+    });
+
+    it('takes the keyboard to the notice', async () => {
+      const { server, fixture, page } = await comeBack();
+      document.body.append(page);
+
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(page.querySelector('h1'));
+      page.remove();
+    });
+
+    it('does not blame another tab for who has just signed in here', async () => {
+      const { server, fixture, page, session } = await comeBack();
+      const signedIn = session.signIn('beto@example.com', 'a made-up password');
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+
+      server.expectOne({ method: 'POST', url: ADDRESS }).flush({ ...user('ADMIN'), name: 'Beto' });
+      await signedIn;
+      await fixture.whenStable();
+
+      expect(page.textContent).not.toContain('Ahora está conectado');
+      expect(session.user()?.name).toBe('Beto');
+    });
+
+    it('does not say that the session expired to who has just signed out', async () => {
+      const { server, session } = await comeBack();
+      const signedOut = session.signOut();
+      server
+        .expectOne({ method: 'GET', url: ADDRESS })
+        .flush({ code: 'SESSION_REQUIRED' }, NO_SESSION);
+
+      server.expectOne({ method: 'DELETE', url: ADDRESS }).flush(null);
+      await signedOut;
+
+      expect(session.expired()).toBe(false);
+    });
+
+    it('asks once although the browser warns twice', async () => {
+      const { server } = await comeBack();
+
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      server.expectOne({ method: 'GET', url: ADDRESS });
+    });
+
+    it('asks when the tab is seen again, and not when it is hidden', async () => {
+      const { server, fixture } = await comeBack();
+      server.expectOne({ method: 'GET', url: ADDRESS }).flush(user('ADMIN'));
+      await fixture.whenStable();
+      const visibility = vi.spyOn(document, 'visibilityState', 'get');
+
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      server.expectNone({ method: 'GET', url: ADDRESS });
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      server.expectOne({ method: 'GET', url: ADDRESS });
+      visibility.mockRestore();
+    });
+
+    it('does not ask when nobody had signed in here', async () => {
+      const { server, arrived } = await openWeb('/sign-in');
+      (await question(server)).flush({ code: 'SESSION_REQUIRED' }, NO_SESSION);
+      await arrived;
+
+      window.dispatchEvent(new Event('focus'));
+
+      server.expectNone({ method: 'GET', url: ADDRESS });
+    });
+  });
 });

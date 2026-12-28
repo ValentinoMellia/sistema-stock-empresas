@@ -8,7 +8,12 @@ const SETTINGS = '/api/v1/company/settings';
 const TWO_FACTOR = '/api/v1/session/two-factor';
 const SESSION = '/api/v1/session';
 const ME = {
-  ...{ name: 'Ana Pérez', role: 'OPERATOR', company: 'Kiosco', sellsToCompanies: false },
+  ...{
+    name: 'Ana Pérez',
+    role: 'OPERATOR',
+    company: 'Distribuidora Norte',
+    sellsToCompanies: false,
+  },
   twoFactor: false,
 };
 const KIOSK = { type: 'RETAILER', sellsToCompanies: false, delivers: false };

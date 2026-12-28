@@ -20,7 +20,12 @@ const MARTA = {
 const JUAN = { email: 'juan@a.example', role: 'SUPERVISOR', expiresAt: '2099-01-10T12:00:00Z' };
 const ACCEPTED = { status: 202, statusText: 'Accepted' };
 const LAST_ADMIN = [{ code: 'LAST_ADMIN' }, { status: 409, statusText: 'Conflict' }] as const;
-const ME = { name: 'Ana Pérez', role: 'ADMIN', company: 'Kiosco', sellsToCompanies: false };
+const ME = {
+  name: 'Ana Pérez',
+  role: 'ADMIN',
+  company: 'Distribuidora Norte',
+  sellsToCompanies: false,
+};
 
 async function openTeam(
   people: object[] = [PEPE, MARTA],
