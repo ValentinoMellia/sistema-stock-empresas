@@ -41,6 +41,14 @@ services:
       database:
         condition: service_healthy
 
+  # The only address people open: http://localhost:8081. It also passes /api to the backend.
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      - backend
+
   # Local inbox: it keeps every mail and delivers none. Read them at http://127.0.0.1:8025.
   mail:
     image: axllent/mailpit:v1.35.1

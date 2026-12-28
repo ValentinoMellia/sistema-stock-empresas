@@ -1,0 +1,25 @@
+<div class="side">
+  <header>
+    <strong class="company">{{ company() }}</strong>
+    <p class="person">
+      {{ person() }}
+      <span>{{ personRole() }}</span>
+    </p>
+  </header>
+  <nav aria-label="Menú principal">
+    @for (place of places(); track place.path) {
+      <a
+        [routerLink]="place.path"
+        routerLinkActive
+        [routerLinkActiveOptions]="{ exact: place.path === '/' }"
+        ariaCurrentWhenActive="page"
+      >
+        <app-icon [name]="place.icon" />
+        {{ place.label }}
+      </a>
+    }
+  </nav>
+</div>
+<main>
+  <ng-content />
+</main>
