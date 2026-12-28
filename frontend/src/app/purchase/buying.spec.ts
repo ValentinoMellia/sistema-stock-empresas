@@ -42,6 +42,8 @@ const SENT = {
 };
 const PURCHASE = '/api/v1/purchases/128';
 
+const NOT_FOUND = { status: 404, statusText: 'Not Found' };
+
 describe('Choosing who to buy from', () => {
   it('only lists the companies that sell', async () => {
     const { asked, text, press, router, stable } = await openScreen(ROUTES, '/companies', KIOSK);
@@ -54,6 +56,26 @@ describe('Choosing who to buy from', () => {
 
     press('Distribuidora Norte');
     await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
+  });
+
+  it.each([
+    ['/companies', '/companies'],
+    ['/companies?q=norte&page=2', '/companies?q=norte&page=2'],
+  ])('goes back from the catalog to %s as it was', async (address, back) => {
+    const { asked, press, write, router, stable } = await openScreen(ROUTES, address, KIOSK);
+    (await asked('/api/v1/companies')).flush(pageOf([NORTH]));
+    await stable();
+    press('Distribuidora Norte');
+    (await asked('/api/v1/companies/1')).flush(NORTH);
+    const catalog = await asked('/api/v1/companies/1/catalog');
+    expect(paramsOf(catalog)).toEqual({ sort: 'name,asc', page: '0' });
+    catalog.flush(pageOf([SODA]));
+    await stable();
+    write('Buscar por nombre o código de barras', 'cola');
+    await vi.waitFor(() => expect(router.url).toContain('q=cola'));
+
+    press('Empresas');
+    await vi.waitFor(() => expect(router.url).toBe(back));
   });
 });
 
@@ -341,10 +363,7 @@ describe('Making a purchase', () => {
   it('explains why it cannot be changed when the supplier is no longer there', async () => {
     const { asked, text } = await openScreen(ROUTES, '/purchases/128/edit', KIOSK);
     (await asked(PURCHASE)).flush(SENT);
-    (await asked('/api/v1/companies/1')).flush(
-      { code: 'NOT_FOUND' },
-      { status: 404, statusText: 'Not Found' },
-    );
+    (await asked('/api/v1/companies/1')).flush({ code: 'NOT_FOUND' }, NOT_FOUND);
     (await asked('/api/v1/companies/1/catalog')).flush(pageOf([]));
 
     await vi.waitFor(() =>

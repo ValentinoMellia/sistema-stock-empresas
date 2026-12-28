@@ -3,7 +3,12 @@
 } @else if (purchaseId()) {
   <a appBack [routerLink]="['/purchases', purchaseId()]">Volver sin cambiar</a>
 } @else {
-  <a appBack routerLink="/companies">Empresas</a>
+  <a
+    appBack
+    routerLink="/companies"
+    [queryParams]="{ q: listQ() || null, page: listPage() > 1 ? listPage() : null }"
+    >Empresas</a
+  >
 }
 @if (missing()) {
   <app-page-state kind="not-found" />

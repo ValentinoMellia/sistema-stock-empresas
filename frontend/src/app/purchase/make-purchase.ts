@@ -68,6 +68,9 @@ export class MakePurchase {
   readonly purchaseId = input<string>();
   readonly q = input('', { transform: searchText });
   readonly page = input(1, { transform: pageNumber });
+  /** How the list of companies was, to go back to it. */
+  readonly listQ = input('', { transform: searchText });
+  readonly listPage = input(1, { transform: pageNumber });
   /** In the address, so the back button of the browser returns to the catalog. */
   readonly reviewing = input(false, { transform: booleanAttribute });
 

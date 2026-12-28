@@ -37,7 +37,12 @@ import { SearchBox } from '../ui/search-box';
             @for (company of list.content; track company.id) {
               <tr>
                 <td class="title">
-                  <a [routerLink]="['/companies', company.id]">{{ company.name }}</a>
+                  <!-- Where the list was goes in the address: the catalog has its own q and page. -->
+                  <a
+                    [routerLink]="['/companies', company.id]"
+                    [queryParams]="{ listQ: q() || null, listPage: page() > 1 ? page() : null }"
+                    >{{ company.name }}</a
+                  >
                 </td>
                 <td>{{ companyType(company.type) }}</td>
                 <td>{{ company.delivers ? 'Lleva la mercadería' : 'Se retira' }}</td>
