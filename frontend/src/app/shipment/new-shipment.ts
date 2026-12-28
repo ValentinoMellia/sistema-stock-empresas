@@ -124,7 +124,7 @@ export class NewShipment {
   constructor() {
     this.typedCompany
       .pipe(debounceTime(300), takeUntilDestroyed())
-      .subscribe((text) => this.companyText.set(text.trim()));
+      .subscribe((text) => this.companyText.set(searchText(text)));
   }
 
   protected remove(product: Product): void {

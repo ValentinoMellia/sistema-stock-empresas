@@ -33,8 +33,12 @@ export function shownPage<T>(
 export const oneOf = (options: Option[]) => (value: string | undefined) =>
   options.some((option) => option.value === value) ? value! : options[0].value;
 
-/** What the address says to search, up to what the longest name can have. */
-export const searchText = (value: string | undefined) => (value ?? '').slice(0, 160);
+/** Control and joining characters, half an emoji, and line breaks: no name can have them. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
+
+/** What to search, as the server takes it: up to what the longest name can have, and visible. */
+export const searchText = (value: string | undefined) =>
+  (value ?? '').slice(0, 160).replace(HIDDEN, '').trim();
 
 /** What to say instead of the list when it has no rows. Nothing while it loads, or if it failed. */
 export function nothingIn<T>(

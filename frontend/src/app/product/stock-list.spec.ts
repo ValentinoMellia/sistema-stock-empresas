@@ -184,6 +184,20 @@ describe('StockList', () => {
     expect(element().querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('coca ');
   });
 
+  it('searches without the hidden characters that the server refuses', async () => {
+    const { asked, element, router, stable } = await openList('/stock?q=%20');
+    const all = await asked();
+    expect(all.request.params.has('q')).toBe(false);
+    all.flush(page(['Gaseosa cola']));
+    await stable();
+
+    const box = element().querySelector<HTMLInputElement>('input[type=search]')!;
+    box.value = 'co\u200dla';
+    box.dispatchEvent(new Event('input'));
+    expect((await asked()).request.params.get('q')).toBe('cola');
+    expect(router.url).toBe('/stock?q=cola');
+  });
+
   it('forgets what was being typed when the filters are cleared', async () => {
     const { asked, element, router, press, stable } = await openList('/stock?q=xyz');
     (await asked()).flush(page([]));
