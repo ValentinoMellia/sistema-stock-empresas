@@ -6,7 +6,6 @@ import {
   TreeValidationResult,
   form,
   maxLength,
-  required,
   validate,
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
@@ -89,12 +88,10 @@ export class CorrectStock extends ProductDialog {
   protected readonly correctionForm = form(
     signal({ newStock: '', reason: '' }),
     (correction) => {
-      required(correction.newStock, { message: 'Escribí cuántas hay.' });
       validate(correction.newStock, ({ value }) => {
-        // Only spaces: "required" takes them as written.
         const message = value().trim()
           ? this.problem(wholeNumber(value()))
-          : value() && 'Escribí cuántas hay.';
+          : 'Escribí cuántas hay.';
         return message ? { kind: 'stock', message } : undefined;
       });
       validate(correction.reason, ({ value }) =>
