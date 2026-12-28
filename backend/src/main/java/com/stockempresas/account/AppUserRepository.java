@@ -4,11 +4,13 @@ import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 
 interface AppUserRepository extends Repository<AppUser, Long> {
@@ -49,8 +51,21 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 	@Query("select u from AppUser u left join fetch u.company where u.email = :email")
 	Optional<AppUser> findWithCompanyByEmail(String email);
 
+	/**
+	 * It has to be the first read of the person. Saving writes every column, so a copy read before the
+	 * lock would erase the failed attempts that AuthService counted meanwhile. Up to 3 seconds: whoever
+	 * asks already holds the company.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
 	@Query("select u from AppUser u where u.id = :id and u.company.id = :companyId")
-	Optional<AppUser> findByIdAndCompanyId(Long id, Long companyId);
+	Optional<AppUser> findByIdAndCompanyIdForUpdate(Long id, Long companyId);
+
+	/** Only answers yes or no: reading the person would keep a copy without a lock (see above). */
+	@Query("""
+			select count(u) > 0 from AppUser u
+			where u.id = :id and u.company.id = :companyId and u.role = Role.ADMIN and u.active = true""")
+	boolean isActiveAdministrator(Long id, Long companyId);
 
 	/** The same rule as AppUser.activeAdministrator. */
 	@Query("""

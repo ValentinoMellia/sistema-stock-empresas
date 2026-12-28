@@ -24,8 +24,11 @@ class UserService {
 
 	private final AppUserRepository users;
 
-	UserService(AppUserRepository users) {
+	private final CompanyRepository companies;
+
+	UserService(AppUserRepository users, CompanyRepository companies) {
 		this.users = users;
+		this.companies = companies;
 	}
 
 	@PreAuthorize("hasRole('SUPERVISOR')")
@@ -38,7 +41,7 @@ class UserService {
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	AppUser changeRole(SignedInUser user, Long id, Role newRole) {
-		AppUser person = find(user, id);
+		AppUser person = findToChange(user, id);
 		Role oldRole = person.role();
 		if (oldRole == newRole) {
 			return person;
@@ -53,7 +56,7 @@ class UserService {
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	void deactivate(SignedInUser user, Long id) {
-		AppUser person = find(user, id);
+		AppUser person = findToChange(user, id);
 		if (!person.active()) {
 			return;
 		}
@@ -62,8 +65,16 @@ class UserService {
 		log.info("User deactivated. userId={} by={}", id, user.id());
 	}
 
-	private AppUser find(SignedInUser user, Long id) {
-		return users.findByIdAndCompanyId(id, user.companyId())
+	/**
+	 * Locks the company first. Two administrators who deactivate each other change two different rows, and
+	 * each one would still see the other active. While waiting, whoever asks may have lost the role.
+	 */
+	private AppUser findToChange(SignedInUser user, Long id) {
+		companies.findByIdForUpdate(user.companyId());
+		if (!users.isActiveAdministrator(user.id(), user.companyId())) {
+			throw new BusinessException(ErrorCode.NOT_ALLOWED);
+		}
+		return users.findByIdAndCompanyIdForUpdate(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 	}
 

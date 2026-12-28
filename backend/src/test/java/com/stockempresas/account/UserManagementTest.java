@@ -3,8 +3,12 @@ package com.stockempresas.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManagerFactory;
 
@@ -17,6 +21,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
@@ -26,6 +31,8 @@ import com.stockempresas.Browser.Answer;
 class UserManagementTest extends AbstractApiTest {
 
 	private static final String USERS = "/api/v1/users";
+
+	private static final String LOCK_PEOPLE = "SELECT id FROM app_user FOR UPDATE";
 
 	private static final String CARLA = "carla@prueba.example";
 
@@ -261,6 +268,92 @@ class UserManagementTest extends AbstractApiTest {
 			.containsOnlyOnce("Role changed from OPERATOR to SUPERVISOR. userId=" + carlaId + " by=" + userId)
 			.containsOnlyOnce("User deactivated. userId=" + carlaId + " by=" + userId)
 			.doesNotContain(CARLA, EMAIL, "Lucía Prueba");
+	}
+
+	// Whoever goes first wins. The other one is no longer an administrator, or is the last one left.
+	@ParameterizedTest
+	@CsvSource({ "true, true, 204, 204", "false, false, 200, 200", "true, false, 204, 200" })
+	void leavesOneAdministratorWhenTwoActAtOnce(boolean luciaDeactivates, boolean carlaDeactivates, int luciaDone,
+			int carlaDone) {
+		change(carlaId, "role = 'ADMIN'");
+		var carla = signedIn(CARLA);
+
+		var onEachOther = overlapping(LOCK_PEOPLE, () -> stepDown(browser, carlaId, luciaDeactivates),
+				() -> stepDown(carla, userId, carlaDeactivates));
+
+		assertOneDone(onEachOther, luciaDone, carlaDone, "403 NOT_ALLOWED");
+
+		change(userId, "role = 'ADMIN', active = true");
+		change(carlaId, "role = 'ADMIN', active = true");
+		var lucia = signedIn(EMAIL);
+		var carlaAgain = signedIn(CARLA);
+
+		var onThemselves = overlapping(LOCK_PEOPLE, () -> stepDown(lucia, userId, luciaDeactivates),
+				() -> stepDown(carlaAgain, carlaId, carlaDeactivates));
+
+		assertOneDone(onThemselves, luciaDone, carlaDone, "409 LAST_ADMIN");
+	}
+
+	// The session was right when the request arrived. The answer depends on how the person is once it is their turn.
+	@ParameterizedTest
+	@ValueSource(strings = { "role = 'SUPERVISOR'", "active = false" })
+	void refusesWhoeverStoppedBeingAnAdministratorWhileWaiting(String lucia) {
+		insertUser(companyId, "ana@prueba.example", "ADMIN");
+		String sql = "UPDATE app_user SET " + lucia + " WHERE id = " + userId + "; " + LOCK_PEOPLE
+				+ "; SELECT id FROM company FOR UPDATE";
+
+		var answers = overlapping(sql, () -> changeRole(browser, carlaId, "ADMIN"), () -> deactivate(browser, carlaId));
+
+		assertThat(answers).extracting(this::result).containsOnly("403 NOT_ALLOWED");
+		assertThat(people()).contains("carla OPERATOR true");
+	}
+
+	// Three failures are being stored when the change arrives, and one more comes at the same time.
+	// The second case is an administrator who leaves: the one who asks and the person are the same.
+	@ParameterizedTest
+	@ValueSource(strings = { CARLA, EMAIL })
+	void keepsTheFailedAttemptsCountedDuringADeactivation(String email) {
+		insertUser(companyId, "ana@prueba.example", "ADMIN");
+		Long id = email.equals(EMAIL) ? userId : carlaId;
+
+		var answers = overlapping("UPDATE app_user SET failed_attempts = 3 WHERE id = " + id,
+				() -> deactivate(browser, id), () -> new Browser(port).signIn(email, "wrong"));
+
+		assertThat(answers).extracting(Answer::status).containsExactly(204, 401);
+		assertThat(jdbc.queryForMap("SELECT active, failed_attempts FROM app_user WHERE id = ?", id))
+			.isEqualTo(Map.of("active", false, "failed_attempts", 4));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "SELECT id FROM company FOR UPDATE", LOCK_PEOPLE })
+	void answersBusyWhenTheRowsAreNotReleased(String sql, @Autowired TransactionTemplate transaction) {
+		transaction.executeWithoutResult(status -> {
+			jdbc.execute(sql);
+			long start = System.nanoTime();
+			var answers = Stream.<Supplier<Answer>>of(() -> changeRole(browser, carlaId, "SUPERVISOR"),
+					() -> deactivate(browser, carlaId)).map(CompletableFuture::supplyAsync).toList();
+			assertThat(answers).allSatisfy(answer -> assertThat(answer).succeedsWithin(Duration.ofSeconds(15))
+				.extracting(this::result).isEqualTo("503 BUSY"));
+			assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofSeconds(3));
+		});
+
+		assertNothingChanged();
+	}
+
+	/** A 204 has no body to read the code from. */
+	private String result(Answer answer) {
+		return answer.status() == 204 ? "204" : answer.error();
+	}
+
+	private Answer stepDown(Browser who, Long id, boolean deactivates) {
+		return deactivates ? deactivate(who, id) : changeRole(who, id, "OPERATOR");
+	}
+
+	private void assertOneDone(List<Answer> answers, int firstDone, int secondDone, String refusal) {
+		boolean firstWon = answers.get(0).status() == firstDone;
+		assertThat(answers.get(firstWon ? 0 : 1).status()).isEqualTo(firstWon ? firstDone : secondDone);
+		assertThat(result(answers.get(firstWon ? 1 : 0))).isEqualTo(refusal);
+		assertThat(people()).filteredOn(person -> person.matches("(lucia|carla) ADMIN true")).hasSize(1);
 	}
 
 	private Answer changeRole(Browser who, Long id, String role) {
