@@ -508,6 +508,16 @@ describe('Invitation', () => {
     await vi.waitFor(() => expect(element().textContent).toContain('Este enlace ya no sirve.'));
   });
 
+  // Only spaces, or far too long: trying again would never work.
+  it('explains that a link the server cannot read no longer works', async () => {
+    const { element, check, stable } = await openInvitation();
+    check.flush({ code: 'VALIDATION_ERROR' }, { status: 400, statusText: 'Bad Request' });
+    await stable();
+
+    expect(element().textContent).toContain('Este enlace ya no sirve.');
+    expect(element().textContent).not.toContain('Probar de nuevo');
+  });
+
   it('says that the account exists when only signing in failed', async () => {
     const { element, server, router, request } = await fillAndSend();
     request.flush(null, NOTHING);

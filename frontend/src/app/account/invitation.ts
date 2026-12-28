@@ -109,7 +109,9 @@ export class Invitation {
   }
 
   protected broken(): boolean {
-    return this.used() || isBroken(this.invitation.error());
+    // A value the server cannot even read (400) would fail again however many times it is tried.
+    const unreadable = apiErrorOf(this.invitation.error())?.code === 'VALIDATION_ERROR';
+    return this.used() || unreadable || isBroken(this.invitation.error());
   }
 
   private async accept(): Promise<TreeValidationResult> {
