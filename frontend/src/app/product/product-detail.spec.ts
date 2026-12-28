@@ -270,6 +270,29 @@ describe('ProductDetail', () => {
     server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
   });
 
+  it('says how much was reserved meanwhile, keeping what was written', async () => {
+    const { element, server, press, write, box, refresh, stable } = await openProduct();
+    await press('Corregir stock');
+    write('¿Cuántas hay', '20');
+    write('Motivo', 'Dos botellas rotas');
+    await press('Corregir stock');
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/corrections' })
+      .flush({ code: 'BELOW_RESERVED', data: { reserved: 50 } }, CONFLICT);
+    await refresh({ reserved: 50, available: 250, version: 5 });
+    await stable();
+
+    expect(box('¿Cuántas hay').closest('app-field')?.textContent).toContain(
+      'No puede quedar en menos de 50: están reservadas para pedidos.',
+    );
+    expect(document.activeElement).toBe(box('¿Cuántas hay'));
+    expect(box('¿Cuántas hay').value).toBe('20');
+    expect(box('Motivo').value).toBe('Dos botellas rotas');
+    expect(element().querySelector('dl')?.textContent).toContain('50');
+    await press('Corregir stock');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
+  });
+
   it.each([
     ['Corregir stock', '¿Cuántas hay', 'Corregir stock', 'Escribí cuántas hay.'],
     ['Registrar entrada', 'Cantidad', 'Sumar', 'Escribí cuántas.'],
