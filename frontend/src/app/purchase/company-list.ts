@@ -1,6 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { withoutMarks } from '../account/person-rules';
 import { Company, companyType } from '../core/company';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
@@ -8,6 +9,10 @@ import { ListPage, nothingIn, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
+
+/** A CUIT can be written with its dashes, but it is searched by its 11 numbers. */
+const searched = (q: string) =>
+  /^[\d\s-]+$/.test(q) && /^\d{11}$/.test(withoutMarks(q)) ? withoutMarks(q) : q;
 
 /** Who can be bought from: any company that sells. */
 @Component({
@@ -75,7 +80,7 @@ export class CompanyList {
   protected readonly companyType = companyType;
   protected readonly companies = httpResource<ListPage<Company>>(() => ({
     url: '/api/v1/companies',
-    params: { ...(this.q() && { q: this.q() }), sells: true, page: this.page() - 1 },
+    params: { ...(this.q() && { q: searched(this.q()) }), sells: true, page: this.page() - 1 },
   }));
   protected readonly list = shownPage(this.companies, () => !!this.q() || this.page() > 1);
   protected readonly nothing = computed(() =>

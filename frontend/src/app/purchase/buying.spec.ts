@@ -62,6 +62,20 @@ describe('Choosing who to buy from', () => {
     await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
   });
 
+  it.each([
+    ['30-71234567-1', '30712345671'],
+    ['30 71234567 1', '30712345671'],
+    ['Norte - Sur 2', 'Norte - Sur 2'],
+    ['1234-5678', '1234-5678'],
+  ])('searches "%s" as "%s"', async (written, sent) => {
+    const address = `/companies?q=${encodeURIComponent(written)}`;
+    const { asked, box } = await openScreen(ROUTES, address, KIOSK);
+    const companies = await asked('/api/v1/companies');
+
+    expect(paramsOf(companies)).toEqual({ q: sent, sells: 'true', page: '0' });
+    expect(box('Buscar por nombre o CUIT').value).toBe(written);
+  });
+
   it('offers the first page, and not a search, after the last one', async () => {
     const { asked, text, has, press, router } = await openScreen(
       ROUTES,
