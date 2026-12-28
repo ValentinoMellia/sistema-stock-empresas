@@ -301,6 +301,8 @@ describe('EnterCode to confirm the mail', () => {
     { 'Retry-After': '0' },
     { 'Retry-After': '-5' },
     { 'Retry-After': 'later' },
+    { 'Retry-After': 'Infinity' },
+    { 'Retry-After': '999999999' },
   ])(
     'keeps the usual message when the wait is unknown: %o',
     async (headers: Record<string, string>) => {
@@ -324,7 +326,7 @@ describe('EnterCode to confirm the mail', () => {
       );
     await vi.waitFor(() =>
       expect(element().querySelector('[role=alert]')?.textContent).toContain(
-        'Esperá un momento y probá de nuevo.',
+        'Probá de nuevo en 2 minutos.',
       ),
     );
     await stable();

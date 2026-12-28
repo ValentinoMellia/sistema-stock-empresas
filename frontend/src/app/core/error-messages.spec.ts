@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { GENERAL_MESSAGE, errorMessage } from './error-messages';
 
 const answer = (code: string, status = 409) =>
@@ -66,6 +66,24 @@ describe('errorMessage', () => {
     expect(errorMessage(answer('BUSY', 503))).toBe(
       'Otra operación está en curso y no se guardó nada. Probá de nuevo.',
     );
+  });
+
+  const tooMany = (wait: string) =>
+    new HttpErrorResponse({
+      status: 429,
+      error: { code: 'TOO_MANY_REQUESTS', traceId: 'abc' },
+      headers: new HttpHeaders({ 'Retry-After': wait }),
+    });
+
+  it.each([
+    ['61', 'Probá de nuevo en 2 minutos.'],
+    ['3268', 'Probá de nuevo en 55 minutos.'],
+  ])('says how long is left when it is more than a minute: %s seconds', (wait, message) => {
+    expect(errorMessage(tooMany(wait))).toBe(message);
+  });
+
+  it.each(['1', '60', 'later', 'Infinity'])('asks to wait a moment with Retry-After %s', (wait) => {
+    expect(errorMessage(tooMany(wait))).toBe('Esperá un momento y probá de nuevo.');
   });
 
   it('tells my suspended company (403) from the other one (409)', () => {

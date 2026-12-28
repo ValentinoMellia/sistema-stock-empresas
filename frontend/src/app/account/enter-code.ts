@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import {
   FormField,
@@ -12,7 +12,7 @@ import {
 } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiErrorOf } from '../core/api-error.model';
+import { apiErrorOf, minutesToWait } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { Session } from '../core/session';
@@ -209,11 +209,10 @@ function waitForAnotherCode(error: unknown): string | undefined {
   if (apiErrorOf(error)?.code !== 'TOO_MANY_REQUESTS') {
     return undefined;
   }
-  const seconds = Number((error as HttpErrorResponse).headers.get('Retry-After'));
-  if (!(seconds > 0)) {
+  const minutes = minutesToWait(error);
+  if (!minutes) {
     return undefined;
   }
-  const minutes = Math.ceil(seconds / 60);
   return `Podés pedir otro código en ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`;
 }
 
