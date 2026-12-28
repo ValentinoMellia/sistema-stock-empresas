@@ -486,7 +486,10 @@ class RegistrationTest extends AbstractRegistrationTest {
 		clock.advance(Duration.ofMinutes(1));
 	}
 
-	/** The second one starts a minute later, when the first one has passed the limit, and both wait for the same lock. */
+	/**
+	 * The second one starts a minute later, when the first one has passed the limit. Both wait in the database at
+	 * once: the first one for the SQL, and the second one too or, with the same email, for the first one.
+	 */
 	private List<Answer> overlappingAMinuteApart(String sql, Supplier<Answer> first, Supplier<Answer> second) {
 		var firstPassed = new CountDownLatch(1);
 		doAnswer(call -> {

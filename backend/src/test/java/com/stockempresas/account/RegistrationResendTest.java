@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -151,31 +152,34 @@ class RegistrationResendTest extends AbstractRegistrationTest {
 		assertThat(confirm(PEDRO, codeSentTo(PEDRO), PASSWORD).status()).isEqualTo(204);
 	}
 
-	// The one that passes is still waiting for the table when the other one is refused.
+	// The table is locked until one of them has passed the limit and waits for it. Either can be the refused one.
 	@Test
 	void onlyOneOfASimultaneousRegistrationAndResendPasses() {
 		var requests = new ArrayList<CompletableFuture<Answer>>();
 
-		var first = overlapping("LOCK TABLE app_user", () -> {
+		overlapping("LOCK TABLE app_user", () -> {
 			requests.add(CompletableFuture.supplyAsync(() -> register(CUIT, PEDRO, PASSWORD)));
 			requests.add(CompletableFuture.supplyAsync(() -> resend(PEDRO)));
-			return (Answer) CompletableFuture.anyOf(requests.toArray(CompletableFuture[]::new)).join();
+			return requests.getFirst().join();
 		});
 
-		assertRefused(first.getFirst(), 60);
-		assertThat(requests.stream().map(CompletableFuture::join)).extracting(Answer::status)
-			.containsExactlyInAnyOrder(202, 429);
+		var answers = requests.stream().map(CompletableFuture::join).toList();
+		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(202, 429);
+		assertThat(answers).filteredOn(answer -> answer.status() == 429).allSatisfy(answer -> assertRefused(answer, 60));
 	}
 
-	// Both ask for the time before any of them is counted, unless the second one has to wait outside.
+	// The limit asks for the time once it is inside: the two would meet there if the second one could come in.
 	@Test
 	void checksAndCountsInOneStep() {
+		var bothReady = new CyclicBarrier(2);
 		var bothInside = new CyclicBarrier(2);
+		var met = new AtomicBoolean();
 		var limit = new MailRequestLimit(new MovableClock() {
 			@Override
 			public Instant instant() {
 				try {
-					bothInside.await(1, TimeUnit.SECONDS);
+					bothInside.await(2, TimeUnit.SECONDS);
+					met.set(true);
 				}
 				catch (TimeoutException | BrokenBarrierException | InterruptedException ex) {
 					// Nobody else could come in.
@@ -185,17 +189,22 @@ class RegistrationResendTest extends AbstractRegistrationTest {
 		});
 		Supplier<Boolean> passes = () -> {
 			try {
+				bothReady.await(20, TimeUnit.SECONDS);
 				limit.take(PEDRO);
 				return true;
 			}
 			catch (TooManyRequestsException ex) {
 				return false;
 			}
+			catch (TimeoutException | BrokenBarrierException | InterruptedException ex) {
+				throw new IllegalStateException(ex);
+			}
 		};
 
 		var passed = Stream.of(passes, passes).map(CompletableFuture::supplyAsync).toList().stream()
 			.map(CompletableFuture::join).toList();
 
+		assertThat(met).as("both were inside at once").isFalse();
 		assertThat(passed).containsExactlyInAnyOrder(true, false);
 	}
 
@@ -364,7 +373,7 @@ class RegistrationResendTest extends AbstractRegistrationTest {
 		assertThat(count("company")).isEqualTo(2);
 	}
 
-	// Each one needs the row of the other. Locking first its own would block both forever.
+	// Each one needs the row of the other. If each one locked its own first, PostgreSQL would cancel one.
 	@Test
 	void twoExpiredAccountsCanSwapTheirCuits() {
 		register(CUIT, PEDRO, PASSWORD);
@@ -375,7 +384,8 @@ class RegistrationResendTest extends AbstractRegistrationTest {
 				() -> register(CUIT, ANA, PASSWORD));
 
 		assertThat(answers).extracting(Answer::status).containsOnly(202);
-		assertThat(registered()).allMatch(row -> row.contains(PEDRO) ? row.contains(OTHER_CUIT) : row.contains(CUIT));
+		assertThat(registered()).hasSize(2)
+			.allMatch(row -> row.contains(PEDRO) ? row.contains(OTHER_CUIT) : row.contains(CUIT));
 	}
 
 	private Answer resend(String email) {
