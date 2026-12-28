@@ -266,7 +266,9 @@ describe('EnterCode to confirm the mail', () => {
     expect(request.request.body).toEqual({ email: account.email });
     request.flush(null, { status: 202, statusText: 'Accepted' });
     await vi.waitFor(() =>
-      expect(element().querySelector('[role=status]')?.textContent).toContain('otro código'),
+      expect(element().querySelector('[role=status]')?.textContent).toContain(
+        'Si tu cuenta está esperando confirmación, te mandamos otro código y el anterior deja de servir.',
+      ),
     );
     await stable();
   });
@@ -317,7 +319,9 @@ describe('SignIn with a second step', () => {
       .expectOne({ method: 'POST', url: '/api/v1/session/code/resend' })
       .flush(null, { status: 202, statusText: 'Accepted' });
     await vi.waitFor(() =>
-      expect(element().querySelector('[role=status]')?.textContent).toContain('otro código'),
+      expect(element().querySelector('[role=status]')?.textContent).toContain(
+        'Te mandamos otro código. El anterior ya no sirve.',
+      ),
     );
     await stable();
   });

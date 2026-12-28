@@ -185,7 +185,12 @@ export class EnterCode {
             })
           : this.http.post('/api/v1/session/code/resend', null),
       );
-      this.notice.set('Te mandamos otro código. El anterior ya no sirve.');
+      this.notice.set(
+        this.confirming()
+          ? // The server answers the same whether or not there is an account to confirm.
+            'Si tu cuenta está esperando confirmación, te mandamos otro código y el anterior deja de servir.'
+          : 'Te mandamos otro código. El anterior ya no sirve.',
+      );
     } catch (error) {
       this.error.set(errorMessage(error));
     } finally {
