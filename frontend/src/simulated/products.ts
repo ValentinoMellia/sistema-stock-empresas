@@ -82,6 +82,19 @@ const newestFirst = <T extends { id: number; productId: number }>(rows: T[], { i
     .sort((a, b) => b.id - a.id)
     .map(({ productId, ...row }) => row);
 
+/** All or nothing. Says what is left of each product that does not reach, as the server does. */
+export function mustReach(wanted: { product: Product; quantity: number }[]): void {
+  const products = wanted
+    .map(({ product, quantity }) => ({
+      ...{ productId: product.id, requested: quantity },
+      available: product.stock - product.reserved,
+    }))
+    .filter(({ requested, available }) => requested > available);
+  if (products.length) {
+    throw new Refusal(409, 'NOT_ENOUGH_STOCK', { data: { products } });
+  }
+}
+
 export const PRODUCTS: Operation[] = [
   {
     method: 'GET',
@@ -212,8 +225,8 @@ export const PRODUCTS: Operation[] = [
         throw wrong('quantity', 'Tiene que ser mayor a cero');
       }
       const out = body.type === 'OUTBOUND';
-      if (out && body.quantity > product.stock - product.reserved) {
-        throw new Refusal(409, 'NOT_ENOUGH_STOCK');
+      if (out) {
+        mustReach([{ product, quantity: body.quantity }]);
       }
       const quantity = out ? -body.quantity : body.quantity;
       return new Answer(201, moveStock(data, product, body.type, quantity, me.name, body.reason));
