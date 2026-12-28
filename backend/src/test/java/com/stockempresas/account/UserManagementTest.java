@@ -353,6 +353,19 @@ class UserManagementTest extends AbstractApiTest {
 		assertNothingChanged();
 	}
 
+	// Without the permission they are refused before waiting for the company.
+	@Test
+	void refusesAnOperatorWithoutWaitingForTheCompany(@Autowired TransactionTemplate transaction) {
+		var carla = signedIn(CARLA);
+
+		transaction.executeWithoutResult(status -> {
+			jdbc.execute("SELECT id FROM company FOR UPDATE");
+			assertRefused(carla, userId, "403 NOT_ALLOWED");
+		});
+
+		assertNothingChanged();
+	}
+
 	/** A 204 has no body to read the code from. */
 	private String result(Answer answer) {
 		return answer.status() == 204 ? "204" : answer.error();
