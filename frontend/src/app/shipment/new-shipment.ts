@@ -1,15 +1,15 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, firstValueFrom } from 'rxjs';
+import { Basket, Problem } from '../core/basket';
 import { Company, companyType } from '../core/company';
 import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { Session } from '../core/session';
 import { Product } from '../product/product.model';
-import { wholeNumber } from '../product/quantity';
 import { ActionBar } from '../ui/action-bar';
 import { ActionDialog } from '../ui/action-dialog';
 import { Back } from '../ui/back';
@@ -21,21 +21,10 @@ import { focusLater } from '../ui/focus-later';
 import { ListPage, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageState } from '../ui/page-state';
+import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
-import { Shipment, totalOf } from './shipment.model';
-
-/** What was written for a product. It stays while the person searches others. */
-interface Chosen {
-  product: Product;
-  text: string;
-}
-
-interface Problem {
-  text: string;
-  /** It may be in another page of the list, so it can be taken out from the message. */
-  product?: Product;
-}
+import { Shipment } from './shipment.model';
 
 /** Dispatches something that was agreed outside, such as by phone. */
 @Component({
@@ -51,12 +40,13 @@ interface Problem {
     Field,
     PageState,
     Pager,
+    ProblemBanner,
     RouterLink,
     SearchBox,
     TakeFocus,
   ],
   templateUrl: './new-shipment.html',
-  styleUrl: './new-shipment.css',
+  styleUrls: ['./new-shipment.css', '../ui/quantities.css'],
 })
 export class NewShipment {
   readonly q = input('', { transform: searchText });
@@ -94,36 +84,15 @@ export class NewShipment {
   );
   protected readonly list = shownPage(this.products, () => !!this.q() || this.page() > 1);
 
-  private readonly chosen = signal<ReadonlyMap<number, Chosen>>(new Map());
-  /** With the stock of the list when it is there: it is newer than when the quantity was written. */
-  private readonly latest = computed(() =>
-    [...this.chosen().values()].map(({ product, text }) => ({
-      product: this.list()?.content.find(({ id }) => id === product.id) ?? product,
-      text,
-    })),
+  protected readonly basket = new Basket<Product>(
+    () => this.list()?.content ?? [],
+    ({ available }, quantity) => {
+      if (quantity <= available) {
+        return '';
+      }
+      return available ? `Solo hay ${unitsText(available)}.` : 'No queda ninguna.';
+    },
   );
-  protected readonly lines = computed(() =>
-    this.latest()
-      .map(({ product, text }) => ({ product, quantity: wholeNumber(text) ?? 0 }))
-      .filter(({ quantity }) => quantity > 0),
-  );
-  protected readonly quantity = computed(() =>
-    this.lines().reduce((total, { quantity }) => total + quantity, 0),
-  );
-  protected readonly summary = computed(() => {
-    const lines = this.lines();
-    if (!lines.length) {
-      return '';
-    }
-    const total = totalOf(
-      lines.map(({ product, quantity }) => ({ price: product.price, quantity })),
-    );
-    const products = lines.length === 1 ? '1 producto' : `${lines.length} productos`;
-    return (
-      `${products}, ${unitsText(this.quantity())}.` +
-      (total === null ? '' : ` Total: ${moneyText(total)}`)
-    );
-  });
 
   protected readonly found = computed(() => {
     const found = this.companies.hasValue() ? this.companies.value() : undefined;
@@ -140,12 +109,12 @@ export class NewShipment {
     return length === 1 ? '1 empresa encontrada.' : `${length} empresas encontradas.`;
   });
 
-  protected readonly problem = signal<Problem | null>(null);
+  protected readonly problem = signal<Problem<Product> | null>(null);
   protected readonly asking = signal(false);
   private readonly key = new RequestKey();
   private created?: number;
   private readonly focusAfterRender = focusLater();
-  private readonly banner = viewChild('problem', { read: ElementRef<HTMLElement> });
+  private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
   private readonly companyField = viewChild<Field>('company');
 
@@ -155,30 +124,8 @@ export class NewShipment {
       .subscribe((text) => this.companyText.set(text.trim()));
   }
 
-  protected textOf(product: Product): string {
-    return this.chosen().get(product.id)?.text ?? '';
-  }
-
-  protected problemOf(product: Product, text = this.textOf(product)): string {
-    if (!text.trim()) {
-      return '';
-    }
-    const quantity = wholeNumber(text);
-    if (quantity === null) {
-      return 'Escribí un número entero.';
-    }
-    if (quantity <= product.available) {
-      return '';
-    }
-    return product.available ? `Solo hay ${unitsText(product.available)}.` : 'No queda ninguna.';
-  }
-
-  protected write(product: Product, text: string): void {
-    this.chosen.update((chosen) => new Map(chosen).set(product.id, { product, text }));
-  }
-
   protected remove(product: Product): void {
-    this.chosen.update((chosen) => new Map([...chosen].filter(([id]) => id !== product.id)));
+    this.basket.remove(product);
     this.problem.set(null);
     // The button that was used is gone.
     this.focusAfterRender(() => this.searchBox());
@@ -191,11 +138,12 @@ export class NewShipment {
   }
 
   protected review(): void {
+    const problem = this.basket.firstProblem();
     if (!this.destination()) {
       this.complain({ text: 'Elegí a quién le mandás.' });
-    } else if (this.complainOfQuantity(this.latest())) {
-      return;
-    } else if (!this.lines().length) {
+    } else if (problem) {
+      this.complain(problem);
+    } else if (!this.basket.lines().length) {
       this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
     } else {
       this.problem.set(null);
@@ -206,7 +154,9 @@ export class NewShipment {
   protected readonly dispatch = async () => {
     const body = {
       destinationId: this.destination()!.id,
-      lines: this.lines().map(({ product, quantity }) => ({ productId: product.id, quantity })),
+      lines: this.basket
+        .lines()
+        .map(({ product, quantity }) => ({ productId: product.id, quantity })),
     };
     const headers = this.key.headersFor(body);
     const created = await firstValueFrom(
@@ -219,16 +169,16 @@ export class NewShipment {
   protected async outdated(message: string): Promise<void> {
     try {
       const products = await Promise.all(
-        this.lines().map(({ product }) =>
-          firstValueFrom(this.http.get<Product>(`/api/v1/products/${product.id}`)),
-        ),
+        this.basket
+          .lines()
+          .map(({ product }) =>
+            firstValueFrom(this.http.get<Product>(`/api/v1/products/${product.id}`)),
+          ),
       );
       // Only the product: the quantity may have been written again while waiting.
-      products.forEach((product) => this.write(product, this.textOf(product)));
+      products.forEach((product) => this.basket.refresh(product));
       this.products.reload();
-      if (!this.complainOfQuantity([...this.chosen().values()])) {
-        this.complain({ text: message });
-      }
+      this.complain(this.basket.firstProblem() ?? { text: message });
     } catch {
       this.complain({ text: message });
     }
@@ -244,27 +194,16 @@ export class NewShipment {
     }
   }
 
-  private complainOfQuantity(chosen: Chosen[]): boolean {
-    const wrong = chosen.find(({ product, text }) => this.problemOf(product, text));
-    if (wrong) {
-      const { product, text } = wrong;
-      const problem = this.problemOf(product, text);
-      this.complain({
-        text: `«${product.name}»: ${problem[0].toLowerCase()}${problem.slice(1)}`,
-        product,
-      });
-    }
-    return !!wrong;
-  }
-
-  private complain(problem: Problem): void {
+  private complain(problem: Problem<Product>): void {
     this.problem.set(problem);
-    this.focusAfterRender(() => this.banner()?.nativeElement);
+    this.focusAfterRender(() => this.banner());
   }
 
   protected dispatched(): void {
     this.router.navigate(['/shipments', this.created], {
-      info: { notice: `Despachaste ${unitsText(this.quantity())}. Ya se descontó de tu stock.` },
+      info: {
+        notice: `Despachaste ${unitsText(this.basket.units())}. Ya se descontó de tu stock.`,
+      },
     });
   }
 }

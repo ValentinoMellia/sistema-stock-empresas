@@ -63,7 +63,7 @@ export const STATUSES: Record<ShipmentStatus, { label: string; tone: Tone | 'pla
 
 export const REASONS = { MISSING: 'No llegaron', DAMAGED: 'Dañados' };
 
-const EVENTS = new Map([
+export const EVENTS = new Map([
   ['DISPATCHED', 'Salió'],
   ['COUNTED_WITH_DIFFERENCES', 'Contaron otra cantidad'],
   ['RECEIVED', 'Recibido'],
@@ -83,12 +83,6 @@ export function stepsOf({ status, events }: Shipment): Step[] {
     ? [...steps, { label: 'Recibido' }]
     : steps;
 }
-
-/** Only to explain it: the server does its own sums. Null if nothing has a price. */
-export const totalOf = (lines: { price: number | null; quantity: number }[]): number | null =>
-  lines.some(({ price }) => price !== null)
-    ? lines.reduce((total, { price, quantity }) => total + (price ?? 0) * quantity, 0)
-    : null;
 
 export const missingOf = ({ sentQuantity, receivedQuantity }: ShipmentLine): number =>
   sentQuantity - (receivedQuantity ?? sentQuantity);

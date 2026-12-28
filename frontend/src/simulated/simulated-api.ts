@@ -10,11 +10,18 @@ import { COMPANIES } from './companies';
 import { Company, Data, Person, initialData } from './data';
 import { PRODUCTS } from './products';
 import { Answer, Operation, Refusal } from './server';
+import { PURCHASES } from './purchases';
 import { SHIPMENTS } from './shipments';
 
-const OPERATIONS: Operation[] = [...ACCOUNTS, ...COMPANIES, ...PRODUCTS, ...SHIPMENTS];
+const OPERATIONS: Operation[] = [
+  ...ACCOUNTS,
+  ...COMPANIES,
+  ...PRODUCTS,
+  ...SHIPMENTS,
+  ...PURCHASES,
+];
 const API = '/api/v1';
-const STORED = 'simulated-api-3';
+const STORED = 'simulated-api-4';
 /** Long enough to see a button working. */
 export const network = { wait: 350 };
 

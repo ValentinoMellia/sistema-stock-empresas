@@ -4,13 +4,7 @@
   <app-banner tone="info" heading="Tu empresa no tiene activada la venta a otras." />
 } @else {
   @if (problem(); as problem) {
-    <app-banner #problem tabindex="-1" tone="bad" [heading]="problem.text">
-      @if (problem.product; as product) {
-        <button appButton="secondary" type="button" (click)="remove(product)">
-          Quitar del envío
-        </button>
-      }
-    </app-banner>
+    <app-problem-banner [problem]="problem" button="Quitar del envío" (remove)="remove($event)" />
   }
   @if (destination(); as company) {
     <p class="destination" appTakeFocus>
@@ -77,15 +71,15 @@
               <td class="number">
                 {{ product.price === null ? 'Sin precio' : money(product.price) }}
               </td>
-              @let wrong = problemOf(product);
+              @let wrong = basket.problemOf(product);
               <td [class]="wrong ? 'answer' : 'aside'">
                 <app-field
                   compact
                   numeric
                   [label]="'Cantidad de ' + product.name"
-                  [value]="textOf(product)"
+                  [value]="basket.textOf(product)"
                   [error]="wrong"
-                  (valueChange)="write(product, $event)"
+                  (valueChange)="basket.write(product, $event)"
                 />
               </td>
             </tr>
@@ -104,7 +98,7 @@
 
   @if (asking()) {
     <app-action-dialog
-      [heading]="'¿Despachar ' + units(quantity()) + ' a ' + destination()!.name + '?'"
+      [heading]="'¿Despachar ' + units(basket.units()) + ' a ' + destination()!.name + '?'"
       button="Despachar"
       [run]="dispatch"
       (done)="dispatched()"
@@ -112,7 +106,7 @@
       (closed)="close($event)"
     >
       <ul>
-        @for (line of lines(); track line.product.id) {
+        @for (line of basket.lines(); track line.product.id) {
           <li>
             <span>{{ line.product.name }}</span> <strong>{{ line.quantity | number }}</strong>
           </li>
@@ -121,7 +115,7 @@
       <p>Se descuentan de tu stock y quedan en camino.</p>
     </app-action-dialog>
   }
-  <app-action-bar [note]="summary()">
+  <app-action-bar [note]="basket.summary()">
     <button appButton type="button" (click)="review()">Despachar</button>
   </app-action-bar>
 }

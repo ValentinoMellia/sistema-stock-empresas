@@ -13,6 +13,7 @@ export interface Data {
   movements: Movement[];
   prices: Price[];
   shipments: Shipment[];
+  purchases: Purchase[];
   /** The own product of each one received, once it is known. */
   matches: { companyId: number; supplierProductId: number; productId: number }[];
   /** The answers already given, by key. */
@@ -64,6 +65,29 @@ export interface Shipment {
   createdAt: string;
   lines: ShipmentLine[];
   events: Event[];
+}
+
+export interface Purchase {
+  id: number;
+  buyerId: number;
+  supplierId: number;
+  status: 'SENT' | 'ADJUSTED' | 'ACCEPTED' | 'ON_HOLD' | 'DISPATCHED' | 'REJECTED' | 'CANCELLED';
+  version: number;
+  createdAt: string;
+  lines: PurchaseLine[];
+  events: Event[];
+}
+
+export interface PurchaseLine {
+  id: number;
+  productId: number;
+  name: string;
+  barcode: string | null;
+  /** Fixed when it was sent. */
+  unitPrice: number;
+  requestedQuantity: number;
+  /** What the supplier said they can send. It is reserved. */
+  acceptedQuantity: number | null;
 }
 
 export interface ShipmentLine {
@@ -150,6 +174,18 @@ export function initialData(): Data {
     differenceReason:
       receivedQuantity !== null && receivedQuantity < sentQuantity ? 'MISSING' : null,
   });
+  const asked = (
+    id: number,
+    productId: number,
+    requestedQuantity: number,
+    acceptedQuantity: number | null = null,
+  ): PurchaseLine => {
+    const { name, barcode, unitPrice } = line(id, productId, requestedQuantity);
+    return {
+      ...{ id, productId, name, barcode, requestedQuantity, acceptedQuantity },
+      unitPrice: unitPrice!,
+    };
+  };
   const event = (id: number, type: string, user: string, days: number): Event => ({
     ...{ id, type, user, reason: null, createdAt: daysAgo(days) },
   });
@@ -175,6 +211,7 @@ export function initialData(): Data {
       company(1, 'Distribuidora del Centro', '30710000014', 'DISTRIBUTOR', true),
       company(2, 'Kiosco La Esquina', '30710000022', 'RETAILER', false),
       company(3, 'Almacén Don Pepe', '30710000030', 'RETAILER', false),
+      { ...company(4, 'Mayorista del Sur', '30710000049', 'DISTRIBUTOR', true), delivers: false },
     ],
     people: [
       person(1, 1, 'Lucía Ejemplo', 'admin@distribuidora.example', 'ADMIN'),
@@ -188,10 +225,12 @@ export function initialData(): Data {
     invitations: [{ token: 'demo', companyId: 2, email: 'marta@kiosco.example', role: 'OPERATOR' }],
     products: [
       product(10, 1, 'G-225', 'Gaseosa cola 2,25 L', '7791234500062', 300, 10, 1500, true),
-      product(11, 1, 'A-03', 'Alfajor triple', '7791234500031', 1260, 0, 800, true),
+      product(11, 1, 'A-03', 'Alfajor triple', '7791234500031', 1260, 12, 800, true),
       product(12, 1, 'F-10', 'Fiambre por kilo', null, 12, 0, null, false),
       product(20, 2, '017', 'Coca grande', '7791234500062', 14, 0, 2300, false),
       product(21, 2, '004', 'Aceitunas 200 g', '7791234500017', 6, 0, 1700, false),
+      product(30, 4, 'Y-1', 'Yerba 1 kg', '7791234500093', 500, 0, 3200, true),
+      product(31, 4, 'A-1', 'Azúcar 1 kg', '7791234500109', 800, 0, 1100, true),
       ...many,
     ],
     movements: [
@@ -209,6 +248,45 @@ export function initialData(): Data {
       },
     ],
     matches: [{ companyId: 2, supplierProductId: 10, productId: 20 }],
+    purchases: [
+      {
+        ...{ id: 128, buyerId: 2, supplierId: 1, status: 'SENT', version: 0 },
+        ...{ createdAt: daysAgo(0), lines: [asked(10, 11, 24), asked(11, 10, 10)] },
+        events: [event(10, 'SENT', 'Pedro Prueba', 0)],
+      },
+      {
+        ...{ id: 127, buyerId: 2, supplierId: 1, status: 'ADJUSTED', version: 1 },
+        ...{ createdAt: daysAgo(1), lines: [asked(12, 11, 24, 12)] },
+        events: [event(11, 'SENT', 'Pedro Prueba', 1), event(12, 'ADJUSTED', 'Martín Ficticio', 0)],
+      },
+      {
+        ...{ id: 126, buyerId: 2, supplierId: 1, status: 'ON_HOLD', version: 2 },
+        ...{ createdAt: daysAgo(2), lines: [asked(13, 10, 40)] },
+        events: [
+          event(13, 'SENT', 'Pedro Prueba', 2),
+          event(14, 'ACCEPTED', 'Lucía Ejemplo', 2),
+          {
+            ...event(15, 'PUT_ON_HOLD', 'Lucía Ejemplo', 1),
+            reason: '¿Seguro que son 40? Siempre pedís 4.',
+          },
+        ],
+      },
+      {
+        ...{ id: 125, buyerId: 2, supplierId: 1, status: 'ACCEPTED', version: 1 },
+        ...{ createdAt: daysAgo(3), lines: [asked(14, 10, 10, 10)] },
+        events: [event(16, 'SENT', 'Pedro Prueba', 3), event(17, 'ACCEPTED', 'Martín Ficticio', 2)],
+      },
+      {
+        ...{ id: 124, buyerId: 3, supplierId: 1, status: 'SENT', version: 0 },
+        ...{ createdAt: daysAgo(3), lines: [asked(15, 10, 400), asked(16, 11, 12)] },
+        events: [event(18, 'SENT', 'Rosa Inventada', 3)],
+      },
+      {
+        ...{ id: 121, buyerId: 2, supplierId: 1, status: 'DISPATCHED', version: 2 },
+        ...{ createdAt: daysAgo(8), lines: [asked(17, 10, 12, 12)] },
+        events: [event(19, 'SENT', 'Pedro Prueba', 8), event(20, 'ACCEPTED', 'Carla Muestra', 7)],
+      },
+    ],
     shipments: [
       {
         ...{ id: 57, originId: 1, destinationId: 2, status: 'IN_TRANSIT', purchaseId: null },
@@ -224,7 +302,7 @@ export function initialData(): Data {
         ],
       },
       {
-        ...{ id: 51, originId: 1, destinationId: 2, status: 'RECEIVED', purchaseId: null },
+        ...{ id: 51, originId: 1, destinationId: 2, status: 'RECEIVED', purchaseId: 121 },
         ...{ version: 1, createdAt: daysAgo(6), lines: [line(5, 10, 12, 12)] },
         events: [
           event(4, 'DISPATCHED', 'Carla Muestra', 6),

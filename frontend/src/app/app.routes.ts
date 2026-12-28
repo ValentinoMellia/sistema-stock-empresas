@@ -73,6 +73,17 @@ export const routes: Routes = [
           { path: ':id/edit', title: 'Editar producto · Pedidos y stock', component: ProductForm },
         ],
       },
+      // The rest of the screens are asked for when somebody goes there.
+      {
+        path: 'companies',
+        canActivate: [allowOnly(...COMPANY_ROLES)],
+        loadChildren: async () => (await import('./purchase/purchase.routes')).COMPANY_ROUTES,
+      },
+      {
+        path: 'purchases',
+        canActivate: [allowOnly(...COMPANY_ROLES)],
+        loadChildren: async () => (await import('./purchase/purchase.routes')).PURCHASE_ROUTES,
+      },
       {
         path: 'shipments',
         canActivate: [allowOnly(...COMPANY_ROLES)],

@@ -15,6 +15,8 @@ const ROLE_NAMES: Record<Role, string> = {
 
 /** Each place is added by the task that builds its screen. */
 const PLACES: (Place & { roles: Role[] })[] = [
+  { label: 'Pedidos', icon: 'orders', path: '/purchases', roles: COMPANY_ROLES },
+  { label: 'Empresas', icon: 'companies', path: '/companies', roles: COMPANY_ROLES },
   { label: 'Envíos', icon: 'shipments', path: '/shipments', roles: COMPANY_ROLES },
   { label: 'Stock', icon: 'stock', path: '/stock', roles: COMPANY_ROLES },
 ];

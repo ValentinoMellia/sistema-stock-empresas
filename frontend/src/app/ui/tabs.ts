@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
 import { Params, RouterLink } from '@angular/router';
+import { Option } from './select';
 
 export interface Tab {
   label: string;
@@ -7,6 +8,12 @@ export interface Tab {
   params: Params;
   current: boolean;
 }
+
+/** The first side is what the address without anything shows. */
+export const sideTabs = (sides: Option[], current: string): Tab[] =>
+  sides.map(({ value, label }, i) => ({
+    ...{ label, params: i ? { side: value } : {}, current: value === current },
+  }));
 
 /** Links between the two sides of a list. Each one has its address, so going back works. */
 @Component({

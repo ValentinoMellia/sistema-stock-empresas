@@ -1,0 +1,82 @@
+import { httpResource } from '@angular/common/http';
+import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Company, companyType } from '../core/company';
+import { Button } from '../ui/button';
+import { DataTable } from '../ui/data-table';
+import { ListPage, searchText, shownPage } from '../ui/list-page';
+import { Pager, pageNumber } from '../ui/pager';
+import { PageState } from '../ui/page-state';
+import { SearchBox } from '../ui/search-box';
+
+/** Who can be bought from: any company that sells. */
+@Component({
+  selector: 'app-company-list',
+  imports: [Button, DataTable, PageState, Pager, RouterLink, SearchBox],
+  template: `
+    <div>
+      <h1>¿A quién le comprás?</h1>
+      <p>Podés pedirle a cualquier empresa que venda.</p>
+    </div>
+    <app-search-box #search label="Buscar por nombre o CUIT" [q]="q()" />
+    <!-- Always there: a screen reader only announces what changes inside it. -->
+    <p class="only-read" role="status">{{ nothing() }}</p>
+    @if (companies.error()) {
+      <app-page-state kind="error" (retry)="companies.reload()" />
+    } @else if (list(); as list) {
+      @if (list.content.length) {
+        <table appDataTable [attr.aria-busy]="companies.isLoading()">
+          <thead>
+            <tr>
+              <th scope="col">Empresa</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Entrega</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (company of list.content; track company.id) {
+              <tr>
+                <td class="title">
+                  <a [routerLink]="['/companies', company.id]">{{ company.name }}</a>
+                </td>
+                <td>{{ companyType(company.type) }}</td>
+                <td>{{ company.delivers ? 'Lleva la mercadería' : 'Se retira' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <app-pager [page]="list.page" />
+      } @else {
+        <h2>{{ nothing() }}</h2>
+        @if (list.filtered) {
+          <a appButton="secondary" class="clear" routerLink="." (click)="search.reset('')"
+            >Limpiar búsqueda</a
+          >
+        }
+      }
+    } @else {
+      <app-page-state kind="loading" />
+    }
+  `,
+  styleUrl: '../ui/list.css',
+})
+export class CompanyList {
+  readonly q = input('', { transform: searchText });
+  readonly page = input(1, { transform: pageNumber });
+
+  protected readonly companyType = companyType;
+  protected readonly companies = httpResource<ListPage<Company>>(() => ({
+    url: '/api/v1/companies',
+    params: { ...(this.q() && { q: this.q() }), sells: true, page: this.page() - 1 },
+  }));
+  protected readonly list = shownPage(this.companies, () => !!this.q() || this.page() > 1);
+  protected readonly nothing = computed(() => {
+    const list = this.list();
+    if (this.companies.error() || !list || list.content.length) {
+      return '';
+    }
+    return list.filtered
+      ? 'No encontramos ninguna empresa que venda con ese nombre'
+      : 'Todavía no hay empresas que vendan';
+  });
+}

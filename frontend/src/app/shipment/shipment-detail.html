@@ -12,7 +12,11 @@
     <div>
       <h1>Envío {{ item.id }} {{ sent ? 'a ' + item.destination : 'de ' + item.origin }}</h1>
       <p>
-        {{ item.purchaseId ? 'Pedido ' + item.purchaseId : 'Sin pedido' }}
+        @if (item.purchaseId; as purchaseId) {
+          <a [routerLink]="['/purchases', purchaseId]">Pedido {{ purchaseId }}</a>
+        } @else {
+          Sin pedido
+        }
         <app-chip [tone]="statuses[item.status].tone">{{ statuses[item.status].label }}</app-chip>
       </p>
     </div>
@@ -52,74 +56,62 @@
   }
 
   <div class="split">
-    <table appDataTable>
-      <thead>
-        <tr>
-          <th scope="col">Producto</th>
-          @if (!sent) {
-            <th scope="col">En tu stock</th>
-          }
-          @switch (shown()) {
-            @case ('sent') {
-              <th scope="col">Código de barras</th>
-              <th scope="col" class="number">Cantidad</th>
-              <th scope="col" class="number">Precio</th>
-              <th scope="col" class="number">Subtotal</th>
-            }
-            @case ('counted') {
-              <th scope="col" class="number">{{ sent ? 'Mandaste' : 'Mandaron' }}</th>
-              <th scope="col" class="number">{{ sent ? 'Contaron' : 'Contaste' }}</th>
-              <th scope="col">Diferencia</th>
-              <th scope="col">Motivo</th>
-            }
-            @default {
-              <th scope="col">Código de barras</th>
-            }
-          }
-        </tr>
-      </thead>
-      <tbody>
-        @for (line of item.lines; track line.id) {
+    @if (shown() === 'sent') {
+      <app-priced-lines [lines]="lines()" />
+    } @else {
+      <table appDataTable>
+        <thead>
           <tr>
-            <td class="title">{{ line.name }}</td>
+            <th scope="col">Producto</th>
             @if (!sent) {
-              <td>{{ line.ownName ?? 'Todavía no lo tenés' }}</td>
+              <th scope="col">En tu stock</th>
             }
             @switch (shown()) {
-              @case ('sent') {
-                <td>{{ line.barcode ?? 'Sin código de barras' }}</td>
-                <td class="number aside">{{ line.sentQuantity | number }}</td>
-                <td class="number">
-                  {{ line.unitPrice === null ? 'Sin precio' : money(line.unitPrice) }}
-                </td>
-                <td class="number" data-label="subtotal">
-                  {{ line.unitPrice === null ? '-' : money(line.unitPrice * line.sentQuantity) }}
-                </td>
-              }
               @case ('counted') {
-                <td class="number" [attr.data-label]="sent ? 'mandaste' : 'mandaron'">
-                  {{ line.sentQuantity | number }}
-                </td>
-                <td class="number" [attr.data-label]="sent ? 'contaron' : 'contaste'">
-                  {{ line.receivedQuantity | number }}
-                </td>
-                <td class="aside">
-                  @if (missingOf(line); as missing) {
-                    <app-chip tone="warn">Faltan {{ missing | number }}</app-chip>
-                  } @else {
-                    <app-chip tone="ok">Coincide</app-chip>
-                  }
-                </td>
-                <td>{{ line.differenceReason ? reasons[line.differenceReason] : 'Completo' }}</td>
+                <th scope="col" class="number">{{ sent ? 'Mandaste' : 'Mandaron' }}</th>
+                <th scope="col" class="number">{{ sent ? 'Contaron' : 'Contaste' }}</th>
+                <th scope="col">Diferencia</th>
+                <th scope="col">Motivo</th>
               }
               @default {
-                <td>{{ line.barcode ?? 'Sin código de barras' }}</td>
+                <th scope="col">Código de barras</th>
               }
             }
           </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @for (line of item.lines; track line.id) {
+            <tr>
+              <td class="title">{{ line.name }}</td>
+              @if (!sent) {
+                <td>{{ line.ownName ?? 'Todavía no lo tenés' }}</td>
+              }
+              @switch (shown()) {
+                @case ('counted') {
+                  <td class="number" [attr.data-label]="sent ? 'mandaste' : 'mandaron'">
+                    {{ line.sentQuantity | number }}
+                  </td>
+                  <td class="number" [attr.data-label]="sent ? 'contaron' : 'contaste'">
+                    {{ line.receivedQuantity | number }}
+                  </td>
+                  <td class="aside">
+                    @if (missingOf(line); as missing) {
+                      <app-chip tone="warn">Faltan {{ missing | number }}</app-chip>
+                    } @else {
+                      <app-chip tone="ok">Coincide</app-chip>
+                    }
+                  </td>
+                  <td>{{ line.differenceReason ? reasons[line.differenceReason] : 'Completo' }}</td>
+                }
+                @default {
+                  <td>{{ line.barcode ?? 'Sin código de barras' }}</td>
+                }
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
     <app-timeline [steps]="steps()" />
   </div>
   @if (shown() !== 'names' && item.total !== null) {

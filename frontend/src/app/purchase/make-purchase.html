@@ -1,0 +1,126 @@
+@if (step() === 'review') {
+  <button appBack type="button" (click)="choose()">Seguir eligiendo</button>
+} @else if (purchaseId()) {
+  <a appBack [routerLink]="['/purchases', purchaseId()]">Volver sin cambiar</a>
+} @else {
+  <a appBack routerLink="/companies">Empresas</a>
+}
+@if (missing()) {
+  <app-page-state kind="not-found" />
+} @else if (purchase.error()) {
+  <app-page-state kind="error" (retry)="purchase.reload()" />
+} @else if (supplierGone()) {
+  <h1>Pedido {{ purchaseId() }}</h1>
+  <app-banner
+    tone="info"
+    [heading]="
+      purchase.value()!.supplier + ' no está recibiendo pedidos. Este no se puede cambiar.'
+    "
+  />
+} @else if (company.error()) {
+  <app-page-state kind="error" (retry)="company.reload()" />
+} @else if (closed()) {
+  <h1>Pedido {{ purchaseId() }}</h1>
+  <app-banner
+    tone="info"
+    heading="Este pedido ya no se puede cambiar. Mirá cómo está y, si hace falta, cancelalo."
+  />
+} @else if (!company.hasValue()) {
+  <app-page-state kind="loading" />
+} @else {
+  @let supplier = company.value();
+  @if (step() === 'choose') {
+    <div>
+      <h1>{{ purchaseId() ? 'Modificar tu pedido' : supplier.name }}</h1>
+      <p class="about">
+        @if (purchaseId()) {
+          Para {{ supplier.name }}. Lo que ya habías pedido está puesto.
+        } @else {
+          {{ companyType(supplier.type) }}.
+          {{ supplier.delivers ? 'Lleva la mercadería' : 'La mercadería se retira' }}.
+        }
+      </p>
+    </div>
+  } @else {
+    <div>
+      <h1 appTakeFocus>Tu pedido</h1>
+      <p class="about">Para {{ supplier.name }}</p>
+    </div>
+  }
+  @if (problem(); as problem) {
+    <app-problem-banner [problem]="problem" button="Quitar del pedido" (remove)="remove($event)">
+      @if (changed()) {
+        <!-- In another tab: what was written stays here. -->
+        <a [routerLink]="['/purchases', purchaseId()]" target="_blank">Ver cómo quedó</a>
+      }
+    </app-problem-banner>
+  }
+
+  @if (step() === 'choose') {
+    <app-search-box #search label="Buscar por nombre o código de barras" [q]="q()" />
+    <!-- Always there: a screen reader only announces what changes inside it. -->
+    <p class="only-read" role="status">{{ nothing() }}</p>
+    @if (catalog.error()) {
+      <app-page-state kind="error" (retry)="catalog.reload()" />
+    } @else if (list(); as list) {
+      @if (list.content.length) {
+        <table appDataTable [attr.aria-busy]="catalog.isLoading()">
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col">Código de barras</th>
+              <th scope="col" class="number">Precio</th>
+              <th scope="col">Cantidad</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (product of list.content; track product.id) {
+              @let wrong = basket.problemOf(product);
+              <tr>
+                <td class="title">{{ product.name }}</td>
+                <td>{{ product.barcode ?? 'Sin código de barras' }}</td>
+                <td class="number">{{ money(product.price) }}</td>
+                <td [class]="wrong ? 'answer' : 'aside'">
+                  <app-field
+                    compact
+                    numeric
+                    [label]="'Cantidad de ' + product.name"
+                    [value]="basket.textOf(product)"
+                    [error]="wrong"
+                    (valueChange)="write(product, $event)"
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <app-pager [page]="list.page" />
+      } @else {
+        <h2>{{ nothing() }}</h2>
+        @if (list.filtered) {
+          <a
+            appButton="secondary"
+            class="clear"
+            routerLink="."
+            [queryParams]="{ q: null, page: null }"
+            queryParamsHandling="merge"
+            (click)="search.reset('')"
+            >Limpiar búsqueda</a
+          >
+        }
+      }
+    } @else {
+      <app-page-state kind="loading" />
+    }
+    <app-action-bar [note]="basket.summary()">
+      <button appButton type="button" (click)="review()">Revisar pedido</button>
+    </app-action-bar>
+  } @else {
+    <app-priced-lines [lines]="lines()" />
+    <app-action-bar
+      [note]="'Total: ' + money(basket.total() ?? 0) + '. Al mandarlo, estos precios quedan fijos.'"
+    >
+      <button appButton type="button" [working]="working()" (click)="send()">Mandar pedido</button>
+    </app-action-bar>
+  }
+}
