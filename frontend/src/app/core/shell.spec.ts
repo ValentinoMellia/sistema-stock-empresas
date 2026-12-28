@@ -27,6 +27,8 @@ async function openWeb(address: string, person: object | null) {
   });
   const server = TestBed.inject(HttpTestingController);
   const router = TestBed.inject(Router);
+  // Asked here and not at the end: a test that does not wait would ask it to the next one.
+  const session = TestBed.inject(Session);
   const fixture = TestBed.createComponent(App);
   const arrived = router.navigateByUrl(address);
   const question = await vi.waitFor(() => server.expectOne(ADDRESS));
@@ -40,7 +42,7 @@ async function openWeb(address: string, person: object | null) {
   const element: HTMLElement = fixture.nativeElement;
   const signOut = () =>
     [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('Salir'))!;
-  return { server, router, fixture, element, signOut, session: TestBed.inject(Session) };
+  return { server, router, fixture, element, signOut, session };
 }
 
 describe('the frame of a signed in person', () => {
