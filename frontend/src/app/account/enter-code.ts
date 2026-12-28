@@ -33,6 +33,9 @@ export interface Arrival {
   unconfirmed?: boolean;
 }
 
+/** Tells the sign in screen that the time to write the code is over. */
+export const TOO_LATE = 'too-late';
+
 /** The code that arrives by mail: to confirm it, or as the second step to sign in. */
 @Component({
   selector: 'app-enter-code',
@@ -192,6 +195,14 @@ export class EnterCode {
           : 'Te mandamos otro código. El anterior ya no sirve.',
       );
     } catch (error) {
+      if (apiErrorOf(error)?.code === 'SESSION_REQUIRED') {
+        // The server forgot the password: no code can work any more.
+        await this.router.navigate(['/sign-in'], {
+          queryParamsHandling: 'preserve',
+          info: TOO_LATE,
+        });
+        return;
+      }
       this.error.set(waitForAnotherCode(error) ?? errorMessage(error));
     } finally {
       this.resending.set(false);

@@ -106,6 +106,27 @@ describe('SignIn', () => {
     expect(element.querySelector('[role=alert]')?.textContent).toContain(message);
   });
 
+  // Also after only one try: going back from the code and signing in again asks for another one.
+  it.each([
+    ['42', 'Podés volver a ingresar en 1 minuto.'],
+    ['840', 'Podés volver a ingresar en 14 minutos.'],
+  ])('says how long to wait to sign in: %s seconds', async (seconds, message) => {
+    const { element, server, button, fill } = await openSignIn();
+    fill();
+    button.click();
+    server
+      .expectOne('/api/v1/session')
+      .flush(
+        { code: 'TOO_MANY_REQUESTS' },
+        { status: 429, statusText: 'Error', headers: { 'Retry-After': seconds } },
+      );
+
+    await vi.waitFor(() =>
+      expect(element.querySelector('[role=alert]')?.textContent).toContain(message),
+    );
+    expect(element.textContent).not.toContain('Probaste muchas veces.');
+  });
+
   it('shows the errors of the server next to the field', async () => {
     const { element, server, password, button, stable, fill } = await openSignIn();
     fill();
