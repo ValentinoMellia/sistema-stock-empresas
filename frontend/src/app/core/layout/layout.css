@@ -20,10 +20,6 @@
   color: var(--side-ink);
 }
 
-header {
-  display: contents;
-}
-
 .company {
   padding: 24px 26px;
   font-size: 1.125rem;
@@ -57,7 +53,10 @@ nav a:focus-visible {
 }
 
 .person {
-  order: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-top: auto;
   padding: 24px 26px;
   font-size: 0.875rem;
@@ -68,6 +67,21 @@ nav a:focus-visible {
   display: block;
   color: var(--side-muted);
   font-weight: 400;
+}
+
+.person button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0 12px;
+  border: 1px solid var(--side-muted);
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.person button:focus-visible {
+  outline-color: var(--surface);
 }
 
 main {
@@ -84,45 +98,40 @@ main {
     /* Height of the menu, so that the action bar stops above it. */
     --below: 64px;
 
-    grid-template: auto 1fr var(--below) / minmax(0, 1fr);
+    grid-template: minmax(52px, auto) 1fr var(--below) / minmax(0, 1fr) fit-content(60%);
   }
 
   .side {
     display: contents;
   }
 
-  header {
+  .company,
+  .person {
     display: flex;
+    grid-row: 1;
     align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    min-height: 52px;
     padding: 0 16px;
     background: var(--side);
     color: var(--side-ink);
-  }
-
-  .company,
-  .person {
-    padding: 0;
     font-size: 0.9375rem;
   }
 
   .person {
     margin: 0;
+    padding-left: 0;
     font-size: 0.8125rem;
     text-align: right;
   }
 
   main {
-    grid-area: 2 / 1;
+    grid-area: 2 / 1 / 3 / -1;
   }
 
   nav {
     position: sticky;
     bottom: 0;
     z-index: 1;
-    grid-row: 3;
+    grid-area: 3 / 1 / 4 / -1;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     gap: 2px;

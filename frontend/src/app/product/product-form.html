@@ -1,0 +1,58 @@
+<a appBack routerLink="/stock" queryParamsHandling="preserve">Stock</a>
+@if (missing()) {
+  <app-page-state kind="not-found" />
+} @else if (saved.error()) {
+  <app-page-state kind="error" (retry)="saved.reload()" />
+} @else if (saved.isLoading()) {
+  <app-page-state kind="loading" />
+} @else {
+  <h1>{{ id() ? 'Editar producto' : 'Producto nuevo' }}</h1>
+  @if (latest(); as latest) {
+    <div #conflict tabindex="-1">
+      <app-banner tone="warn" heading="Otra persona cambió este producto mientras lo editabas.">
+        <p>
+          Ahora es «{{ latest.name }}», con código {{ latest.code }} y
+          {{ latest.barcode ? 'código de barras ' + latest.barcode : 'sin código de barras' }}.
+        </p>
+        <p>Lo que escribiste sigue acá. Elegí con cuál te quedás.</p>
+        <div class="choices">
+          <button appButton="secondary" type="button" (click)="keepMine(latest)">
+            Guardar lo mío
+          </button>
+          <button appButton="secondary" type="button" (click)="takeLatest(latest)">
+            Usar esos datos
+          </button>
+        </div>
+      </app-banner>
+    </div>
+  }
+  @if (error()) {
+    <app-banner tone="bad" [heading]="error()" />
+  }
+  <form [formRoot]="productForm">
+    <div class="fields">
+      <app-field label="Tu código" [formField]="productForm.code" />
+      <app-field label="Nombre" [formField]="productForm.name" />
+      <app-field
+        label="Código de barras (opcional)"
+        help="El de la unidad, no el de la caja."
+        numeric
+        [formField]="productForm.barcode"
+      />
+      @if (!id()) {
+        <app-field
+          label="Stock inicial (opcional)"
+          help="Cuántas unidades tenés hoy."
+          numeric
+          [formField]="productForm.initialStock"
+        />
+      }
+    </div>
+    <app-action-bar>
+      <a appButton="secondary" routerLink="/stock" queryParamsHandling="preserve">Cancelar</a>
+      <button appButton type="submit" [working]="productForm().submitting()">
+        Guardar producto
+      </button>
+    </app-action-bar>
+  </form>
+}

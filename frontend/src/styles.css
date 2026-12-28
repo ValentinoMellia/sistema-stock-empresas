@@ -26,6 +26,7 @@
   --side: #2b2828;
   --side-ink: #e8e4e4;
   --side-muted: #bdb6b6;
+  --backdrop: #3a3636;
   --veil: rgb(31 29 29 / 65%);
 
   --ok-bg: #dff5e6;
@@ -73,13 +74,28 @@ h2 {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
+}
+
+/* Out of sight, but a screen reader says it. */
+.only-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 :focus-visible {
   outline: 3px solid var(--info-ink);
   outline-offset: 2px;
+}
+
+/* The screens fill the frame themselves: their parts follow the layout of its main. */
+main > router-outlet + * {
+  display: contents;
 }
 
 @media (max-width: 767px) {
@@ -88,7 +104,8 @@ input {
   }
 
   /* Below 16 px, iPhone zooms into the field when it is touched. */
-  input {
+  input,
+  select {
     font-size: 1rem;
   }
 }
