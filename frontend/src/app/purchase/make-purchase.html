@@ -3,7 +3,12 @@
 } @else if (purchaseId()) {
   <a appBack [routerLink]="['/purchases', purchaseId()]">Volver sin cambiar</a>
 } @else {
-  <a appBack routerLink="/companies">Empresas</a>
+  <a
+    appBack
+    routerLink="/companies"
+    [queryParams]="{ q: listQ() || null, page: listPage() > 1 ? listPage() : null }"
+    >Empresas</a
+  >
 }
 @if (missing()) {
   <app-page-state kind="not-found" />
@@ -94,8 +99,7 @@
             }
           </tbody>
         </table>
-        <app-pager [page]="list.page" />
-      } @else {
+      } @else if (nothing()) {
         <h2>{{ nothing() }}</h2>
         @if (list.filtered) {
           <a
@@ -108,6 +112,10 @@
             >Limpiar búsqueda</a
           >
         }
+      }
+      <!-- Only one, also for a page after the last one, so that it keeps the focus. -->
+      @if (!nothing()) {
+        <app-pager [page]="list.page" />
       }
     } @else {
       <app-page-state kind="loading" />
