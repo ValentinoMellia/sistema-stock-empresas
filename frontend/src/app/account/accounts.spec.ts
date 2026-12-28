@@ -330,6 +330,15 @@ describe('EnterCode to confirm the mail', () => {
     await stable();
   });
 
+  it('keeps what was written when the mail of another code cannot leave', async () => {
+    const { element, box } = await refuseResend(503, 'MAIL_UNAVAILABLE');
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain(
+      'No pudimos mandar el mail. Probá de nuevo en unos minutos.',
+    );
+    expect(box('Código').value).toBe('482017');
+  });
+
   it.each(['12345', '1234567', 'abcdef'])('does not send %s', async (code) => {
     const { server, write, press, errorOf, stable } = await open('/confirm-email', account);
     write('Código', code);
