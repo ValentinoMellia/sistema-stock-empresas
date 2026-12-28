@@ -33,7 +33,7 @@ class SecurityConfig {
 		return http
 			.authorizeHttpRequests(requests -> requests
 				.requestMatchers(HttpMethod.POST, "/api/v1/session", "/api/v1/registrations",
-						"/api/v1/email-confirmations").permitAll()
+						"/api/v1/email-confirmations", "/api/v1/email-confirmations/resend").permitAll()
 				.anyRequest().authenticated())
 			.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
 			.exceptionHandling(errors -> errors

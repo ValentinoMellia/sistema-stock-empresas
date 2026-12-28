@@ -16,6 +16,9 @@ import jakarta.persistence.SequenceGenerator;
 @Entity
 class AppUser {
 
+	/** Without confirming, an account keeps the CUIT this long. Then another company can take it. */
+	private static final Duration UNCONFIRMED_LIFETIME = Duration.ofHours(24);
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "app_user_seq")
 	@SequenceGenerator(name = "app_user_seq", sequenceName = "app_user_seq", allocationSize = 50)
@@ -44,11 +47,14 @@ class AppUser {
 
 	private boolean active;
 
+	private Instant createdAt;
+
 	protected AppUser() {
 	}
 
 	/** Active, but it cannot sign in until the email is confirmed. */
-	AppUser(Company company, String name, String email, String phone, String passwordHash, Role role) {
+	AppUser(Company company, String name, String email, String phone, String passwordHash, Role role,
+			Instant now) {
 		this.company = company;
 		this.name = name;
 		this.email = email;
@@ -56,6 +62,7 @@ class AppUser {
 		this.passwordHash = passwordHash;
 		this.role = role;
 		this.active = true;
+		this.createdAt = now;
 	}
 
 	Long id() {
@@ -64,6 +71,14 @@ class AppUser {
 
 	Company company() {
 		return company;
+	}
+
+	boolean worksAt(Long companyId) {
+		return company != null && company.id().equals(companyId);
+	}
+
+	String email() {
+		return email;
 	}
 
 	String passwordHash() {
@@ -80,6 +95,15 @@ class AppUser {
 
 	boolean emailConfirmed() {
 		return emailConfirmedAt != null;
+	}
+
+	/** Another registration can replace it, and it can ask for more codes. */
+	boolean waitsForConfirmation() {
+		return !emailConfirmed() && !companySuspended();
+	}
+
+	boolean expiredAt(Instant now) {
+		return waitsForConfirmation() && !now.isBefore(createdAt.plus(UNCONFIRMED_LIFETIME));
 	}
 
 	void confirmEmail(Instant now) {

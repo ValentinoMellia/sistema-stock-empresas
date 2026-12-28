@@ -1,5 +1,6 @@
 package com.stockempresas.account;
 
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -20,10 +21,17 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 	@Query(value = "select 1 from pg_advisory_xact_lock(hashtextextended(:email, 0))", nativeQuery = true)
 	Integer waitForOtherRegistrationsOf(String email);
 
-	/** Locks the row, so nobody confirms the account while it is being replaced. */
+	/**
+	 * Everyone that a registration can replace: the account of the email and the people of the company with
+	 * the CUIT. Locks the rows, so nobody confirms meanwhile. Always in the same order: two registrations
+	 * that need the same rows would otherwise block each other.
+	 */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("select u from AppUser u where u.email = :email")
-	Optional<AppUser> findByEmailForUpdate(String email);
+	@Query("""
+			select u from AppUser u
+			where u.email = :email or u.company.id = (select c.id from Company c where c.cuit = :cuit)
+			order by u.id""")
+	List<AppUser> findByEmailOrCuitForUpdate(String email, String cuit);
 
 	/**
 	 * Locks the row until the transaction ends, so simultaneous attempts are counted one by one.
@@ -35,6 +43,9 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 
 	@Query("select u from AppUser u left join fetch u.company where u.id = :id")
 	Optional<AppUser> findWithCompany(Long id);
+
+	@Query("select u from AppUser u left join fetch u.company where u.email = :email")
+	Optional<AppUser> findWithCompanyByEmail(String email);
 
 	AppUser save(AppUser user);
 
