@@ -14,10 +14,11 @@ import com.stockempresas.shared.TooManyRequestsException;
 
 /**
  * How often someone can ask for a mail to one address: once per minute and five times per hour. The key is the
- * address, or the company and the address when each company has its own limit. Each code has its own
- * attempts, so without this it could be guessed by asking for many. It never looks at the accounts, so a
- * refusal tells nothing about them. The methods are synchronized: of two requests at once, the second one
- * already sees the first.
+ * address, the company and the address when each company has its own limit, or the person for the code of the
+ * sign in. Each code has its own attempts, so without this it could be guessed by asking for many. It never
+ * looks at the accounts, so a refusal by address tells nothing about them. The one of the sign in does tell that
+ * the password was right, but only whoever wrote it gets there. The methods are synchronized: of two requests
+ * at once, the second one already sees the first.
  */
 @Component
 class MailRequestLimit {
