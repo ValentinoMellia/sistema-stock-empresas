@@ -64,6 +64,10 @@ import { Component, ViewEncapsulation } from '@angular/core';
           color: var(--muted);
           font-size: 0.8125rem;
         }
+        /* Only here: in a wide table it would squeeze the other columns and cut their words. */
+        td:not(.number) {
+          overflow-wrap: anywhere;
+        }
         td[data-label]::before {
           content: attr(data-label) '\\00a0';
         }
