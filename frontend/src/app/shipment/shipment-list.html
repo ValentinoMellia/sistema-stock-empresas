@@ -43,7 +43,7 @@
                 >{{ shipment.otherCompany }}</a
               >
             </td>
-            <td>{{ when(shipment.createdAt) }}</td>
+            <td class="keep">{{ when(shipment.createdAt) }}</td>
             <td>{{ shipment.purchaseId ? 'Pedido ' + shipment.purchaseId : 'Sin pedido' }}</td>
             @if (sells() && side() === 'sent') {
               <td class="number">

@@ -41,7 +41,7 @@
                 >{{ purchase.otherCompany }}</a
               >
             </td>
-            <td>{{ when(purchase.createdAt) }}</td>
+            <td class="keep">{{ when(purchase.createdAt) }}</td>
             <td class="number">{{ money(purchase.total) }}</td>
             <td class="aside">
               <app-chip [tone]="state.tone">{{ state.label }}</app-chip>

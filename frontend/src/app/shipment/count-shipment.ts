@@ -76,6 +76,7 @@ export class CountShipment {
    */
   private readonly problems = signal<Record<number, string>>({});
 
+  private changed = false;
   private readonly counts = signal<Record<number, string>>({});
   private readonly reasons = signal<Record<number, string>>({});
   private readonly fields = viewChildren(Field);
@@ -165,12 +166,14 @@ export class CountShipment {
   protected outdated(warning: string): void {
     this.warning.set(warning);
     this.step.set('count');
-    this.shipment.reload();
+    // It is read again when the dialog is gone.
+    this.changed = true;
   }
 
   protected close(uncertain: boolean): void {
     this.asking.set(false);
-    if (uncertain) {
+    if (this.changed || uncertain) {
+      this.changed = false;
       this.shipment.reload();
     }
   }

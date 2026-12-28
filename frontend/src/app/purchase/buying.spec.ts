@@ -271,7 +271,7 @@ describe('Making a purchase', () => {
     await vi.waitFor(() => expect(element().querySelector('[role=alert]')).toBeTruthy());
     await stable();
     const alert = element().querySelector('[role=alert]');
-    expect(alert?.textContent).toContain('«Gaseosa cola» ahora sale $ 1.650');
+    expect(alert?.textContent).toContain('«Gaseosa cola» ahora sale $\u00a01.650');
     expect(document.activeElement).toBe(alert);
     expect(text()).toContain('Total: $ 35.700');
 
