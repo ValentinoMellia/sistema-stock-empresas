@@ -27,6 +27,8 @@ export type Tone = 'ok' | 'info' | 'warn' | 'bad';
       display: grid;
       gap: 4px;
       justify-items: start;
+      /* A mail in the words would widen the page on a phone. */
+      overflow-wrap: anywhere;
     }
     :host(.ok) {
       background: var(--ok-bg);
