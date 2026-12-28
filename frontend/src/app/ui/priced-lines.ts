@@ -13,6 +13,8 @@ export interface PricedLine {
 /** What is bought or sent, with what each thing costs. */
 @Component({
   selector: 'app-priced-lines',
+  // It can scroll sideways, and the keyboard has to reach it.
+  host: { tabindex: '0', role: 'region', 'aria-label': 'Productos' },
   imports: [DataTable, DecimalPipe],
   template: `
     <table appDataTable>
