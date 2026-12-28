@@ -499,6 +499,26 @@ class InvitationTest extends AbstractRegistrationTest {
 		assertThat(mailsTo(PEDRO)).hasSize(5);
 	}
 
+	// Anyone can register a company, so its invitations must not stop the ones of another.
+	@Test
+	void anotherCompanyDoesNotSpendTheLimit() {
+		insertUser(insertCompany("Kiosco de Ana", CUIT), ANA, "ADMIN");
+		var ana = new Browser(port);
+		assertThat(ana.signIn(ANA, PASSWORD).status()).isEqualTo(200);
+		for (int minute = 0; minute < 5; minute++) {
+			clock.advance(Duration.ofMinutes(1));
+			assertThat(ana.send("POST", INVITATIONS, invitation(PEDRO, "OPERATOR")).status()).isEqualTo(202);
+		}
+		assertRefused(ana.send("POST", INVITATIONS, invitation(PEDRO, "OPERATOR")), 56 * 60);
+
+		assertThat(invite(PEDRO, "OPERATOR").status()).isEqualTo(202);
+		assertRefused(invite(PEDRO, "SUPERVISOR"), 60);
+		clock.advance(Duration.ofMinutes(1));
+		assertThat(accept(tokenFor(PEDRO, "SUPERVISOR")).status()).isEqualTo(204);
+
+		assertThat(people()).contains("pedro SUPERVISOR Distribuidora de prueba");
+	}
+
 	// Anyone can ask for those mails, so they must not stop an invitation. Nor the other way around.
 	@Test
 	void theMailsOfTheRegistrationAreCountedApart() {

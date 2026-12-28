@@ -87,14 +87,16 @@ class InvitationService {
 	@PreAuthorize("hasRole('ADMIN')")
 	void invite(SignedInUser user, InvitationRequest request) {
 		String email = request.email();
-		Instant counted = limit.take(email);
+		// Per company: anyone can register one, and it must not stop the invitations of another.
+		String limitKey = user.companyId() + " " + email;
+		Instant counted = limit.take(limitKey);
 		String token = newToken();
 		try {
 			transaction.executeWithoutResult(status -> store(user, request, hash(token)));
 		}
 		catch (RuntimeException notStored) {
 			// It sent no mail, so whoever tries again does not have to wait.
-			limit.giveBack(email, counted);
+			limit.giveBack(limitKey, counted);
 			throw notStored;
 		}
 		log.info("Invitation stored. companyId={} by={}", user.companyId(), user.id());
