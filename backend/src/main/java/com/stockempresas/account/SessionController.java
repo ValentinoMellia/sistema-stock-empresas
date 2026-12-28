@@ -15,6 +15,7 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -62,15 +63,27 @@ class SessionController {
 		renewCsrfToken(request, response);
 	}
 
+	@PutMapping("/two-factor")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void changeTwoFactor(@AuthenticationPrincipal SignedInUser user, @RequestBody TwoFactorRequest request) {
+		if (request.turnsOn()) {
+			auth.turnOnTwoFactor(user);
+		}
+		else {
+			auth.turnOffTwoFactor(user, request.requiredPassword());
+		}
+	}
+
 	private void renewCsrfToken(HttpServletRequest request, HttpServletResponse response) {
 		csrfTokens.saveToken(csrfTokens.generateToken(request), request, response);
 	}
 
 	/** Company is null only for the platform administrator. */
-	record SessionResponse(String name, Role role, String company, boolean sellsToCompanies) {
+	record SessionResponse(String name, Role role, String company, boolean sellsToCompanies, boolean twoFactor) {
 
 		static SessionResponse of(SignedInUser user) {
-			return new SessionResponse(user.name(), user.role(), user.companyName(), user.sellsToCompanies());
+			return new SessionResponse(user.name(), user.role(), user.companyName(), user.sellsToCompanies(),
+					user.twoFactor());
 		}
 
 	}

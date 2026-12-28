@@ -41,6 +41,9 @@ class AppUser {
 
 	private Instant emailConfirmedAt;
 
+	/** Signing in also asks for a code. The database only allows it with the email confirmed. */
+	private boolean twoFactor;
+
 	private int failedAttempts;
 
 	private Instant lockedUntil;
@@ -126,6 +129,14 @@ class AppUser {
 		emailConfirmedAt = now;
 	}
 
+	boolean twoFactor() {
+		return twoFactor;
+	}
+
+	void turnTwoFactor(boolean enabled) {
+		twoFactor = enabled;
+	}
+
 	boolean companySuspended() {
 		return company != null && company.suspended();
 	}
@@ -147,8 +158,9 @@ class AppUser {
 	}
 
 	SignedInUser toSignedInUser() {
-		return company == null ? new SignedInUser(id, name, role, null, null, false)
-				: new SignedInUser(id, name, role, company.id(), company.name(), company.sellsToCompanies());
+		return company == null ? new SignedInUser(id, name, role, null, null, false, twoFactor)
+				: new SignedInUser(id, name, role, company.id(), company.name(), company.sellsToCompanies(),
+						twoFactor);
 	}
 
 }

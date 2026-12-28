@@ -30,7 +30,7 @@ class SignInTest extends AbstractAccountTest {
 
 		assertThat(answer.status()).isEqualTo(200);
 		assertThat(answer.body()).isEqualTo(Map.of("name", "Lucía Prueba", "role", "ADMIN",
-				"company", "Distribuidora de prueba", "sellsToCompanies", true));
+				"company", "Distribuidora de prueba", "sellsToCompanies", true, "twoFactor", false));
 		assertThat(browser.get(SESSION).body()).isEqualTo(answer.body());
 		assertThat(answer.response().headers().allValues("Set-Cookie"))
 			.anySatisfy(cookie -> assertThat(cookie).startsWith("JSESSIONID=").contains("HttpOnly", "SameSite=Lax"));
