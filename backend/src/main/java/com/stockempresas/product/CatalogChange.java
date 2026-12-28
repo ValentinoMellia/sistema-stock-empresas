@@ -56,4 +56,20 @@ class CatalogChange {
 		this.createdAt = createdAt;
 	}
 
+	BigDecimal oldPrice() {
+		return oldPrice;
+	}
+
+	BigDecimal newPrice() {
+		return newPrice;
+	}
+
+	Long userId() {
+		return userId;
+	}
+
+	Instant createdAt() {
+		return createdAt;
+	}
+
 }

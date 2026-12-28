@@ -8,14 +8,17 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.account.UserDirectory;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
+import com.stockempresas.shared.InvalidFieldException;
 import com.stockempresas.shared.PageQuery;
 import com.stockempresas.shared.PageRequestFactory;
 
@@ -26,18 +29,26 @@ class ProductService {
 	private static final PageRequestFactory PAGES = new PageRequestFactory(Sort.Order.asc("name"),
 			Sort.Order.asc("code"), Sort.Order.asc("stock"), Sort.Order.asc("price").nullsLast());
 
+	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
+
 	private final ProductRepository products;
 
 	private final StockMovementRepository movements;
+
+	private final CatalogChangeRepository changes;
+
+	private final UserDirectory people;
 
 	private final ApplicationEventPublisher events;
 
 	private final Clock clock;
 
-	ProductService(ProductRepository products, StockMovementRepository movements, ApplicationEventPublisher events,
-			Clock clock) {
+	ProductService(ProductRepository products, StockMovementRepository movements, CatalogChangeRepository changes,
+			UserDirectory people, ApplicationEventPublisher events, Clock clock) {
 		this.products = products;
 		this.movements = movements;
+		this.changes = changes;
+		this.people = people;
 		this.events = events;
 		this.clock = clock;
 	}
@@ -104,6 +115,20 @@ class ProductService {
 			events.publishEvent(CatalogChanged.publication(product, user.id()));
 		}
 		return product;
+	}
+
+	/** It has only one order, as the history of the stock. Publishing is not a change of price. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<PriceChangeResponse> priceChanges(SignedInUser user, Long id, PageQuery page) {
+		if (page.sort() != null && !page.sort().isEmpty()) {
+			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
+		}
+		Product product = find(user, id);
+		var rows = changes.findByProductIdAndCompanyIdAndType(product.id(), user.companyId(), CatalogChangeType.PRICE,
+				PageRequest.of(page.page(), page.size(), NEWEST_FIRST));
+		var names = people.namesOf(rows.map(CatalogChange::userId).toSet());
+		return rows.map(change -> PriceChangeResponse.of(change, names.get(change.userId())));
 	}
 
 	/**

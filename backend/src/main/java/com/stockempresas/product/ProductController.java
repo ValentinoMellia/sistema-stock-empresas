@@ -62,4 +62,10 @@ class ProductController {
 		return ProductResponse.of(products.changePublication(user, id, request));
 	}
 
+	@GetMapping("/{id}/price-changes")
+	PagedModel<PriceChangeResponse> priceChanges(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid PageQuery page) {
+		return new PagedModel<>(products.priceChanges(user, id, page));
+	}
+
 }

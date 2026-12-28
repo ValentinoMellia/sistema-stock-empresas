@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -11,6 +13,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import jakarta.persistence.EntityManagerFactory;
+
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -260,6 +265,75 @@ class PriceAndPublicationTest extends AbstractApiTest {
 		assertNothingChanged();
 	}
 
+	// Carla sets the prices and Martín publishes in the middle. The names are the ones of today.
+	@Test
+	void showsThePriceChangesFromTheNewestToTheOldest() {
+		Long martin = insertUser(companyId, "martin@prueba.example", "SUPERVISOR");
+		jdbc.update("UPDATE app_user SET name = 'Martín Prueba' WHERE id = ?", martin);
+		jdbc.update("UPDATE product SET price = NULL");
+		changePrice("1500", 4);
+		String first = clock.instant().toString();
+		publish(true, 5);
+		clock.advance(Duration.ofMinutes(5));
+		signedIn("martin@prueba.example").send("PUT", path(productId) + "/price", "{\"price\":1650,\"version\":6}");
+		publish(false, 7);
+
+		var answer = history("");
+
+		assertThat(answer.response().body()).contains("\"oldPrice\":1500.00,\"newPrice\":1650.00");
+		assertThat(answer.body()).containsOnlyKeys("content", "page")
+			.containsEntry("page", Map.of("size", 20, "number", 0, "totalElements", 2, "totalPages", 1));
+		var oldest = new HashMap<String, Object>(Map.of("newPrice", 1500.0, "user", "Carla Prueba", "createdAt", first));
+		oldest.put("oldPrice", null);
+		assertThat(content(answer)).containsExactly(Map.of("oldPrice", 1500.0, "newPrice", 1650.0, "user", "Martín Prueba",
+				"createdAt", clock.instant().toString()), oldest);
+		assertThat(notices()).hasSize(4);
+	}
+
+	// The ids are inserted backwards, so the order of the rows on disk is not the order of the ids.
+	@Test
+	void showsEveryPriceOnceAcrossThePages() {
+		for (int id = 1005; id > 1000; id--) {
+			insertPriceChange(id, userId);
+		}
+
+		var seen = new ArrayList<Object>();
+		for (int page = 0; page < 3; page++) {
+			seen.addAll(content(history("?size=2&page=" + page)).stream().map(row -> row.get("newPrice")).toList());
+		}
+
+		assertThat(seen).containsExactly(1005.0, 1004.0, 1003.0, 1002.0, 1001.0);
+		assertThat(history("?size=2").body())
+			.containsEntry("page", Map.of("size", 2, "number", 0, "totalElements", 5, "totalPages", 3));
+	}
+
+	// A page of 100 holds every change, so Spring Data does not ask for the total.
+	@Test
+	void usesTheSameQueriesForOneAndForFiftyPeople(@Autowired EntityManagerFactory entities) {
+		var statistics = entities.unwrap(SessionFactory.class).getStatistics();
+		statistics.setStatisticsEnabled(true);
+		insertPriceChangeOfSomeoneNew(1);
+		statistics.clear();
+		assertThat(content(history("?size=100"))).hasSize(1);
+		long one = statistics.getPrepareStatementCount();
+		for (int number = 2; number <= 50; number++) {
+			insertPriceChangeOfSomeoneNew(number);
+		}
+
+		statistics.clear();
+		var rows = content(history("?size=100"));
+
+		assertThat(statistics.getPrepareStatementCount()).isEqualTo(one);
+		assertThat(rows).hasSize(50).allSatisfy(
+				row -> assertThat(row.get("user")).isEqualTo("Person " + (((Double) row.get("newPrice")).intValue() - 1000)));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "sort, 'sort=id,desc'", "size, size=101", "page, page=-1" })
+	void namesTheWrongFieldOfTheHistory(String field, String query) {
+		assertRejected(history("?" + query), field);
+	}
+
 	@Test
 	void letsOnlyThePeopleOfTheCompanyIn() {
 		insertUser(insertCompany("Kiosco de prueba", "30999999992"), "pedro@prueba.example", "ADMIN");
@@ -280,7 +354,8 @@ class PriceAndPublicationTest extends AbstractApiTest {
 
 	private List<String> everyOperation(Browser person, Long product) {
 		return List.of(person.send("PUT", path(product) + "/price", "{\"price\":1650,\"version\":4}").error(),
-				person.send("PUT", path(product) + "/publication", "{\"published\":true,\"version\":4}").error());
+				person.send("PUT", path(product) + "/publication", "{\"published\":true,\"version\":4}").error(),
+				person.get(path(product) + "/price-changes").error());
 	}
 
 	private Answer changePrice(String price, int version) {
@@ -292,6 +367,16 @@ class PriceAndPublicationTest extends AbstractApiTest {
 				"{\"published\":" + published + ",\"version\":" + version + "}");
 	}
 
+	private Answer history(String query) {
+		return browser.get(path(productId) + "/price-changes" + query);
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> content(Answer answer) {
+		assertThat(answer.status()).isEqualTo(200);
+		return (List<Map<String, Object>>) answer.body().get("content");
+	}
+
 	private String path(Long product) {
 		return "/api/v1/products/" + product;
 	}
@@ -301,6 +386,20 @@ class PriceAndPublicationTest extends AbstractApiTest {
 				INSERT INTO product (company_id, code, name, stock, price, version)
 				VALUES (?, ?, 'Gaseosa', 30, 1500, 4) RETURNING id
 				""", Long.class, company, code);
+	}
+
+	private void insertPriceChangeOfSomeoneNew(int number) {
+		Long person = insertUser(companyId, "person" + number + "@prueba.example", "OPERATOR");
+		jdbc.update("UPDATE app_user SET name = ? WHERE id = ?", "Person " + number, person);
+		insertPriceChange(1000 + number, person);
+	}
+
+	/** The new price is the id. */
+	private void insertPriceChange(int id, Long person) {
+		jdbc.update("""
+				INSERT INTO catalog_change (id, company_id, product_id, type, name, new_price, visible, user_id)
+				VALUES (?, ?, ?, 'PRICE', 'Gaseosa', ?, false, ?)
+				""", id, companyId, productId, id, person);
 	}
 
 	private Browser signedIn(String email) {
@@ -333,7 +432,7 @@ class PriceAndPublicationTest extends AbstractApiTest {
 
 	/** Code, stock, price, published and version of every product. */
 	private List<String> products() {
-		return jdbc.queryForList("SELECT concat_ws('|', code, stock, price, published, version) FROM product ORDER BY id",
+		return jdbc.queryForList("SELECT concat_ws('|', code, stock, price, published, version) FROM product ORDER BY code",
 				String.class);
 	}
 
