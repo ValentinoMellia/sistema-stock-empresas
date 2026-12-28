@@ -97,6 +97,19 @@ class AppUser {
 		return active;
 	}
 
+	/** Can manage the company today. Without confirming the email, nobody signs in. */
+	boolean activeAdministrator() {
+		return role == Role.ADMIN && active && emailConfirmed();
+	}
+
+	void changeRole(Role newRole) {
+		role = newRole;
+	}
+
+	void deactivate() {
+		active = false;
+	}
+
 	boolean canKeepWorking() {
 		return active && !companySuspended();
 	}

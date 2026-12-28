@@ -1,17 +1,23 @@
 package com.stockempresas.account;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.PageQuery;
 import com.stockempresas.shared.PageRequestFactory;
 
 /** The company and the person who asks always come from the session, never from the screen. */
 @Service
 class UserService {
+
+	private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
 	private static final PageRequestFactory PAGES = new PageRequestFactory(Sort.Order.asc("name"),
 			Sort.Order.asc("email"), Sort.Order.asc("role"));
@@ -26,6 +32,46 @@ class UserService {
 	@Transactional(readOnly = true)
 	Page<AppUser> list(SignedInUser user, PageQuery page) {
 		return users.findByCompanyId(user.companyId(), PAGES.create(page));
+	}
+
+	/** Does not bring back someone who is inactive. */
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	AppUser changeRole(SignedInUser user, Long id, Role newRole) {
+		AppUser person = find(user, id);
+		Role oldRole = person.role();
+		if (oldRole == newRole) {
+			return person;
+		}
+		keepAnAdministrator(user, person);
+		person.changeRole(newRole);
+		log.info("Role changed from {} to {}. userId={} by={}", oldRole, newRole, id, user.id());
+		return person;
+	}
+
+	/** LiveUserFilter closes the open session on the next request. */
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	void deactivate(SignedInUser user, Long id) {
+		AppUser person = find(user, id);
+		if (!person.active()) {
+			return;
+		}
+		keepAnAdministrator(user, person);
+		person.deactivate();
+		log.info("User deactivated. userId={} by={}", id, user.id());
+	}
+
+	private AppUser find(SignedInUser user, Long id) {
+		return users.findByIdAndCompanyId(id, user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/** Called before a change that takes the administration away from the person. */
+	private void keepAnAdministrator(SignedInUser user, AppUser person) {
+		if (person.activeAdministrator() && !users.hasAnotherActiveAdministrator(user.companyId(), person.id())) {
+			throw new BusinessException(ErrorCode.LAST_ADMIN);
+		}
 	}
 
 }

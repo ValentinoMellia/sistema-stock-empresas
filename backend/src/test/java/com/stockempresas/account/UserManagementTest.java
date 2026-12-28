@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
 
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
@@ -115,6 +116,175 @@ class UserManagementTest extends AbstractApiTest {
 		assertThat(new Browser(port).get(USERS).error()).isEqualTo("401 SESSION_REQUIRED");
 		change(carlaId, "role = 'SUPERVISOR'");
 		assertThat(carla.get(USERS).status()).isEqualTo(200);
+	}
+
+	@Test
+	void changesTheRoleFromTheNextRequestWithTheSameSession() {
+		var carla = signedIn(CARLA);
+		assertThat(carla.get(USERS).status()).isEqualTo(403);
+
+		var answer = changeRole(browser, carlaId, "SUPERVISOR");
+
+		assertThat(answer.status()).isEqualTo(200);
+		assertThat(answer.body()).isEqualTo(Map.of("id", carlaId.intValue(), "name", "Lucía Prueba", "email", CARLA,
+				"role", "SUPERVISOR", "active", true));
+		assertThat(carla.get(USERS).status()).isEqualTo(200);
+		assertThat(carla.get("/api/v1/session").body()).containsEntry("role", "SUPERVISOR");
+		assertThat(people()).containsExactly("lucia ADMIN true", "carla SUPERVISOR true", "pedro ADMIN true");
+	}
+
+	@Test
+	void answersTheSameWhenThePersonAlreadyHasTheRole() {
+		assertThat(changeRole(browser, carlaId, "OPERATOR").body()).containsEntry("role", "OPERATOR");
+		// Also for the only administrator: nothing is lost.
+		assertThat(changeRole(browser, userId, "ADMIN").status()).isEqualTo(200);
+
+		assertNothingChanged();
+	}
+
+	@Test
+	void changesTheRoleOfAnInactivePersonWithoutBringingThemBack() {
+		change(carlaId, "active = false");
+
+		assertThat(changeRole(browser, carlaId, "ADMIN").body()).containsEntry("role", "ADMIN").containsEntry("active", false);
+
+		assertThat(people()).contains("carla ADMIN false");
+		assertThat(changeRole(browser, userId, "OPERATOR").error()).isEqualTo("409 LAST_ADMIN");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{}", "{\"role\":null}", "{\"role\":\"\"}", "{\"role\":\"BOSS\"}", "{\"role\":\"supervisor\"}",
+			"{\"role\":\"PLATFORM_ADMIN\"}", "{\"role\":2}", "{\"role\":[\"ADMIN\"]}" })
+	void namesTheRoleWhenItIsNotOneOfTheThree(String json) {
+		assertWrongField(browser.send("PUT", USERS + "/" + carlaId + "/role", json), "role");
+
+		assertNothingChanged();
+	}
+
+	@Test
+	void deactivatesAPersonAndClosesTheirSession() {
+		var carla = signedIn(CARLA);
+
+		var answer = deactivate(browser, carlaId);
+
+		assertThat(answer.status()).isEqualTo(204);
+		assertThat(answer.response().body()).isEmpty();
+		assertThat(carla.get("/api/v1/session").error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(new Browser(port).signIn(CARLA, PASSWORD).error()).isEqualTo("401 BAD_CREDENTIALS");
+		assertThat(people()).containsExactly("lucia ADMIN true", "carla OPERATOR false", "pedro ADMIN true");
+
+		assertThat(deactivate(browser, carlaId).status()).isEqualTo(204);
+		assertThat(people()).contains("carla OPERATOR false");
+	}
+
+	// Carla is an administrator in name only: she is inactive or has not confirmed her email.
+	@ParameterizedTest
+	@ValueSource(strings = { "role = 'SUPERVISOR'", "role = 'ADMIN', active = false",
+			"role = 'ADMIN', email_confirmed_at = NULL" })
+	void keepsTheOnlyAdministrator(String carla) {
+		change(carlaId, carla);
+		var before = people();
+
+		var answer = deactivate(browser, userId);
+
+		assertThat(answer.error()).isEqualTo("409 LAST_ADMIN");
+		assertThat(answer.body()).containsEntry("detail", "Tu empresa necesita al menos un administrador activo.");
+		assertThat(changeRole(browser, userId, "SUPERVISOR").error()).isEqualTo("409 LAST_ADMIN");
+		assertThat(people()).isEqualTo(before);
+	}
+
+	@Test
+	void letsAnAdministratorStepDownWhenAnotherOneStays() {
+		change(carlaId, "role = 'ADMIN'");
+
+		assertThat(changeRole(browser, userId, "OPERATOR").body()).containsEntry("role", "OPERATOR");
+		assertThat(people()).contains("lucia OPERATOR true", "carla ADMIN true");
+
+		assertThat(changeRole(browser, carlaId, "OPERATOR").error()).isEqualTo("403 NOT_ALLOWED");
+	}
+
+	@Test
+	void letsAnAdministratorLeaveWhenAnotherOneStays() {
+		change(carlaId, "role = 'ADMIN'");
+
+		assertThat(deactivate(browser, userId).status()).isEqualTo(204);
+
+		assertThat(browser.get("/api/v1/session").error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(people()).contains("lucia ADMIN false", "carla ADMIN true");
+	}
+
+	@Test
+	void answersNotFoundForAnyoneOutsideTheCompany() {
+		Long platformId = insertUser(null, "platform@prueba.example", "PLATFORM_ADMIN");
+		var before = people();
+
+		for (Long id : List.of(pedroId, platformId, 999_999_999L)) {
+			assertThat(changeRole(browser, id, "OPERATOR").error()).isEqualTo("404 NOT_FOUND");
+			assertThat(deactivate(browser, id).error()).isEqualTo("404 NOT_FOUND");
+		}
+
+		assertThat(people()).isEqualTo(before);
+	}
+
+	@Test
+	void letsOnlyAnAdministratorMakeChanges() {
+		Long otherId = insertUser(companyId, "ana@prueba.example", "OPERATOR");
+		insertUser(null, "platform@prueba.example", "PLATFORM_ADMIN");
+		var before = people();
+		var carla = signedIn(CARLA);
+
+		assertRefused(carla, otherId, "403 NOT_ALLOWED");
+		change(carlaId, "role = 'SUPERVISOR'");
+		assertRefused(carla, otherId, "403 NOT_ALLOWED");
+		assertRefused(carla, carlaId, "403 NOT_ALLOWED");
+		change(carlaId, "role = 'OPERATOR'");
+		assertRefused(signedIn("platform@prueba.example"), otherId, "403 NOT_ALLOWED");
+		var nobody = new Browser(port);
+		nobody.get("/api/v1/session");
+		assertRefused(nobody, otherId, "401 SESSION_REQUIRED");
+		assertThat(browser.sendWithoutCsrf("PUT", USERS + "/" + otherId + "/role", "{\"role\":\"ADMIN\"}").error())
+			.isEqualTo("403 INVALID_CSRF");
+		assertThat(browser.sendWithoutCsrf("POST", USERS + "/" + otherId + "/deactivate", "").error())
+			.isEqualTo("403 INVALID_CSRF");
+
+		assertThat(people()).isEqualTo(before);
+	}
+
+	@Test
+	void logsEachChangeWithNumbersOnly(CapturedOutput output) {
+		changeRole(browser, carlaId, "SUPERVISOR");
+		changeRole(browser, carlaId, "SUPERVISOR");
+		deactivate(browser, carlaId);
+		deactivate(browser, carlaId);
+
+		assertThat(output.toString())
+			.containsOnlyOnce("Role changed from OPERATOR to SUPERVISOR. userId=" + carlaId + " by=" + userId)
+			.containsOnlyOnce("User deactivated. userId=" + carlaId + " by=" + userId)
+			.doesNotContain(CARLA, EMAIL, "Lucía Prueba");
+	}
+
+	private Answer changeRole(Browser who, Long id, String role) {
+		return who.send("PUT", USERS + "/" + id + "/role", "{\"role\":\"" + role + "\"}");
+	}
+
+	private Answer deactivate(Browser who, Long id) {
+		return who.send("POST", USERS + "/" + id + "/deactivate", "");
+	}
+
+	private void assertRefused(Browser who, Long id, String error) {
+		assertThat(changeRole(who, id, "ADMIN").error()).isEqualTo(error);
+		assertThat(deactivate(who, id).error()).isEqualTo(error);
+	}
+
+	/** Everyone in the database, such as "carla OPERATOR true". */
+	private List<String> people() {
+		return jdbc.queryForList("""
+				SELECT split_part(email, '@', 1) || ' ' || role || ' ' || active FROM app_user ORDER BY id
+				""", String.class);
+	}
+
+	private void assertNothingChanged() {
+		assertThat(people()).containsExactly("lucia ADMIN true", "carla OPERATOR true", "pedro ADMIN true");
 	}
 
 	private void people(int howMany) {

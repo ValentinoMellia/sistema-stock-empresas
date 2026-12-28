@@ -49,6 +49,16 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 	@Query("select u from AppUser u left join fetch u.company where u.email = :email")
 	Optional<AppUser> findWithCompanyByEmail(String email);
 
+	@Query("select u from AppUser u where u.id = :id and u.company.id = :companyId")
+	Optional<AppUser> findByIdAndCompanyId(Long id, Long companyId);
+
+	/** The same rule as AppUser.activeAdministrator. */
+	@Query("""
+			select count(u) > 0 from AppUser u
+			where u.company.id = :companyId and u.id <> :id
+			and u.role = Role.ADMIN and u.active = true and u.emailConfirmedAt is not null""")
+	boolean hasAnotherActiveAdministrator(Long companyId, Long id);
+
 	/** Active or not. */
 	@Query("select u from AppUser u where u.company.id = :companyId")
 	Page<AppUser> findByCompanyId(Long companyId, Pageable pageable);
