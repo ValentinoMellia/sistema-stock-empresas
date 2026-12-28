@@ -1,0 +1,138 @@
+@if (missing()) {
+  <a appBack routerLink="/shipments" queryParamsHandling="preserve">Envíos</a>
+  <app-page-state kind="not-found" />
+} @else if (shipment.error()) {
+  <app-page-state kind="error" (retry)="shipment.reload()" />
+} @else if (!shipment.hasValue()) {
+  <app-page-state kind="loading" />
+} @else {
+  @let item = shipment.value();
+  <a appBack [routerLink]="['/shipments', item.id]" queryParamsHandling="preserve"
+    >Envío {{ item.id }}</a
+  >
+  @if (!item.actions.includes('count')) {
+    <h1>Envío {{ item.id }} de {{ item.origin }}</h1>
+    <app-banner appTakeFocus tone="info" heading="Este envío ya no se puede contar.">
+      <p>Puede que tu conteo se haya guardado, o que otra persona lo haya contado o rechazado.</p>
+    </app-banner>
+    <a appButton class="see" [routerLink]="['/shipments', item.id]" queryParamsHandling="preserve"
+      >Ver cómo quedó</a
+    >
+  } @else {
+    @if (warning(); as warning) {
+      <app-banner appTakeFocus tone="warn" [heading]="warning" />
+    }
+    @if (step() === 'count') {
+      <div>
+        <h1>Contá lo que llegó</h1>
+        <p class="from">Envío {{ item.id }}, de {{ item.origin }}</p>
+      </div>
+      <table appDataTable>
+        <thead>
+          <tr>
+            <th scope="col">Producto</th>
+            <th scope="col">En tu stock</th>
+            <th scope="col">Código de barras</th>
+            <th scope="col">¿Cuántas llegaron?</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.line.id) {
+            <tr>
+              <td class="title">{{ row.line.name }}</td>
+              <td>{{ row.line.ownName ?? 'Nuevo: se agrega a tu stock' }}</td>
+              <td>{{ row.line.barcode ?? 'Sin código de barras' }}</td>
+              <td class="answer">
+                <app-field
+                  compact
+                  numeric
+                  [label]="'Cuántas llegaron de ' + row.line.name"
+                  [value]="row.text"
+                  [error]="row.problem"
+                  (valueChange)="write(row.line, $event)"
+                />
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <div>
+        <h1 appTakeFocus>Hay una diferencia</h1>
+        <p class="from">Envío {{ item.id }}, de {{ item.origin }}</p>
+      </div>
+      <table appDataTable>
+        <thead>
+          <tr>
+            <th scope="col">Producto</th>
+            <th scope="col" class="number">Mandaron</th>
+            <th scope="col" class="number">Contaste</th>
+            <th scope="col">Resultado</th>
+            <th scope="col">¿Qué pasó?</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.line.id) {
+            <tr>
+              <td class="title">{{ row.line.name }}</td>
+              <td class="number" data-label="mandaron">{{ row.line.sentQuantity | number }}</td>
+              <td class="number" data-label="contaste">{{ row.quantity | number }}</td>
+              <td class="aside">
+                @if (row.missing) {
+                  <app-chip tone="warn">Faltan {{ row.missing | number }}</app-chip>
+                } @else {
+                  <app-chip tone="ok">Coincide</app-chip>
+                }
+              </td>
+              <td class="answer">
+                @if (row.missing) {
+                  <app-select
+                    compact
+                    [label]="'Qué pasó con ' + row.line.name"
+                    [options]="reasonOptions"
+                    [value]="row.reason"
+                    [error]="row.problem"
+                    (valueChange)="choose(row.line, $event)"
+                  />
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+
+    @if (asking()) {
+      <app-action-dialog
+        [heading]="
+          matches()
+            ? '¿Sumar ' + units(counted()) + ' a tu stock?'
+            : '¿Avisar la diferencia a ' + item.origin + '?'
+        "
+        [button]="matches() ? 'Recibir y sumar' : 'Avisar la diferencia'"
+        [run]="send"
+        (done)="done()"
+        (outdated)="outdated($event)"
+        (closed)="close($event)"
+      >
+        <p>
+          {{
+            matches()
+              ? 'Coincide con lo que mandaron. Un envío recibido no se puede cambiar.'
+              : 'Tu stock no cambia hasta que la acepten. Si no la aceptan, te van a pedir que cuentes de nuevo.'
+          }}
+        </p>
+      </app-action-dialog>
+    }
+    @if (step() === 'count') {
+      <app-action-bar note="Escribí 0 si de un producto no llegó nada.">
+        <button appButton type="button" (click)="review()">Revisar lo contado</button>
+      </app-action-bar>
+    } @else {
+      <app-action-bar note="La otra empresa tiene que aceptar la diferencia.">
+        <button appButton="secondary" type="button" (click)="countAgain()">Volver a contar</button>
+        <button appButton type="button" (click)="tell()">Avisar la diferencia</button>
+      </app-action-bar>
+    }
+  }
+}

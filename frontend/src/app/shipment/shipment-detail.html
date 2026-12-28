@@ -39,6 +39,18 @@
     </app-banner>
   }
 
+  @if (!sent && item.status === 'WITH_DIFFERENCES' && !notice()) {
+    <app-banner
+      tone="info"
+      [heading]="'Falta que ' + item.origin + ' acepte la diferencia. Tu stock todavía no cambia.'"
+    />
+  }
+  @if (countAgain(); as answer) {
+    <app-banner tone="warn" [heading]="item.origin + ' pide que cuentes de nuevo.'">
+      <p>«{{ answer.reason }}»</p>
+    </app-banner>
+  }
+
   <div class="split">
     <table appDataTable>
       <thead>
@@ -140,6 +152,19 @@
         <p>{{ item.destination }} va a ver el motivo.</p>
       </app-action-dialog>
     }
+    @case ('reject') {
+      <app-action-dialog
+        [heading]="'¿Rechazar todo el envío ' + item.id + '?'"
+        button="Rechazar el envío"
+        reason="Motivo"
+        [run]="reject"
+        (done)="done('Rechazaste el envío. La mercadería vuelve a ' + item.origin + '.')"
+        (outdated)="outdated($event)"
+        (closed)="close($event)"
+      >
+        <p>La mercadería vuelve a {{ item.origin }}. Las dos empresas van a ver el motivo.</p>
+      </app-action-dialog>
+    }
   }
 
   @if (item.actions.includes('accept-difference')) {
@@ -150,6 +175,14 @@
       <button appButton type="button" (click)="ask('accept-difference')">
         Aceptar la diferencia
       </button>
+    </app-action-bar>
+  }
+  @if (item.actions.includes('count')) {
+    <app-action-bar note="Tu stock cambia recién cuando cuentes y coincida.">
+      <button appButton="secondary" danger type="button" (click)="ask('reject')">
+        Rechazar todo
+      </button>
+      <a appButton routerLink="count" queryParamsHandling="preserve">Contar lo que llegó</a>
     </app-action-bar>
   }
 }
