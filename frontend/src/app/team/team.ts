@@ -30,7 +30,12 @@ type Dialog = { kind: 'invite' } | { kind: 'role' | 'deactivate'; member: Member
     TakeFocus,
   ],
   templateUrl: './team.html',
-  styleUrls: ['../ui/detail.css', './team.css'],
+  styleUrls: ['../ui/detail.css', '../ui/row-button.css'],
+  styles: `
+    h2 {
+      margin-top: 14px;
+    }
+  `,
 })
 export class Team {
   private readonly http = inject(HttpClient);

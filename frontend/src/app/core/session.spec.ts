@@ -64,16 +64,13 @@ describe('the session', () => {
     expect(router.url.startsWith('/sign-in')).toBe(true);
   });
 
-  it.each([
-    ['OPERATOR', '/home'],
-    ['PLATFORM_ADMIN', '/home'],
-  ] as const)('takes a %s from the presentation to %s', async (role, home) => {
+  it('takes whoever is signed in from the presentation to their home', async () => {
     const { server, router, arrived } = await openWeb('/');
 
-    (await question(server)).flush(user(role));
+    (await question(server)).flush(user('OPERATOR'));
     await arrived;
 
-    expect(router.url).toBe(home);
+    expect(router.url).toBe('/home');
   });
 
   it.each([

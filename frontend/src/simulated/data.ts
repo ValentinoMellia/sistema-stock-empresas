@@ -36,6 +36,8 @@ export interface Company {
   sells: boolean;
   delivers: boolean;
   suspended: boolean;
+  suspensionReason: string | null;
+  createdAt: string;
 }
 
 /** Without a password: this never keeps what people write in that box. */
@@ -144,6 +146,8 @@ export function initialData(): Data {
     ...{ id, name, cuit, type, sells },
     delivers: sells,
     suspended: false,
+    suspensionReason: null,
+    createdAt: daysAgo(60 - id),
   });
   const person = (
     id: number,

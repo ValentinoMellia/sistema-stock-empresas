@@ -107,7 +107,10 @@ export const ACCOUNTS: Operation[] = [
       data.companies = data.companies.filter(({ id }) => id !== replaced?.companyId);
       const sells = company.type !== 'RETAILER';
       const companyId = nextId(data);
-      data.companies.push({ id: companyId, ...company, sells, delivers: sells, suspended: false });
+      data.companies.push({
+        ...{ id: companyId, ...company, sells, delivers: sells },
+        ...{ suspended: false, suspensionReason: null, createdAt: new Date().toISOString() },
+      });
       data.people.push({
         ...{ id: nextId(data), companyId, name: person.name },
         ...{ email: person.email.trim().toLowerCase(), role: 'ADMIN' },

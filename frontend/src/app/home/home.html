@@ -1,7 +1,4 @@
-@if (!inCompany) {
-  <h1>Inicio</h1>
-  <p>Todavía no hay pantallas para mostrar.</p>
-} @else if (failed()) {
+@if (failed()) {
   <h1>Inicio</h1>
   <app-page-state kind="error" (retry)="retry()" />
 } @else if (!ready()) {

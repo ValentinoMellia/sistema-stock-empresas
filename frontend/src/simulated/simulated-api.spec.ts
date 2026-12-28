@@ -259,6 +259,19 @@ describe('simulatedApi', () => {
     expect(await refused(ask('PUT', '/company/settings', body))).toEqual([409, 'OPEN_PURCHASES']);
   });
 
+  it('stops a company, and only the platform can', async () => {
+    await signIn('admin@distribuidora.example');
+    const stop = (reason: string) => ask('POST', '/platform/companies/2/suspend', { reason });
+    expect(await refused(stop('Datos falsos'))).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn('plataforma@example.com');
+    expect(await refused(stop(' '))).toEqual([400, 'VALIDATION_ERROR']);
+    await stop('Datos falsos');
+    expect(await refused(stop('Otra vez'))).toEqual([409, 'INVALID_STATUS']);
+    expect(await refused(ask('GET', '/purchases'))).toEqual([403, 'NOT_ALLOWED']);
+    expect(await refused(signIn('admin@kiosco.example'))).toEqual([403, 'COMPANY_SUSPENDED']);
+  });
+
   it('does not tell in the list of invitations who already has an account', async () => {
     await signIn('admin@distribuidora.example');
     await ask('POST', '/invitations', { email: 'admin@kiosco.example', role: 'OPERATOR' });
