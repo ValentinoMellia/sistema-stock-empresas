@@ -27,7 +27,7 @@ import { Field } from '../ui/field';
 import { focusLater } from '../ui/focus-later';
 import { ListPage, nothingIn, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
 import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
@@ -50,6 +50,7 @@ interface Refused {
     Button,
     DataTable,
     Field,
+    PageError,
     PageState,
     Pager,
     PricedLines,

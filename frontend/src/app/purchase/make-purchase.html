@@ -13,7 +13,7 @@
 @if (missing()) {
   <app-page-state kind="not-found" />
 } @else if (purchase.error()) {
-  <app-page-state kind="error" (retry)="purchase.reload()" />
+  <app-page-error [error]="purchase.error()" (retry)="purchase.reload()" />
 } @else if (supplierGone()) {
   <h1>Pedido {{ purchaseId() }}</h1>
   <app-banner
@@ -23,7 +23,7 @@
     "
   />
 } @else if (company.error()) {
-  <app-page-state kind="error" (retry)="company.reload()" />
+  <app-page-error [error]="company.error()" (retry)="company.reload()" />
 } @else if (closed()) {
   <h1>Pedido {{ purchaseId() }}</h1>
   <app-banner
@@ -66,7 +66,7 @@
     <!-- Always there: a screen reader only announces what changes inside it. -->
     <p class="only-read" role="status">{{ nothing() }}</p>
     @if (catalog.error()) {
-      <app-page-state kind="error" (retry)="catalog.reload()" />
+      <app-page-error [error]="catalog.error()" (retry)="catalog.reload()" />
     } @else if (list(); as list) {
       @if (list.content.length) {
         <table appDataTable [attr.aria-busy]="catalog.isLoading()">

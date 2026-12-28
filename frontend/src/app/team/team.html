@@ -13,7 +13,7 @@
 }
 <h2>Empleados</h2>
 @if (users.error()) {
-  <app-page-state kind="error" (retry)="readAgain()" />
+  <app-page-error [error]="users.error()" (retry)="readAgain()" />
 } @else if (people(); as list) {
   <table appDataTable [attr.aria-busy]="users.isLoading()">
     <thead>
@@ -57,7 +57,7 @@
 }
 @if (invited.error()) {
   <h2>Invitaciones sin aceptar</h2>
-  <app-page-state kind="error" (retry)="readAgain()" />
+  <app-page-error [error]="invited.error()" (retry)="readAgain()" />
 } @else if (waiting(); as list) {
   @if (list.page.totalElements) {
     <h2>Invitaciones sin aceptar</h2>

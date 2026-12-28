@@ -9,7 +9,7 @@ import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
 import { ListPage, filterList, nothingIn, oneOf, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 import { Option, Select } from '../ui/select';
 import { Tabs, sideTabs } from '../ui/tabs';
@@ -27,6 +27,7 @@ const SIDES: Option[] = [
     Button,
     Chip,
     DataTable,
+    PageError,
     PageState,
     Pager,
     RouterLink,

@@ -2,15 +2,15 @@ import { Component, DOCUMENT, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { Session } from './core/session';
 import { Button } from './ui/button';
-import { PageState } from './ui/page-state';
+import { PageError } from './ui/page-state';
 import { TakeFocus } from './ui/take-focus';
 
 @Component({
   selector: 'app-root',
-  imports: [Button, PageState, RouterOutlet, TakeFocus],
+  imports: [Button, PageError, RouterOutlet, TakeFocus],
   template: `
-    @if (session.unreachable()) {
-      <main><app-page-state kind="error" (retry)="session.ask()" /></main>
+    @if (session.unreachable(); as error) {
+      <main><app-page-error [error]="error" (retry)="session.ask()" /></main>
     }
     @if (session.replacedBy(); as other) {
       <main>

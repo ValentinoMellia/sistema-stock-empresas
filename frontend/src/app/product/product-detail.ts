@@ -21,7 +21,7 @@ import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Pager, pageNumber } from '../ui/pager';
 import { ListPage } from '../ui/list-page';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { ChangePrice } from './change-price';
 import { ChangePublication } from './change-publication';
 import { CorrectStock } from './correct-stock';
@@ -71,6 +71,7 @@ const TYPES = new Map([
     DataTable,
     DecimalPipe,
     MoveStock,
+    PageError,
     PageState,
     Pager,
     RouterLink,

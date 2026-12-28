@@ -292,6 +292,17 @@ describe('StockList', () => {
     expect(element().querySelector('table')?.textContent).toContain('Gaseosa cola');
   });
 
+  it('says how long to wait when there were too many requests', async () => {
+    const { asked, element, stable } = await openList();
+    (await asked()).flush(
+      { code: 'TOO_MANY_REQUESTS' },
+      { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '200' } },
+    );
+    await stable();
+
+    expect(element().textContent).toContain('Probá de nuevo en 4 minutos.');
+  });
+
   it('shows a seller the price and what is published, and filters by it', async () => {
     const { asked, element, stable } = await openList('/stock?show=published', true);
     const request = await asked();

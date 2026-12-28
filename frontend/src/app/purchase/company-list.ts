@@ -6,7 +6,7 @@ import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { ListPage, nothingIn, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 
 /** A CUIT can be written with its dashes, but it is searched by its 11 numbers. */
@@ -18,7 +18,7 @@ const searched = (q: string) => {
 /** Who can be bought from: any company that sells. */
 @Component({
   selector: 'app-company-list',
-  imports: [Button, DataTable, PageState, Pager, RouterLink, SearchBox],
+  imports: [Button, DataTable, PageError, PageState, Pager, RouterLink, SearchBox],
   template: `
     <div>
       <h1>¿A quién le comprás?</h1>
@@ -28,7 +28,7 @@ const searched = (q: string) => {
     <!-- Always there: a screen reader only announces what changes inside it. -->
     <p class="only-read" role="status">{{ nothing() }}</p>
     @if (companies.error()) {
-      <app-page-state kind="error" (retry)="companies.reload()" />
+      <app-page-error [error]="companies.error()" (retry)="companies.reload()" />
     } @else if (list(); as list) {
       @if (list.content.length) {
         <table appDataTable [attr.aria-busy]="companies.isLoading()">

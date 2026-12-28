@@ -26,13 +26,13 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { newPasswordRules, phoneRules, withoutMarks } from './person-rules';
 
 /** What one link of an invitation shows. Another link is another one of these, with nothing kept. */
 @Component({
   selector: 'app-invitation-screen',
-  imports: [Banner, Button, Field, FormField, FormRoot, PageState, RouterLink],
+  imports: [Banner, Button, Field, FormField, FormRoot, PageError, PageState, RouterLink],
   template: `
     <main>
       <a routerLink="/">Pedidos y stock</a>
@@ -57,7 +57,7 @@ import { newPasswordRules, phoneRules, withoutMarks } from './person-rules';
         </p>
         <a appButton="secondary" routerLink="/sign-in">Ingresar</a>
       } @else if (invitation.error()) {
-        <app-page-state kind="error" (retry)="invitation.reload()" />
+        <app-page-error [error]="invitation.error()" (retry)="invitation.reload()" />
       } @else if (invitation.hasValue()) {
         <h1>Sumate a {{ invitation.value().company }}</h1>
         <p>Tu mail: {{ invitation.value().email }}</p>

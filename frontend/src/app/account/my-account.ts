@@ -7,7 +7,7 @@ import { ROLE_NAMES } from '../core/roles';
 import { Session } from '../core/session';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { TakeFocus } from '../ui/take-focus';
 import { CompanySettings, SETTINGS, Settings } from './company-settings';
 import { TurnOffTwoFactor } from './turn-off-two-factor';
@@ -15,7 +15,7 @@ import { TurnOffTwoFactor } from './turn-off-two-factor';
 /** What each person decides about their account, and an administrator about the company. */
 @Component({
   selector: 'app-my-account',
-  imports: [Banner, Button, CompanySettings, PageState, TakeFocus, TurnOffTwoFactor],
+  imports: [Banner, Button, CompanySettings, PageError, PageState, TakeFocus, TurnOffTwoFactor],
   template: `
     <h1>Mi cuenta</h1>
     <section>
@@ -50,7 +50,7 @@ import { TurnOffTwoFactor } from './turn-off-two-factor';
       <section>
         <h2>Tu empresa</h2>
         @if (settings.error()) {
-          <app-page-state kind="error" (retry)="settings.reload()" />
+          <app-page-error [error]="settings.error()" (retry)="settings.reload()" />
         } @else if (settings.hasValue()) {
           <app-company-settings [settings]="settings.value()" />
         } @else {

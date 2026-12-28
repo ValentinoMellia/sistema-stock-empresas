@@ -21,7 +21,7 @@
 <!-- Always there: a screen reader only announces what changes inside it. -->
 <p class="only-read" role="status">{{ nothing() }}</p>
 @if (products.error()) {
-  <app-page-state kind="error" (retry)="products.reload()" />
+  <app-page-error [error]="products.error()" (retry)="products.reload()" />
 } @else if (list(); as list) {
   @if (list.content.length) {
     <table appDataTable [attr.aria-busy]="products.isLoading()">

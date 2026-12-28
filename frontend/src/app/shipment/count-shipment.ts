@@ -15,7 +15,7 @@ import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
 import { Field } from '../ui/field';
 import { focusLater } from '../ui/focus-later';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { Option, Select } from '../ui/select';
 import { TakeFocus } from '../ui/take-focus';
 import { REASONS, Shipment, ShipmentLine } from './shipment.model';
@@ -47,6 +47,7 @@ interface Row {
     DataTable,
     DecimalPipe,
     Field,
+    PageError,
     PageState,
     RouterLink,
     Select,
