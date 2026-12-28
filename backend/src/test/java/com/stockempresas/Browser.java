@@ -47,6 +47,10 @@ public class Browser {
 		return send(withToken(request(method, path, body).setHeader("Content-Type", contentType)));
 	}
 
+	public Answer sendWithHeader(String name, String value, String method, String path, String json) {
+		return send(withToken(request(method, path, json).header(name, value)));
+	}
+
 	public Answer sendWithoutCsrf(String method, String path, String json) {
 		return send(request(method, path, json));
 	}
