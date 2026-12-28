@@ -16,7 +16,7 @@ import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.IdempotencyKey;
 
 @RestController
-@RequestMapping("/api/v1/products/{id}/movements")
+@RequestMapping("/api/v1/products/{id}")
 class StockMovementController {
 
 	private final StockService stock;
@@ -29,13 +29,22 @@ class StockMovementController {
 	 * The person is part of the key: whoever repeats it only gets a movement of their own, and
 	 * that is why the name can come from the session.
 	 */
-	@PostMapping
+	@PostMapping("/movements")
 	@ResponseStatus(HttpStatus.CREATED)
 	MovementResponse register(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@RequestHeader(IdempotencyKey.HEADER) String key, @Valid @RequestBody RegisterMovementRequest request) {
 		var idempotencyKey = IdempotencyKey.of(key, "REGISTER_MOVEMENT", id, request.type(), request.quantity(),
 				request.reason(), user.id());
 		return MovementResponse.of(stock.register(user, id, idempotencyKey, request), user.name());
+	}
+
+	@PostMapping("/corrections")
+	@ResponseStatus(HttpStatus.CREATED)
+	MovementResponse correct(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@RequestHeader(IdempotencyKey.HEADER) String key, @Valid @RequestBody CorrectStockRequest request) {
+		var idempotencyKey = IdempotencyKey.of(key, "CORRECT_STOCK", id, request.newStock(), request.seenStock(),
+				request.reason(), request.version(), user.id());
+		return MovementResponse.of(stock.correct(user, id, idempotencyKey, request), user.name());
 	}
 
 }

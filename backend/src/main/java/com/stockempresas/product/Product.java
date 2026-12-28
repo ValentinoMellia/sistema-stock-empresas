@@ -1,6 +1,7 @@
 package com.stockempresas.product;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -84,6 +85,20 @@ class Product {
 					StockShortage.of(this, quantity));
 		}
 		stock -= quantity;
+	}
+
+	/** What a person counted takes the place of the stock. Returns the difference, negative if units were missing. */
+	int correctTo(int newStock) {
+		if (newStock < reserved) {
+			throw new BusinessException(ErrorCode.BELOW_RESERVED, ErrorCode.BELOW_RESERVED.detail(),
+					Map.of("reserved", reserved));
+		}
+		if (newStock == stock) {
+			throw new InvalidFieldException("newStock", "Tiene que ser distinto del stock actual");
+		}
+		int difference = newStock - stock;
+		stock = newStock;
+		return difference;
 	}
 
 	/** What can still be sold: the reserved units belong to accepted purchases. */
