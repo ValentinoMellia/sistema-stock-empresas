@@ -1,0 +1,75 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+export type Role = 'PLATFORM_ADMIN' | 'ADMIN' | 'SUPERVISOR' | 'OPERATOR';
+
+export interface SignedInUser {
+  name: string;
+  role: Role;
+  /** Null only for the administrator of the platform. */
+  company: string | null;
+  sellsToCompanies: boolean;
+}
+
+const ADDRESS = '/api/v1/session';
+
+/** Who is using the web. The cookie belongs to the browser: this only remembers what the server said. */
+@Injectable({ providedIn: 'root' })
+export class Session {
+  private readonly http = inject(HttpClient);
+  private readonly current = signal<SignedInUser | null>(null);
+  private readonly timedOut = signal(false);
+  private readonly noAnswer = signal(false);
+  private known?: Promise<void>;
+  private markKnown = () => {};
+
+  readonly user = this.current.asReadonly();
+  /** The server closed the session by itself, so the sign in screen has to explain it. */
+  readonly expired = this.timedOut.asReadonly();
+  /** The first question to the server failed: nobody knows yet if there is a session. */
+  readonly unreachable = this.noAnswer.asReadonly();
+
+  /** Waits for the first answer of the server. If it fails it keeps waiting, until ask() works. */
+  whenKnown(): Promise<void> {
+    if (!this.known) {
+      this.known = new Promise((resolve) => (this.markKnown = resolve));
+      this.ask();
+    }
+    return this.known;
+  }
+
+  ask(): void {
+    this.noAnswer.set(false);
+    this.http.get<SignedInUser>(ADDRESS).subscribe({
+      next: (user) => {
+        this.current.set(user);
+        this.markKnown();
+      },
+      error: (error: HttpErrorResponse) => {
+        if (error.status === 401) {
+          this.markKnown();
+        } else {
+          this.noAnswer.set(true);
+        }
+      },
+    });
+  }
+
+  async signIn(email: string, password: string): Promise<void> {
+    this.current.set(
+      await firstValueFrom(this.http.post<SignedInUser>(ADDRESS, { email, password })),
+    );
+    this.timedOut.set(false);
+  }
+
+  async signOut(): Promise<void> {
+    await firstValueFrom(this.http.delete(ADDRESS));
+    this.current.set(null);
+  }
+
+  expire(): void {
+    this.current.set(null);
+    this.timedOut.set(true);
+  }
+}
