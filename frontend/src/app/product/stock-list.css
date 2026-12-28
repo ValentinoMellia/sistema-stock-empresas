@@ -20,7 +20,7 @@
     grid-template-columns: 1fr 1fr;
   }
 
-  .filters app-field {
+  .filters app-search-box {
     grid-column: 1 / -1;
   }
 

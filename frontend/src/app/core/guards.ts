@@ -26,13 +26,19 @@ export const guestOnly: CanActivateFn = async () => {
   return user === null || router.parseUrl(homeOf(user));
 };
 
-/** Goes under a route that already has signedInOnly. The address stays as the person wrote it. */
+/**
+ * Goes with signedInOnly or under it. It waits too: Angular starts all the guards of a route at
+ * once. The address stays as the person wrote it.
+ */
 export const allowOnly =
   (...roles: Role[]): CanActivateFn =>
-  () => {
-    const user = inject(Session).user();
+  async () => {
+    const session = inject(Session);
+    const router = inject(Router);
+    await session.whenKnown();
+    const user = session.user();
     return (
       (user !== null && roles.includes(user.role)) ||
-      new RedirectCommand(inject(Router).parseUrl('/not-allowed'), { skipLocationChange: true })
+      new RedirectCommand(router.parseUrl('/not-allowed'), { skipLocationChange: true })
     );
   };

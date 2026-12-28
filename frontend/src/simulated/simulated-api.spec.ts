@@ -6,13 +6,14 @@ import {
 } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import { forgetEverything, simulatedApi } from './simulated-api';
+import { forgetEverything, network, simulatedApi } from './simulated-api';
 
 /** The screens are tried against this, so it has to refuse what the real server would refuse. */
 describe('simulatedApi', () => {
   let http: HttpClient;
 
   beforeEach(() => {
+    network.wait = 0;
     forgetEverything();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(withInterceptors([simulatedApi]))],
@@ -128,5 +129,36 @@ describe('simulatedApi', () => {
 
     await signIn('admin@kiosco.example');
     expect(await refused(publish(20))).toEqual([403, 'COMPANY_DOES_NOT_SELL']);
+  });
+
+  it('never creates nor loses stock between two companies', async () => {
+    const stockOf = async (id: number) =>
+      (await ask<{ stock: number }>('GET', `/products/${id}`)).stock;
+    await signIn('operador@distribuidora.example');
+    const [seller, buyer] = ['operador@distribuidora.example', 'admin@kiosco.example'];
+    const before = await stockOf(10);
+    const body = { destinationId: 2, lines: [{ productId: 10, quantity: 10 }] };
+    const { id, lines } = await ask<{ id: number; lines: { id: number }[] }>(
+      ...(['POST', '/shipments', body, 'x'] as const),
+    );
+    expect(await stockOf(10)).toBe(before - 10);
+    const accept = () => ask('POST', `/shipments/${id}/accept-difference`, { version: 1 });
+    expect(await refused(accept())).toEqual([409, 'VERSION_CONFLICT']);
+
+    await signIn(buyer);
+    const mine = await stockOf(20);
+    const counted = [{ lineId: lines[0].id, quantity: 8, reason: 'DAMAGED' }];
+    await ask('POST', `/shipments/${id}/count`, { version: 0, lines: counted });
+    expect(await stockOf(20)).toBe(mine);
+    expect(await refused(accept())).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn(seller);
+    await accept();
+    expect(await stockOf(10)).toBe(before - 8);
+    await signIn(buyer);
+    expect(await stockOf(20)).toBe(mine + 8);
+
+    await signIn('admin@almacen.example');
+    expect(await refused(ask('GET', `/shipments/${id}`))).toEqual([404, 'NOT_FOUND']);
   });
 });

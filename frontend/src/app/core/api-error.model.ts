@@ -17,3 +17,11 @@ export function apiErrorOf(error: unknown): ApiError | undefined {
     typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string';
   return fromTheApi ? (body as ApiError) : undefined;
 }
+
+const statusOf = (error: unknown) => (error instanceof HttpErrorResponse ? error.status : 0);
+
+/** An address that is not a number gives a 400: for the person it is the same, it does not exist. */
+export const doesNotExist = (error: unknown): boolean => [400, 404].includes(statusOf(error));
+
+/** True if nobody knows whether something was done: the answer was lost, or the server broke. */
+export const mayBeDone = (error: unknown): boolean => !statusOf(error) || statusOf(error) >= 500;

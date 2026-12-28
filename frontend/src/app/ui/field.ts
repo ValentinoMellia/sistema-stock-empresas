@@ -21,7 +21,7 @@ let created = 0;
   selector: 'app-field',
   imports: [Icon],
   template: `
-    <label [for]="id">{{ label() }}</label>
+    <label [for]="id" [class.only-read]="compact()">{{ label() }}</label>
     <input
       #box
       [id]="id"
@@ -84,6 +84,8 @@ export class Field implements FormValueControl<string> {
   readonly numeric = input(false, { transform: booleanAttribute });
   /** The same, with the comma. */
   readonly decimal = input(false, { transform: booleanAttribute });
+  /** Inside a table, whose heading already says it. */
+  readonly compact = input(false, { transform: booleanAttribute });
   readonly help = input('');
   readonly error = input('');
   readonly errors = input<readonly ValidationError.WithOptionalFieldTree[]>([]);

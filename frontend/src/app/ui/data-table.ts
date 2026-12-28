@@ -3,7 +3,7 @@ import { Component, ViewEncapsulation } from '@angular/core';
 /**
  * Dresses a real table. In a phone each row becomes an item of a list, and these classes of the
  * cells say where each one goes: "title" above, "aside" on the right, "number" for quantities.
- * The rest go below the title, one after the other, and "data-label" gives them their name.
+ * "answer" has a box to write in and takes a whole row. The rest go below the title, one after the other, and "data-label" gives them their name.
  */
 @Component({
   selector: 'table[appDataTable]',
@@ -32,7 +32,8 @@ import { Component, ViewEncapsulation } from '@angular/core';
       }
     }
 
-    @media (max-width: 767px) {
+    /* Not when printing: a sheet is narrower than this, and it needs the headings. */
+    @media screen and (max-width: 767px) {
       table[appDataTable] {
         &,
         tbody {
@@ -62,7 +63,7 @@ import { Component, ViewEncapsulation } from '@angular/core';
         td[data-label]::before {
           content: attr(data-label) '\\00a0';
         }
-        td:not(.title, .aside):has(~ td:not(.title, .aside))::after {
+        td:not(.title, .aside, .answer):has(~ td:not(.title, .aside, .answer))::after {
           content: '\\00a0·\\00a0';
         }
         td.title {
@@ -71,6 +72,10 @@ import { Component, ViewEncapsulation } from '@angular/core';
           color: var(--ink);
           font-size: 1rem;
           font-weight: 700;
+        }
+        td.answer {
+          flex-basis: 100%;
+          margin-top: 8px;
         }
         td.aside {
           position: absolute;

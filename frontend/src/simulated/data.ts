@@ -12,6 +12,9 @@ export interface Data {
   products: Product[];
   movements: Movement[];
   prices: Price[];
+  shipments: Shipment[];
+  /** The own product of each one received, once it is known. */
+  matches: { companyId: number; supplierProductId: number; productId: number }[];
   /** The answers already given, by key. */
   answered: Record<string, { sent: string; status: number; body: unknown }>;
 }
@@ -49,6 +52,37 @@ export interface Product {
   price: number | null;
   published: boolean;
   version: number;
+}
+
+export interface Shipment {
+  id: number;
+  originId: number;
+  destinationId: number;
+  status: 'IN_TRANSIT' | 'WITH_DIFFERENCES' | 'RECEIVED' | 'REJECTED';
+  purchaseId: number | null;
+  version: number;
+  createdAt: string;
+  lines: ShipmentLine[];
+  events: Event[];
+}
+
+export interface ShipmentLine {
+  id: number;
+  productId: number;
+  name: string;
+  barcode: string | null;
+  unitPrice: number | null;
+  sentQuantity: number;
+  receivedQuantity: number | null;
+  differenceReason: 'MISSING' | 'DAMAGED' | null;
+}
+
+export interface Event {
+  id: number;
+  type: string;
+  user: string;
+  reason: string | null;
+  createdAt: string;
 }
 
 export interface Movement {
@@ -103,6 +137,22 @@ export function initialData(): Data {
     published: boolean,
   ) => ({ id, companyId, code, name, barcode, stock, reserved, price, published, version: 0 });
 
+  const line = (
+    id: number,
+    productId: number,
+    sentQuantity: number,
+    receivedQuantity: number | null = null,
+  ): ShipmentLine => ({
+    ...{ id, productId, sentQuantity, receivedQuantity },
+    ...(productId === 10
+      ? { name: 'Gaseosa cola 2,25 L', barcode: '7791234500062', unitPrice: 1500 }
+      : { name: 'Alfajor triple', barcode: '7791234500031', unitPrice: 800 }),
+    differenceReason:
+      receivedQuantity !== null && receivedQuantity < sentQuantity ? 'MISSING' : null,
+  });
+  const event = (id: number, type: string, user: string, days: number): Event => ({
+    ...{ id, type, user, reason: null, createdAt: daysAgo(days) },
+  });
   const many = Array.from({ length: 24 }, (_, i) =>
     product(
       50 + i,
@@ -156,6 +206,30 @@ export function initialData(): Data {
       {
         ...{ id: 3, productId: 10, type: 'INBOUND', quantity: 120, resultingStock: 300 },
         ...{ reason: 'Compra a la fábrica', user: 'Lucía Ejemplo', createdAt: daysAgo(0) },
+      },
+    ],
+    matches: [{ companyId: 2, supplierProductId: 10, productId: 20 }],
+    shipments: [
+      {
+        ...{ id: 57, originId: 1, destinationId: 2, status: 'IN_TRANSIT', purchaseId: null },
+        ...{ version: 0, createdAt: daysAgo(0), lines: [line(1, 11, 24), line(2, 10, 10)] },
+        events: [event(1, 'DISPATCHED', 'Martín Ficticio', 0)],
+      },
+      {
+        ...{ id: 54, originId: 1, destinationId: 3, status: 'WITH_DIFFERENCES', purchaseId: null },
+        ...{ version: 1, createdAt: daysAgo(1), lines: [line(3, 11, 24, 20), line(4, 10, 10, 10)] },
+        events: [
+          event(2, 'DISPATCHED', 'Carla Muestra', 1),
+          event(3, 'COUNTED_WITH_DIFFERENCES', 'Rosa Inventada', 0),
+        ],
+      },
+      {
+        ...{ id: 51, originId: 1, destinationId: 2, status: 'RECEIVED', purchaseId: null },
+        ...{ version: 1, createdAt: daysAgo(6), lines: [line(5, 10, 12, 12)] },
+        events: [
+          event(4, 'DISPATCHED', 'Carla Muestra', 6),
+          event(5, 'RECEIVED', 'Pedro Prueba', 5),
+        ],
       },
     ],
     prices: [

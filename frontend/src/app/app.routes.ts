@@ -11,6 +11,7 @@ import { NotFound } from './not-found';
 import { ProductDetail } from './product/product-detail';
 import { ProductForm } from './product/product-form';
 import { StockList } from './product/stock-list';
+import { DELIVERY_NOTE_ROUTE, SHIPMENT_ROUTES } from './shipment/shipment.routes';
 import { PageState } from './ui/page-state';
 
 // Angular replaces this name with "false" in the final build, which removes the page of the pieces.
@@ -55,6 +56,7 @@ export const routes: Routes = [
   ...(ngDevMode
     ? [{ path: 'pieces', loadComponent: () => import('./pieces/pieces').then((m) => m.Pieces) }]
     : []),
+  { ...DELIVERY_NOTE_ROUTE, canActivate: [signedInOnly, allowOnly(...COMPANY_ROLES)] },
   {
     path: '',
     component: Shell,
@@ -70,6 +72,11 @@ export const routes: Routes = [
           { path: ':id', title: 'Producto · Pedidos y stock', component: ProductDetail },
           { path: ':id/edit', title: 'Editar producto · Pedidos y stock', component: ProductForm },
         ],
+      },
+      {
+        path: 'shipments',
+        canActivate: [allowOnly(...COMPANY_ROLES)],
+        children: SHIPMENT_ROUTES,
       },
       {
         path: 'not-allowed',
