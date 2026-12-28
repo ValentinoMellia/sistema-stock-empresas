@@ -127,7 +127,7 @@ class SignInTest extends AbstractAccountTest {
 	void opensOnlyTheSignIn() {
 		browser.get(SESSION);
 
-		for (String path : List.of("/api/v1/session/", "/api/v1/session/code", "/api/v1/products", "/error")) {
+		for (String path : List.of("/api/v1/session/", "/api/v1/session/code/", "/api/v1/products", "/error")) {
 			assertThat(browser.send("POST", path, "{}").error()).isEqualTo("401 SESSION_REQUIRED");
 		}
 		assertThat(browser.send("DELETE", SESSION, "").error()).isEqualTo("401 SESSION_REQUIRED");

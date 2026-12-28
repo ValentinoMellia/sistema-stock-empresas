@@ -11,11 +11,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 import com.stockempresas.Browser.Answer;
+import com.stockempresas.mail.Mailer;
 
 /** Registers and confirms against a real mail server. */
 abstract class AbstractRegistrationTest extends AbstractAccountTest {
@@ -34,6 +36,9 @@ abstract class AbstractRegistrationTest extends AbstractAccountTest {
 		.withExposedPorts(1025, 8025)
 		.withEnv("MP_ENABLE_CHAOS", "true")
 		.waitingFor(Wait.forHttp("/readyz").forPort(8025));
+
+	@MockitoSpyBean
+	Mailer mailer;
 
 	private RestClient mailpit;
 

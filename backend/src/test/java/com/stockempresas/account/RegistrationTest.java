@@ -286,7 +286,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 		assertThat(jdbc.queryForObject("SELECT email_confirmed_at FROM app_user WHERE email = ?", Timestamp.class, PEDRO)
 			.toInstant()).isEqualTo(clock.instant());
 		assertThat(browser.signIn(PEDRO, PASSWORD).body()).isEqualTo(Map.of("name", "Pedro Prueba", "role", "ADMIN",
-				"company", "Kiosco Los Pinos", "sellsToCompanies", false));
+				"company", "Kiosco Los Pinos", "sellsToCompanies", false, "twoFactor", false));
 	}
 
 	@Test
