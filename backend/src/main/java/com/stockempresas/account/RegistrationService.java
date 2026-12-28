@@ -183,7 +183,11 @@ class RegistrationService {
 		return Optional.of(admin.id());
 	}
 
-	private void delete(List<AppUser> unconfirmed) {
+	/**
+	 * With their companies: whoever has not confirmed is always alone there, because inviting others asks for
+	 * signing in. Needs the transaction of whoever calls, with the people already locked.
+	 */
+	void delete(List<AppUser> unconfirmed) {
 		unconfirmed.forEach(users::delete);
 		unconfirmed.forEach(user -> companies.delete(user.company()));
 		// By itself Hibernate inserts before deleting, and the CUIT or the email would be repeated.

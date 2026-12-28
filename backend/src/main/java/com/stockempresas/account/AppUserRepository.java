@@ -61,10 +61,14 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 	@Query("select u from AppUser u where u.id = :id and u.company.id = :companyId")
 	Optional<AppUser> findByIdAndCompanyIdForUpdate(Long id, Long companyId);
 
-	/** Only answers yes or no: reading the person would keep a copy without a lock (see above). */
+	/**
+	 * And of a company that is not suspended. Only answers yes or no: reading the person would keep a copy
+	 * without a lock (see above).
+	 */
 	@Query("""
 			select count(u) > 0 from AppUser u
-			where u.id = :id and u.company.id = :companyId and u.role = Role.ADMIN and u.active = true""")
+			where u.id = :id and u.company.id = :companyId and u.role = Role.ADMIN and u.active = true
+			and u.company.suspendedAt is null""")
 	boolean isActiveAdministrator(Long id, Long companyId);
 
 	/** Without confirming the email nobody signs in, so that administrator does not count. */
