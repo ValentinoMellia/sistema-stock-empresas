@@ -26,5 +26,9 @@ export const doesNotExist = (error: unknown): boolean => [400, 404].includes(sta
 /** True if it is not there any more. For who wanted to take it out, that is done. */
 export const isGone = (error: unknown): boolean => statusOf(error) === 404;
 
-/** True if nobody knows whether something was done: the answer was lost, or the server broke. */
-export const mayBeDone = (error: unknown): boolean => !statusOf(error) || statusOf(error) >= 500;
+/**
+ * True if nobody knows whether something was done: the answer was lost, or the server broke.
+ * With BUSY the API guarantees that nothing was saved.
+ */
+export const mayBeDone = (error: unknown): boolean =>
+  apiErrorOf(error)?.code !== 'BUSY' && (!statusOf(error) || statusOf(error) >= 500);
