@@ -20,6 +20,7 @@ const MARTA = {
 const JUAN = { email: 'juan@a.example', role: 'SUPERVISOR', expiresAt: '2099-01-10T12:00:00Z' };
 const ACCEPTED = { status: 202, statusText: 'Accepted' };
 const LAST_ADMIN = [{ code: 'LAST_ADMIN' }, { status: 409, statusText: 'Conflict' }] as const;
+const NOT_ALLOWED = [{ code: 'NOT_ALLOWED' }, { status: 403, statusText: 'Forbidden' }] as const;
 const BUSY = [{ code: 'BUSY' }, { status: 503, statusText: 'Unavailable' }] as const;
 const ME = {
   name: 'Ana Pérez',
@@ -273,5 +274,29 @@ describe('Team', () => {
 
     await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
     expect(text()).not.toContain('no se guardó nada');
+  });
+
+  it('reads the session and the list again when something is no longer allowed', async () => {
+    const { press, asked, answer, text, stable } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    press('Desactivar a Marta Ruiz');
+    await stable();
+    press('Desactivar');
+    (await asked('/api/v1/users/2/deactivate', 'POST')).flush(...NOT_ALLOWED);
+    await vi.waitFor(() => expect(text()).toContain('No tenés permiso para hacer esto.'));
+    press('Volver');
+    (await asked('/api/v1/session')).flush(ME);
+    await answer([PEPE, { ...MARTA, active: false }]);
+
+    expect(text()).toContain('Desactivado');
+  });
+
+  it('takes to the home whoever may no longer send an invitation again', async () => {
+    const { press, asked, router } = await openTeam();
+    press('Invitar de nuevo a juan@a.example');
+    (await asked('/api/v1/invitations', 'POST')).flush(...NOT_ALLOWED);
+    (await asked('/api/v1/session')).flush({ ...ME, role: 'OPERATOR' });
+
+    await vi.waitFor(() => expect(router.url).toBe('/home'));
   });
 });

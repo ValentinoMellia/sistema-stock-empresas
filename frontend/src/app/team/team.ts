@@ -1,8 +1,8 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { mayBeDone } from '../core/api-error.model';
+import { Observable, firstValueFrom } from 'rxjs';
+import { apiErrorOf, mayBeDone } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { whenText } from '../core/formats';
 import { ROLE_NAMES } from '../core/roles';
@@ -71,6 +71,8 @@ export class Team {
   /** They are shown when the dialog is closed and gave the focus back. */
   private done = '';
   private next: Dialog | null = null;
+  /** The server said no: what this person may do is not what this screen was opened with. */
+  private refused = false;
 
   protected ask(dialog: Dialog): void {
     this.forget();
@@ -85,32 +87,33 @@ export class Team {
     const inviting = this.dialog()?.kind === 'invite';
     this.dialog.set(this.next);
     this.next = null;
-    if (this.done || uncertain) {
+    if (this.done || uncertain || this.refused) {
       this.notice.set(this.done);
       this.done = '';
-      if (inviting) {
+      if (inviting && !this.refused) {
         this.invited.reload();
       } else {
         this.readAgain();
       }
+      this.refused = false;
     }
   }
 
   protected readonly invite = async (email: string, role: Role) => {
-    await firstValueFrom(this.http.post('/api/v1/invitations', { email, role }));
+    await this.send(this.http.post('/api/v1/invitations', { email, role }));
     // The server answers the same when that mail already has an account.
     this.done = `Si ${email} todavía no tiene cuenta, le llega un enlace que vence en 48 horas.`;
   };
 
   protected readonly changeRole = async (role: Role) => {
     const { id, name } = this.member();
-    await firstValueFrom(this.http.put(`/api/v1/users/${id}/role`, { role }));
+    await this.send(this.http.put(`/api/v1/users/${id}/role`, { role }));
     this.done = `${name} ahora es ${ROLE_NAMES[role].toLowerCase()}.`;
   };
 
   protected readonly deactivate = async () => {
     const { id, name } = this.member();
-    await firstValueFrom(this.http.post(`/api/v1/users/${id}/deactivate`, null));
+    await this.send(this.http.post(`/api/v1/users/${id}/deactivate`, null));
     this.done = `${name} ya no puede entrar.`;
   };
 
@@ -126,12 +129,24 @@ export class Team {
       this.invited.reload();
     } catch (error) {
       this.error.set(errorMessage(error));
-      if (mayBeDone(error)) {
+      if (this.refused) {
+        this.refused = false;
+        await this.readAgain();
+      } else if (mayBeDone(error)) {
         this.invited.reload();
       }
     } finally {
       this.done = '';
       this.inviting.set('');
+    }
+  }
+
+  private async send(request: Observable<unknown>): Promise<void> {
+    try {
+      await firstValueFrom(request);
+    } catch (error) {
+      this.refused = apiErrorOf(error)?.code === 'NOT_ALLOWED';
+      throw error;
     }
   }
 
