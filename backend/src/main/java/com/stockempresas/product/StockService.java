@@ -10,31 +10,42 @@ import jakarta.persistence.LockModeType;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.account.UserDirectory;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.IdempotencyKey;
+import com.stockempresas.shared.InvalidFieldException;
+import com.stockempresas.shared.PageQuery;
 
 /** The only place that changes the stock of an existing product. Every change writes its movement. */
 @Service
 class StockService {
 
+	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
+
 	private final ProductRepository products;
 
 	private final StockMovementRepository movements;
+
+	private final UserDirectory people;
 
 	private final EntityManager entities;
 
 	private final Clock clock;
 
-	StockService(ProductRepository products, StockMovementRepository movements, EntityManager entities,
-			Clock clock) {
+	StockService(ProductRepository products, StockMovementRepository movements, UserDirectory people,
+			EntityManager entities, Clock clock) {
 		this.products = products;
 		this.movements = movements;
+		this.people = people;
 		this.entities = entities;
 		this.clock = clock;
 	}
@@ -87,6 +98,21 @@ class StockService {
 		entities.lock(product, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 		flush();
 		return movement;
+	}
+
+	/** It has only one order, so asking for another one is a mistake. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<MovementResponse> history(SignedInUser user, Long productId, PageQuery page) {
+		if (page.sort() != null && !page.sort().isEmpty()) {
+			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
+		}
+		products.findByIdAndCompanyId(productId, user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+		var rows = movements.findByProductIdAndCompanyId(productId, user.companyId(),
+				PageRequest.of(page.page(), page.size(), NEWEST_FIRST));
+		var names = people.namesOf(rows.map(StockMovement::userId).toSet());
+		return rows.map(movement -> MovementResponse.of(movement, names.get(movement.userId())));
 	}
 
 	private Product lock(SignedInUser user, Long productId) {

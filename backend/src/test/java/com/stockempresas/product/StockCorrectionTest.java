@@ -2,15 +2,21 @@ package com.stockempresas.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.persistence.EntityManagerFactory;
+
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
@@ -24,6 +30,9 @@ class StockCorrectionTest extends AbstractApiTest {
 	private static final String TWO_BROKEN = correction(28, 30, 4);
 
 	private static final String SELL_SIX = "{\"type\":\"OUTBOUND\",\"quantity\":6}";
+
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
 
 	private Long productId;
 
@@ -296,6 +305,114 @@ class StockCorrectionTest extends AbstractApiTest {
 			.isEqualTo("403 NOT_ALLOWED");
 		assertThat(browser.sendWithoutCsrf("POST", path(productId), TWO_BROKEN).error()).isEqualTo("403 INVALID_CSRF");
 		assertNothingChanged();
+	}
+
+	// Carla creates and sells, Martín corrects, and Carla looks at what everyone did.
+	@Test
+	void showsTheHistoryFromTheNewestToTheOldest() {
+		jdbc.update("UPDATE app_user SET name = 'Carla Prueba' WHERE id = ?",
+				insertUser(companyId, "carla@prueba.example", "OPERATOR"));
+		var carla = signedIn("carla@prueba.example");
+		var created = carla.send("POST", "/api/v1/products", "{\"code\":\"NEW\",\"name\":\"New\",\"initialStock\":36}");
+		Long id = ((Number) created.body().get("id")).longValue();
+		var sale = carla.sendWithHeader("Idempotency-Key", newKey(), "POST", "/api/v1/products/" + id + "/movements", SELL_SIX);
+		var correction = correct(browser, id, KEY, correction(28, 30, 0));
+
+		var answer = history(carla, id, "");
+
+		assertThat(answer.body()).containsOnlyKeys("content", "page")
+			.containsEntry("page", Map.of("size", 20, "number", 0, "totalElements", 3, "totalPages", 1));
+		var rows = content(answer);
+		assertThat(rows).hasSize(3);
+		assertThat(rows.subList(0, 2)).containsExactly(correction.body(), sale.body());
+		assertThat(rows.getLast()).containsEntry("type", "INITIAL_STOCK").containsEntry("quantity", 36)
+			.containsEntry("resultingStock", 36).containsEntry("reason", null).containsEntry("user", "Carla Prueba");
+		assertThat(rows).extracting(row -> row.get("user")).containsExactly("Martín Prueba", "Carla Prueba", "Carla Prueba");
+	}
+
+	// The ids are inserted backwards, so the order of the rows on disk is not the order of the ids.
+	@Test
+	void showsEveryMovementOnceAcrossThePages() {
+		for (int id = 1005; id > 1000; id--) {
+			insertMovement(id, productId, userId);
+		}
+
+		var seen = new ArrayList<Object>();
+		for (int page = 0; page < 3; page++) {
+			seen.addAll(content(history(browser, productId, "?size=2&page=" + page)).stream().map(row -> row.get("id")).toList());
+		}
+
+		assertThat(seen).containsExactly(1005, 1004, 1003, 1002, 1001);
+		assertThat(history(browser, productId, "?size=2").body())
+			.containsEntry("page", Map.of("size", 2, "number", 0, "totalElements", 5, "totalPages", 3));
+		assertThat(content(history(browser, productId, "?size=2&page=3"))).isEmpty();
+	}
+
+	// A page of 100 holds every movement, so Spring Data does not ask for the total.
+	@Test
+	void usesTheSameQueriesForOneAndForFiftyPeople() {
+		insertMovementOfSomeoneNew(1);
+		long one = queriesOfTheHistory(1);
+		for (int number = 2; number <= 50; number++) {
+			insertMovementOfSomeoneNew(number);
+		}
+
+		assertThat(queriesOfTheHistory(50)).isEqualTo(one);
+
+		assertThat(content(history(browser, productId, "?size=100"))).allSatisfy(
+				row -> assertThat(row.get("user")).isEqualTo("Person " + ((int) row.get("id") - 1000)));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "sort, 'sort=id,desc'", "sort, 'sort=createdAt,asc'", "size, size=0", "size, size=101", "page, page=-1" })
+	void namesTheWrongFieldOfTheHistory(String field, String query) {
+		assertRejected(history(browser, productId, "?" + query), field);
+	}
+
+	@Test
+	void showsTheHistoryOnlyToThePeopleOfTheCompany() {
+		Long theirCompany = insertCompany("Kiosco de prueba", "30999999992");
+		insertUser(theirCompany, "pedro@prueba.example", "ADMIN");
+		insertUser(null, "platform@prueba.example", "PLATFORM_ADMIN");
+		insertMovement(1001, productId, userId);
+
+		assertThat(content(history(browser, insertProduct(companyId, "OTHER"), ""))).isEmpty();
+		assertThat(history(signedIn("pedro@prueba.example"), productId, "").error()).isEqualTo("404 NOT_FOUND");
+		assertThat(history(browser, 0L, "").error()).isEqualTo("404 NOT_FOUND");
+		assertThat(history(new Browser(port), productId, "").error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(history(signedIn("platform@prueba.example"), productId, "").error()).isEqualTo("403 NOT_ALLOWED");
+	}
+
+	private Answer history(Browser person, Long product, String query) {
+		return person.get("/api/v1/products/" + product + "/movements" + query);
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> content(Answer answer) {
+		assertThat(answer.status()).isEqualTo(200);
+		return (List<Map<String, Object>>) answer.body().get("content");
+	}
+
+	/** The statements that Hibernate prepares to answer the history, including the ones of the session. */
+	private long queriesOfTheHistory(int rows) {
+		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.setStatisticsEnabled(true);
+		statistics.clear();
+		assertThat(content(history(browser, productId, "?size=100"))).hasSize(rows);
+		return statistics.getPrepareStatementCount();
+	}
+
+	private void insertMovementOfSomeoneNew(int number) {
+		Long person = insertUser(companyId, "person" + number + "@prueba.example", "OPERATOR");
+		jdbc.update("UPDATE app_user SET name = ? WHERE id = ?", "Person " + number, person);
+		insertMovement(1000 + number, productId, person);
+	}
+
+	private void insertMovement(int id, Long product, Long person) {
+		jdbc.update("""
+				INSERT INTO stock_movement (id, product_id, company_id, type, quantity, resulting_stock, user_id)
+				VALUES (?, ?, ?, 'INITIAL_STOCK', 30, 30, ?)
+				""", id, product, companyId, person);
 	}
 
 	private static String correction(int newStock, int seenStock, int version) {
