@@ -42,6 +42,19 @@ export interface PricedLine {
       </tbody>
     </table>
   `,
+  styles: `
+    /* Huge amounts do not fit in a tablet: the table scrolls, not the screen. */
+    :host {
+      display: block;
+      min-width: 0;
+      overflow-x: auto;
+    }
+    /* A long name without spaces wraps, but its column does not get too thin to be read. */
+    .title {
+      min-width: 10rem;
+      overflow-wrap: anywhere;
+    }
+  `,
 })
 export class PricedLines {
   readonly lines = input.required<PricedLine[]>();
