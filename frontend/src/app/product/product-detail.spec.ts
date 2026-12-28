@@ -339,6 +339,50 @@ describe('ProductDetail', () => {
     server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
   });
 
+  const refuseBelowReserved = async () => {
+    const screen = await openProduct({ reserved: 50, available: 250 });
+    const { server, press, write } = screen;
+    await press('Corregir stock');
+    write('¿Cuántas hay', '50');
+    write('Motivo', 'Recuento');
+    await press('Corregir stock');
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/corrections' })
+      .flush({ code: 'BELOW_RESERVED', data: { reserved: 60 } }, CONFLICT);
+    return screen;
+  };
+
+  it('asks to count again if the stock also changed when more was reserved', async () => {
+    const { server, press, box, dialog, refresh, stable } = await refuseBelowReserved();
+    await refresh({ stock: 260, reserved: 60, available: 200, version: 5 });
+    await stable();
+
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain('ahora hay 260');
+    expect(box('¿Cuántas hay').value).toBe('');
+    expect(box('Motivo').value).toBe('Recuento');
+    await press('Corregir stock');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
+  });
+
+  it('keeps what was written if it cannot look again after that refusal', async () => {
+    const { server, box, dialog, stable } = await refuseBelowReserved();
+    await vi.waitFor(() =>
+      server
+        .expectOne({ method: 'GET', url: '/api/v1/products/7' })
+        .error(new ProgressEvent('error')),
+    );
+    await vi.waitFor(() =>
+      expect(box('¿Cuántas hay').closest('app-field')?.textContent).toContain(
+        'No puede quedar menos stock que el reservado para pedidos.',
+      ),
+    );
+    await stable();
+
+    expect(dialog()?.open).toBe(true);
+    expect(box('¿Cuántas hay').value).toBe('50');
+    expect(box('Motivo').value).toBe('Recuento');
+  });
+
   it('changes the price', async () => {
     const { server, press, write, dialog, refresh } = await openProduct();
     await press('Cambiar precio');

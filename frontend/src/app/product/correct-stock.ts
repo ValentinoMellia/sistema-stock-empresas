@@ -150,6 +150,10 @@ export class CorrectStock extends ProductDialog {
       }
       if (apiErrorOf(error)?.code === 'BELOW_RESERVED') {
         const latest = await this.refresh();
+        if (latest && latest.stock !== seenStock) {
+          this.askToCountAgain();
+          return undefined;
+        }
         // With what is reserved now, the box says it by itself, with the number.
         if (latest && body.newStock < latest.reserved) {
           this.correctionForm.newStock().focusBoundControl();
@@ -174,6 +178,10 @@ export class CorrectStock extends ProductDialog {
       this.error.set(errorMessage(error));
       return;
     }
+    this.askToCountAgain();
+  }
+
+  private askToCountAgain(): void {
     this.changed.set(true);
     this.correctionForm.newStock().value.set('');
     this.correctionForm.newStock().reset();
