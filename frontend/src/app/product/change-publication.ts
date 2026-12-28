@@ -105,7 +105,7 @@ export class ChangePublication extends ProductDialog {
     } catch (error) {
       if (apiErrorOf(error)?.code === 'VERSION_CONFLICT') {
         const latest = await this.refresh();
-        // With a lost answer before, finding it as asked means that it was this person.
+        // With a lost answer before, it was most likely this person. If not, the result is the same.
         if (this.uncertain && latest?.published === published) {
           this.done(name, published);
         } else {
