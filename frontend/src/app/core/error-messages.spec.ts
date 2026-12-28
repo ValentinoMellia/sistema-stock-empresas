@@ -10,6 +10,7 @@ const CODES = [
   'BAD_CREDENTIALS',
   'BARCODE_TAKEN',
   'BELOW_RESERVED',
+  'BUSY',
   'CODE_TAKEN',
   'COMPANY_DOES_NOT_SELL',
   'COMPANY_SUSPENDED',
@@ -59,6 +60,12 @@ describe('errorMessage', () => {
     expect(errorMessage(fromNginx)).toBe(GENERAL_MESSAGE);
     expect(errorMessage(offline)).toBe(GENERAL_MESSAGE);
     expect(errorMessage(new Error('a bug'))).toBe(GENERAL_MESSAGE);
+  });
+
+  it('says that nothing was saved when the product is busy', () => {
+    expect(errorMessage(answer('BUSY', 503))).toBe(
+      'El producto está ocupado y no se guardó nada. Probá de nuevo.',
+    );
   });
 
   it('tells my suspended company (403) from the other one (409)', () => {

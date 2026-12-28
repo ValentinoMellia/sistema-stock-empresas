@@ -392,6 +392,31 @@ describe('ProductDetail', () => {
     expect(box('Cantidad').closest('app-field')?.textContent).toContain('10 unidades');
   });
 
+  it('keeps what was written when the product is busy, to send it again', async () => {
+    const { server, press, write, box, dialog, stable } = await openProduct();
+    const sell = () => server.expectOne({ method: 'POST', url: '/api/v1/products/7/movements' });
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    write('Motivo', 'Venta en el local');
+    await press('Descontar 6');
+    const first = sell();
+    first.flush({ code: 'BUSY' }, { status: 503, statusText: 'Service Unavailable' });
+    await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')).toBeTruthy());
+    await stable();
+
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain(
+      'El producto está ocupado y no se guardó nada. Probá de nuevo.',
+    );
+    expect(dialog()?.open).toBe(true);
+    expect(box('Cantidad').value).toBe('6');
+    expect(box('Motivo').value).toBe('Venta en el local');
+
+    await press('Descontar 6');
+    expect(sell().request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
   it('shows the change of another person before publishing', async () => {
     const { server, press, dialog, has, refresh, stable } = await openProduct({ published: false });
     await press('Publicar');
