@@ -9,13 +9,16 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.account.UserDirectory;
+import com.stockempresas.product.CatalogController.CatalogFilter;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.InvalidFieldException;
@@ -29,6 +32,9 @@ class ProductService {
 	private static final PageRequestFactory PAGES = new PageRequestFactory(Sort.Order.asc("name"),
 			Sort.Order.asc("code"), Sort.Order.asc("stock"), Sort.Order.asc("price").nullsLast());
 
+	private static final PageRequestFactory CATALOG_PAGES = new PageRequestFactory(Sort.Order.asc("name"),
+			Sort.Order.asc("price"));
+
 	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
 
 	private final ProductRepository products;
@@ -39,16 +45,19 @@ class ProductService {
 
 	private final UserDirectory people;
 
+	private final CompanyService companies;
+
 	private final ApplicationEventPublisher events;
 
 	private final Clock clock;
 
 	ProductService(ProductRepository products, StockMovementRepository movements, CatalogChangeRepository changes,
-			UserDirectory people, ApplicationEventPublisher events, Clock clock) {
+			UserDirectory people, CompanyService companies, ApplicationEventPublisher events, Clock clock) {
 		this.products = products;
 		this.movements = movements;
 		this.changes = changes;
 		this.people = people;
+		this.companies = companies;
 		this.events = events;
 		this.clock = clock;
 	}
@@ -85,6 +94,20 @@ class ProductService {
 	@Transactional(readOnly = true)
 	Page<Product> list(SignedInUser user, ProductFilter filter, PageQuery page) {
 		return products.findAll(ProductSpecifications.matching(user.companyId(), filter), PAGES.create(page));
+	}
+
+	/**
+	 * What any company sees of another one: the only search of products that is not of the own
+	 * company. Whoever does not sell offers nothing, even with products still published.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<Product> catalog(Long supplierId, CatalogFilter filter, PageQuery page) {
+		Pageable pageable = CATALOG_PAGES.create(page);
+		if (!companies.findVisible(supplierId).sellsToCompanies()) {
+			return Page.empty(pageable);
+		}
+		return products.findAll(ProductSpecifications.offeredBy(supplierId, filter.q()), pageable);
 	}
 
 	@PreAuthorize("hasRole('OPERATOR')")
