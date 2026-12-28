@@ -311,6 +311,34 @@ describe('ProductDetail', () => {
     server.expectNone((request) => request.method !== 'GET');
   });
 
+  it.each([1_000_001, 1_000_000_000])(
+    'corrects the stock to %s, as the API does',
+    async (stock) => {
+      const { server, press, write } = await openProduct();
+      await press('Corregir stock');
+      write('¿Cuántas hay', `${stock}`);
+      write('Motivo', 'Recuento');
+      await press('Corregir stock');
+
+      const request = server.expectOne({ method: 'POST', url: '/api/v1/products/7/corrections' });
+      expect(request.request.body.newStock).toBe(stock);
+    },
+  );
+
+  it('does not correct the stock to more than a thousand million, and says so', async () => {
+    const { server, press, write, box, stable } = await openProduct();
+    await press('Corregir stock');
+    write('¿Cuántas hay', '1000000001');
+    write('Motivo', 'Recuento');
+    await press('Corregir stock');
+    await stable();
+
+    expect(box('¿Cuántas hay').closest('app-field')?.textContent).toContain(
+      'Puede ser hasta 1.000.000.000.',
+    );
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
+  });
+
   it('changes the price', async () => {
     const { server, press, write, dialog, refresh } = await openProduct();
     await press('Cambiar precio');

@@ -22,7 +22,12 @@ import { focusFirstError } from '../ui/forms';
 import { Modal } from '../ui/modal';
 import { ProductDialog } from './product-dialog';
 import { wholeNumber } from '../core/basket';
-import { MOST_STOCK } from './quantity';
+
+/**
+ * As much as the API takes. The limit of a million is for one movement and for the initial stock:
+ * adding them, a product goes past it.
+ */
+const MOST_COUNTED = 1_000_000_000;
 
 /** Sets the stock to what someone counted. Only for supervisors and administrators. */
 @Component({
@@ -120,7 +125,7 @@ export class CorrectStock extends ProductDialog {
     if (newStock === stock) {
       return 'Es lo mismo que dice el sistema.';
     }
-    return newStock > Math.max(MOST_STOCK, stock) ? 'Puede ser hasta 1.000.000.' : '';
+    return newStock > MOST_COUNTED ? 'Puede ser hasta 1.000.000.000.' : '';
   }
 
   private async save(): Promise<TreeValidationResult> {
