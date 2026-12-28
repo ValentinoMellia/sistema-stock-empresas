@@ -46,7 +46,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.stockempresas.shared.RateLimitProperties.Limit;
 
 @WebMvcTest(controllers = ApiExceptionHandlerTest.FailingController.class)
-@Import({ SecurityConfig.class, ApiExceptionHandlerTest.FailingController.class })
+@Import({ SecurityConfig.class, ClockConfig.class, ApiExceptionHandlerTest.FailingController.class })
 @ExtendWith(OutputCaptureExtension.class)
 @WithMockUser
 class ApiExceptionHandlerTest {
