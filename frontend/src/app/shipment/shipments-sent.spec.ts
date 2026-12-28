@@ -351,7 +351,7 @@ describe('A shipment without a purchase', () => {
 
   it('marks what the server says is short, asking only for the list again', async () => {
     const screen = await openNew();
-    const { asked, press, write, element, dialog, box, router, server, stable } = screen;
+    const { asked, press, write, element, text, dialog, box, router, server, stable } = screen;
     await choose(screen);
     write('Cantidad de Gaseosa cola', '12');
     write('Cantidad de Agua mineral', '6');
@@ -380,8 +380,14 @@ describe('A shipment without a purchase', () => {
     expect(dialog()).toBeNull();
 
     press('Quitar del envío');
+    expect(document.activeElement).toBe(box('Buscar en tu stock'));
     press('Despachar');
     expect(alert()).toContain('«Agua mineral»: no queda ninguna.');
+
+    press('Quitar del envío');
+    expect(text()).toContain('1 producto, 3 unidades');
+    press('Despachar');
+    expect(dialog()?.textContent).toContain('¿Despachar 3 unidades a La Esquina?');
   });
 
   it('does not take out a quantity written while the list arrives', async () => {
