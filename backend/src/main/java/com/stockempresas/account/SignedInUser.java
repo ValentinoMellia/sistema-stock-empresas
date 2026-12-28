@@ -11,7 +11,10 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 public record SignedInUser(Long id, String name, Role role, Long companyId, String companyName,
 		boolean sellsToCompanies) implements AuthenticatedPrincipal {
 
-	/** The number, so "shared" can tell people apart without knowing this module. */
+	/**
+	 * The number of the person, not their name: that one is name(). It lets "shared" tell people apart without
+	 * knowing this module.
+	 */
 	@Override
 	public String getName() {
 		return String.valueOf(id);

@@ -38,6 +38,7 @@ class SecurityConfig {
 			RateLimitProperties rateLimits) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
+				// A new public operation also goes in RateLimitFilter, to limit it by address.
 				.requestMatchers(HttpMethod.POST, "/api/v1/session", "/api/v1/registrations",
 						"/api/v1/email-confirmations", "/api/v1/email-confirmations/resend",
 						"/api/v1/invitations/check", "/api/v1/invitations/accept").permitAll()
