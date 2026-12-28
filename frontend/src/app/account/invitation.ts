@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormField,
@@ -89,6 +89,7 @@ class InvitationScreen {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly session = inject(Session);
+  private readonly destroyRef = inject(DestroyRef);
   /** The first question to the server brings the protection against CSRF that any POST needs. */
   private readonly ready = signal(false);
   protected readonly invitation = httpResource<{ company: string; email: string }>(() =>
@@ -129,12 +130,15 @@ class InvitationScreen {
     this.error.set('');
     try {
       await firstValueFrom(
-        this.http.post('/api/v1/invitations/accept', {
-          token: this.token(),
-          name,
-          phone: withoutMarks(phone),
-          password,
-        }),
+        this.http
+          .post('/api/v1/invitations/accept', {
+            token: this.token(),
+            name,
+            phone: withoutMarks(phone),
+            password,
+          })
+          // If another link is pasted meanwhile, this answer must not change who is signed in.
+          .pipe(takeUntilDestroyed(this.destroyRef)),
       );
     } catch (error) {
       if (isBroken(error) && this.uncertain) {

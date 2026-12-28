@@ -1,4 +1,4 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { Component } from '@angular/core';
@@ -561,6 +561,35 @@ describe('Invitation', () => {
     expect(screen.element().textContent).toContain('Almacén Sur');
     expect(screen.box('Nombre y apellido').value).toBe('');
     expect(TestBed.inject(Location).path(true)).toBe('/invitation');
+  });
+
+  it('does not sign in with a link that was left for another one', async () => {
+    const { router, request, server, session, stable } = await fillAndSend(true);
+    await router.navigateByUrl('/invitation#token=another-made-up-token');
+    await vi.waitFor(() =>
+      server
+        .expectOne({ method: 'POST', url: '/api/v1/invitations/check' })
+        .flush({ company: 'Almacén Sur', email: 'juan@example.com' }),
+    );
+    if (!request.cancelled) {
+      request.flush(null, NOTHING);
+    }
+    await stable();
+
+    server.expectNone('/api/v1/session');
+    expect(session.user()).toEqual(ANA);
+  });
+
+  it('does not take the token to the sign in when the session ends', async () => {
+    const { check, router, session, server } = await openInvitation(true);
+    check.flush({ company: 'Kiosco Don Pepe', email: 'marta@example.com' });
+    TestBed.inject(HttpClient)
+      .get('/api/v1/any')
+      .subscribe({ error: () => undefined });
+    server.expectOne('/api/v1/any').flush({ code: 'SESSION_REQUIRED' }, UNAUTHORIZED);
+
+    await vi.waitFor(() => expect(router.url).toBe('/sign-in?returnTo=%2Finvitation'));
+    expect(session.user()).toBeNull();
   });
 
   it('takes the token out again when the same link is pasted again', async () => {
