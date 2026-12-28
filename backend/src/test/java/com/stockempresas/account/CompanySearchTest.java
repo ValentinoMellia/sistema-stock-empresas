@@ -179,7 +179,10 @@ class CompanySearchTest extends AbstractApiTest {
 					""", id, "Mayorista " + id % 3, "3000000" + id);
 			insertUser((long) id, id + "@prueba.example", "ADMIN");
 		}
+		insertUser(1001L, "second@prueba.example", "OPERATOR");
 
+		assertThat(list("").body().get("page"))
+			.isEqualTo(Map.of("size", 20, "number", 0, "totalElements", 45, "totalPages", 3));
 		var seen = new ArrayList<Object>();
 		for (int page = 0; page < 3; page++) {
 			seen.addAll(content(list("?page=" + page)).stream().map(company -> company.get("id")).toList());

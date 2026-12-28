@@ -206,6 +206,8 @@ class CatalogTest extends AbstractApiTest {
 					""", id, supplierId, "C-" + id, "Name " + id % 3, BigDecimal.valueOf(1 + id % 3));
 		}
 
+		assertThat(catalog("?sort=" + field + ",asc").body().get("page"))
+			.isEqualTo(Map.of("size", 20, "number", 0, "totalElements", 45, "totalPages", 3));
 		var seen = new ArrayList<Object>();
 		for (int page = 0; page < 3; page++) {
 			seen.addAll(content(catalog("?sort=" + field + ",asc&page=" + page)).stream()
