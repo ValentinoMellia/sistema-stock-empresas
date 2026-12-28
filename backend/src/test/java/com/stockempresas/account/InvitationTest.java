@@ -332,17 +332,20 @@ class InvitationTest extends AbstractRegistrationTest {
 		assertThat(accept(tokenFor(PEDRO, "OPERATOR")).status()).isEqualTo(204);
 	}
 
-	// A renewal and an acceptance need the company and the invitation. In another order they would block each other.
+	// A renewal and an acceptance need the company and the invitation. In another order they would block each other:
+	// the acceptance starts when the renewal already waits for the company, so it would take the invitation first.
 	@Test
 	void acceptingAndRenewingAtOnceNeverFail() {
 		String token = tokenFor(PEDRO, "OPERATOR");
 		clock.advance(Duration.ofMinutes(1));
 
-		var answers = overlapping(LOCK_COMPANIES, () -> accept(token), () -> invite(PEDRO, "SUPERVISOR"));
+		var answers = overlapping(LOCK_COMPANIES, () -> {
+			await().atMost(Duration.ofSeconds(20)).until(this::someoneWaitsForALock);
+			return accept(token);
+		}, () -> invite(PEDRO, "SUPERVISOR"));
 
-		boolean accepted = answers.getFirst().status() == 204;
-		assertThat(results(answers)).containsExactly(accepted ? "204" : "404 INVALID_INVITATION", "202");
-		assertThat(people()).hasSize(accepted ? 2 : 1);
+		assertThat(results(answers)).containsExactly("404 INVALID_INVITATION", "202");
+		assertThat(people()).hasSize(1);
 		assertThat(pending()).containsExactly(PEDRO + " SUPERVISOR");
 	}
 
