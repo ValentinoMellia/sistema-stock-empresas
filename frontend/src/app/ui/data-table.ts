@@ -30,6 +30,10 @@ import { Component, ViewEncapsulation } from '@angular/core';
       .number {
         text-align: right;
       }
+      /* Whatever a person wrote, also a word with no end, stays inside the page. */
+      td.title {
+        overflow-wrap: anywhere;
+      }
     }
 
     /* Not when printing: a sheet is narrower than this, and it needs the headings. */
