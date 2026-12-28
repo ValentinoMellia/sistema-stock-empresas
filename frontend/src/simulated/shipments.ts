@@ -168,6 +168,9 @@ export const SHIPMENTS: Operation[] = [
         })
         .filter(({ id, otherCompany }) => otherCompany.toLowerCase().includes(q) || `${id}` === q)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+      if (params.get('sort') === 'createdAt,asc') {
+        rows.reverse();
+      }
       return pageOf(rows, params);
     },
   },

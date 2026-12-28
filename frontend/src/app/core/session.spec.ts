@@ -64,7 +64,7 @@ describe('the session', () => {
   });
 
   it.each([
-    ['OPERATOR', '/stock'],
+    ['OPERATOR', '/home'],
     ['PLATFORM_ADMIN', '/home'],
   ] as const)('takes a %s from the presentation to %s', async (role, home) => {
     const { server, router, arrived } = await openWeb('/');
