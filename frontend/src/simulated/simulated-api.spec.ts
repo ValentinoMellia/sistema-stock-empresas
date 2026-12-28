@@ -97,6 +97,33 @@ describe('simulatedApi', () => {
     expect(kept).not.toContain(password);
   });
 
+  it('asks for the password only to turn the double check off', async () => {
+    await signIn('operador@distribuidora.example');
+    const change = (body: object) => ask('PUT', '/session/two-factor', body);
+    const twoFactor = async () => (await ask<{ twoFactor: boolean }>('GET', '/session')).twoFactor;
+    await change({ enabled: true });
+    expect(await twoFactor()).toBe(true);
+
+    expect(await refused(change({ enabled: false }))).toEqual([400, 'VALIDATION_ERROR']);
+    const off = (password: string) => change({ enabled: false, password });
+    expect(await refused(off('mal'))).toEqual([401, 'BAD_CREDENTIALS']);
+    expect(await refused(off('muchas'))).toEqual([429, 'TOO_MANY_REQUESTS']);
+    expect(await twoFactor()).toBe(true);
+    await off('a made-up password');
+    expect(await twoFactor()).toBe(false);
+  });
+
+  it('does not send another code to who did not start to sign in', async () => {
+    const resend = () => ask('POST', '/session/code/resend');
+    expect(await refused(resend())).toEqual([401, 'SESSION_REQUIRED']);
+    expect(await refused(ask('POST', '/session/code', { code: '123456' }))).toEqual([
+      ...[401, 'INVALID_CODE'],
+    ]);
+
+    await signIn('codigo@distribuidora.example');
+    await resend();
+  });
+
   it('takes out the stock once for each key, and never what is reserved', async () => {
     await signIn('operador@distribuidora.example');
     const sell = (quantity: number, key?: string) =>

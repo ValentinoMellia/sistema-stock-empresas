@@ -37,6 +37,8 @@ export class Refusal extends Error {
     readonly status: number,
     readonly code: string,
     readonly extra: { errors?: { field: string; message: string }[]; data?: unknown } = {},
+    /** In seconds. */
+    readonly retryAfter?: number,
   ) {
     super(code);
   }
