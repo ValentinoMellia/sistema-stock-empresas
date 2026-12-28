@@ -20,6 +20,7 @@ const MARTA = {
 const JUAN = { email: 'juan@a.example', role: 'SUPERVISOR', expiresAt: '2099-01-10T12:00:00Z' };
 const ACCEPTED = { status: 202, statusText: 'Accepted' };
 const LAST_ADMIN = [{ code: 'LAST_ADMIN' }, { status: 409, statusText: 'Conflict' }] as const;
+const BUSY = [{ code: 'BUSY' }, { status: 503, statusText: 'Unavailable' }] as const;
 const ME = {
   name: 'Ana Pérez',
   role: 'ADMIN',
@@ -243,5 +244,34 @@ describe('Team', () => {
     await answer([PEPE, { ...MARTA, active: false }]);
 
     expect(text()).toContain('Desactivado');
+  });
+
+  it('does not promise that nothing was saved when busy follows a lost answer', async () => {
+    const { press, asked, text, stable } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    press('Desactivar a Marta Ruiz');
+    await stable();
+    press('Desactivar');
+    (await asked('/api/v1/users/2/deactivate', 'POST')).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
+    press('Desactivar');
+    (await asked('/api/v1/users/2/deactivate', 'POST')).flush(...BUSY);
+
+    await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
+    expect(text()).not.toContain('no se guardó nada');
+  });
+
+  it('does not promise it either when changing the role', async () => {
+    const { press, choose, asked, text, stable } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    choose('Supervisor');
+    press('Guardar rol');
+    (await asked('/api/v1/users/2/role', 'PUT')).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
+    press('Guardar rol');
+    (await asked('/api/v1/users/2/role', 'PUT')).flush(...BUSY);
+
+    await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
+    expect(text()).not.toContain('no se guardó nada');
   });
 });

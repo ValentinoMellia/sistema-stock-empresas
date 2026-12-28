@@ -1,6 +1,6 @@
 import { Component, input, linkedSignal, output, signal } from '@angular/core';
 import { mayBeDone } from '../core/api-error.model';
-import { errorMessage } from '../core/error-messages';
+import { retryMessage } from '../core/error-messages';
 import { Role } from '../core/session';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
@@ -85,7 +85,7 @@ export class ChangeRole {
       this.open.set(false);
     } catch (error) {
       this.uncertain ||= mayBeDone(error);
-      this.error.set(errorMessage(error));
+      this.error.set(retryMessage(error, this.uncertain));
     } finally {
       this.working.set(false);
     }
