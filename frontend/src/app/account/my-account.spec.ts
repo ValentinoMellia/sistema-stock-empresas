@@ -39,21 +39,16 @@ describe('MyAccount', () => {
     },
   );
 
-  it('turns the double check on, and then off', async () => {
-    const { press, asked, has, text, stable } = await open('OPERATOR');
+  it('turns the double check on without asking for anything', async () => {
+    const { press, asked, has, text, dialog } = await open('OPERATOR');
     press('Activar');
+    expect(dialog()).toBeNull();
     const on = await asked(TWO_FACTOR, 'PUT');
     expect(on.request.body).toEqual({ enabled: true });
     on.flush(null);
+
     await vi.waitFor(() => expect(has('Desactivar')).toBe(true));
     expect(text()).toContain('te vamos a pedir un código');
-
-    press('Desactivar');
-    const off = await asked(TWO_FACTOR, 'PUT');
-    expect(off.request.body).toEqual({ enabled: false });
-    off.flush(null);
-    await stable();
-    await vi.waitFor(() => expect(has('Activar')).toBe(true));
   });
 
   it('does not say that it is on when it failed', async () => {
@@ -89,6 +84,108 @@ describe('MyAccount', () => {
     press('Probar de nuevo');
     (await asked(SESSION)).flush({ ...ME, twoFactor: true });
     await vi.waitFor(() => expect(text()).toContain('Está activada'));
+  });
+
+  describe('turning the double check off', () => {
+    const PASSWORD = 'a made-up password';
+
+    async function openDialog() {
+      const screen = await open('OPERATOR');
+      TestBed.inject(Session).update({ twoFactor: true });
+      await screen.stable();
+      screen.press('Desactivar');
+      await screen.stable();
+      return screen;
+    }
+
+    async function send() {
+      const screen = await openDialog();
+      screen.write('Tu contraseña', PASSWORD);
+      screen.press('Desactivar');
+      return { ...screen, request: await screen.asked(TWO_FACTOR, 'PUT') };
+    }
+
+    it('asks for the password, and sends it', async () => {
+      const { request, dialog, has, text } = await send();
+      expect(request.request.body).toEqual({ enabled: false, password: PASSWORD });
+      request.flush(null);
+
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(has('Activar')).toBe(true);
+      expect(text()).toContain('Está apagada.');
+    });
+
+    it('sends nothing without the password', async () => {
+      const { server, press, box, dialog, stable } = await openDialog();
+      press('Desactivar');
+      await stable();
+
+      server.expectNone(TWO_FACTOR);
+      expect(dialog()?.textContent).toContain('Escribí tu contraseña.');
+      expect(document.activeElement).toBe(box('Tu contraseña'));
+    });
+
+    it('says that the password is wrong next to it, and the session goes on', async () => {
+      const { request, dialog, box } = await send();
+      request.flush({ code: 'BAD_CREDENTIALS' }, { status: 401, statusText: 'Unauthorized' });
+
+      const field = () => box('Tu contraseña').closest('app-field');
+      await vi.waitFor(() =>
+        expect(field()?.textContent).toContain('La contraseña no es correcta.'),
+      );
+      expect(document.activeElement).toBe(box('Tu contraseña'));
+      expect(dialog()?.open).toBe(true);
+      expect(dialog()?.querySelector('[role=alert]')).toBeNull();
+      expect(TestBed.inject(Session).user()?.twoFactor).toBe(true);
+    });
+
+    it('says how long to wait after too many mistakes', async () => {
+      const { request, dialog } = await send();
+      request.flush(
+        { code: 'TOO_MANY_REQUESTS' },
+        { status: 429, statusText: 'Error', headers: { 'Retry-After': '840' } },
+      );
+
+      await vi.waitFor(() =>
+        expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain(
+          'Probá de nuevo en 14 minutos.',
+        ),
+      );
+      expect(dialog()?.open).toBe(true);
+    });
+
+    it('does not ask to try again when the lost answer had turned it off', async () => {
+      const { request, asked, dialog, text } = await send();
+      request.error(new ProgressEvent('error'));
+      (await asked(SESSION)).flush({ ...ME, twoFactor: false });
+
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(text()).toContain('Está apagada.');
+      // The button now turns it on: trying again would undo what was done.
+      expect(text()).not.toContain('Probá de nuevo');
+    });
+
+    it('does not say how it is when nobody knows, and takes the person there', async () => {
+      const { request, asked, dialog, text } = await send();
+      request.error(new ProgressEvent('error'));
+      (await asked(SESSION)).error(new ProgressEvent('error'));
+
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(text()).not.toContain('Está');
+      expect(document.activeElement?.tagName).toBe('P');
+      expect(document.activeElement?.textContent).toBe('No sabemos si está activada.');
+    });
+
+    it('forgets the password when it is closed', async () => {
+      const { write, press, box, dialog, server } = await openDialog();
+      write('Tu contraseña', PASSWORD);
+      press('Cancelar');
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      server.expectNone(TWO_FACTOR);
+
+      press('Desactivar');
+      expect(box('Tu contraseña').value).toBe('');
+    });
   });
 
   it('changes the company, and the rest of the web knows if it sells', async () => {
