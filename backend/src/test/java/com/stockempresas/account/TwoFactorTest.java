@@ -188,7 +188,9 @@ class TwoFactorTest extends AbstractRegistrationTest {
 		assertThat(first.status()).isEqualTo(200);
 		// Nothing else: whoever has only the password does not even learn the name.
 		assertThat(first.body()).isEqualTo(Map.of("codeRequired", true));
-		assertThat(lastMailTo(EMAIL)).startsWith("Tu código de verificación").doesNotContain("Lucía", "Distribuidora");
+		assertThat(lastMailTo(EMAIL)).startsWith("Tu código de verificación")
+			// A code that nobody asked for means that someone else has the password.
+			.contains("Si no lo pediste, no se lo pases a nadie.").doesNotContain("Lucía", "Distribuidora");
 		var second = enter(browser, codeSentTo(EMAIL));
 		assertThat(second.status()).isEqualTo(200);
 		assertThat(second.body()).isEqualTo(Map.of("name", "Lucía Prueba", "role", "ADMIN", "company",

@@ -278,7 +278,8 @@ class RegistrationTest extends AbstractRegistrationTest {
 	void registersConfirmsAndSignsInAsAdministrator() {
 		assertThat(register(CUIT, PEDRO, PASSWORD).status()).isEqualTo(202);
 		assertThat(browser.signIn(PEDRO, PASSWORD).error()).isEqualTo("403 EMAIL_NOT_CONFIRMED");
-		assertThat(lastMailTo(PEDRO)).startsWith("Tu código de verificación").doesNotContain("Pinos", "Pedro", CUIT);
+		assertThat(lastMailTo(PEDRO)).startsWith("Tu código de verificación")
+			.contains("Si no lo pediste, no se lo pases a nadie.").doesNotContain("Pinos", "Pedro", CUIT);
 
 		var answer = confirm(" PEDRO@prueba.example ", codeSentTo(PEDRO), PASSWORD);
 
