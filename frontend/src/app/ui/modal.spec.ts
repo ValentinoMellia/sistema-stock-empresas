@@ -20,8 +20,24 @@ async function createModal(startsOpen: boolean) {
   });
   await fixture.whenStable();
   const dialog: HTMLDialogElement = fixture.nativeElement.querySelector('dialog');
-  return { fixture, dialog, open };
+  const closed = vi.fn();
+  fixture.componentInstance.closed.subscribe(closed);
+  return { fixture, dialog, open, closed };
 }
+
+/** jsdom does not animate: this is the exit that a browser would be playing. */
+function animate(dialog: HTMLDialogElement) {
+  let finish!: () => void;
+  let cancel!: () => void;
+  const finished = new Promise<void>((resolve, reject) => {
+    finish = resolve;
+    cancel = () => reject(new DOMException('Cancelled', 'AbortError'));
+  });
+  dialog.getAnimations = () => [{ finished } as unknown as Animation];
+  return { finish, cancel };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 describe('Modal', () => {
   it('opens and closes when the screen says so', async () => {
@@ -50,5 +66,80 @@ describe('Modal', () => {
 
     const name = dialog.querySelector(`#${dialog.getAttribute('aria-labelledby')}`);
     expect(name?.textContent).toBe('¿Rechazar el envío?');
+  });
+
+  it('tells at once that it closed when nothing is animating', async () => {
+    const { dialog, closed } = await createModal(true);
+
+    dialog.close();
+
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells that it closed when it has finished leaving', async () => {
+    const { dialog, closed, open } = await createModal(true);
+    const leave = animate(dialog);
+
+    dialog.close();
+    expect(open()).toBe(false);
+    await settle();
+    expect(closed).not.toHaveBeenCalled();
+
+    leave.finish();
+    await settle();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait forever for an animation that was cancelled', async () => {
+    const { dialog, closed } = await createModal(true);
+    const leave = animate(dialog);
+
+    dialog.close();
+    leave.cancel();
+    await settle();
+
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing if the screen is gone before it finished leaving', async () => {
+    const { fixture, dialog, closed } = await createModal(true);
+    const leave = animate(dialog);
+
+    dialog.close();
+    fixture.destroy();
+    leave.finish();
+    await settle();
+
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it('does not say it closed if it was opened again while leaving', async () => {
+    const { fixture, dialog, closed, open } = await createModal(true);
+    const leave = animate(dialog);
+
+    dialog.close();
+    await fixture.whenStable();
+    open.set(true);
+    await fixture.whenStable();
+    leave.cancel();
+    await settle();
+
+    expect(dialog.open).toBe(true);
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it('says it once when it is closed again before the first exit finished', async () => {
+    const { fixture, dialog, closed, open } = await createModal(true);
+    const leave = animate(dialog);
+
+    dialog.close();
+    await fixture.whenStable();
+    open.set(true);
+    await fixture.whenStable();
+    dialog.close();
+    leave.finish();
+    await settle();
+
+    expect(closed).toHaveBeenCalledTimes(1);
   });
 });
