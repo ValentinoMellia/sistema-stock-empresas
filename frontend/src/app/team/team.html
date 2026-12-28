@@ -75,7 +75,12 @@
           <tr>
             <td class="title">{{ invitation.email }}</td>
             <td>{{ roleNames[invitation.role] }}</td>
-            <td class="keep" data-label="Vence">{{ whenText(invitation.expiresAt) }}</td>
+            <td class="keep" data-label="Vence">
+              @if (isPast(invitation.expiresAt)) {
+                <app-chip tone="warn">Vencida</app-chip>
+              }
+              {{ whenText(invitation.expiresAt) }}
+            </td>
             <td class="aside">
               <button
                 type="button"
