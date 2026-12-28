@@ -13,7 +13,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 
-/** Every search asks for the company, so a product of another one is never found. */
+/**
+ * Every search asks for the company, so a product of another one is never found. The exception is
+ * the catalog, which asks for the company it shows and finds only what that one published.
+ */
 interface ProductRepository extends Repository<Product, Long> {
 
 	Product save(Product product);

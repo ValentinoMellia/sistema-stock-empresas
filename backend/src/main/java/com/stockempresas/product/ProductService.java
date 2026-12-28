@@ -25,7 +25,10 @@ import com.stockempresas.shared.InvalidFieldException;
 import com.stockempresas.shared.PageQuery;
 import com.stockempresas.shared.PageRequestFactory;
 
-/** The company and the person always come from the session, never from the screen. */
+/**
+ * The company and the person always come from the session, never from the screen. The exception is
+ * the catalog, where the company to look at comes from the address.
+ */
 @Service
 class ProductService {
 
