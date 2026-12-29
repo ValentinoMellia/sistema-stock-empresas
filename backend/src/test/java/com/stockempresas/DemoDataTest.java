@@ -86,7 +86,7 @@ class DemoDataTest extends AbstractMigrationTest {
 							"Distribuidora del Centro|J-200|Jugo de naranja 1 L|2000000000022|120|INITIAL_STOCK|120|120|Carla Muestra",
 							"Distribuidora del Centro|P-300|Papas fritas 150 g|2000000000039|0",
 							"Kiosco La Esquina|001|Agua chica|2000000000015|24|INITIAL_STOCK|24|24|Pedro Prueba",
-							"Kiosco La Esquina|002|Caramelos sueltos|200|INITIAL_STOCK|200|200|Pedro Prueba");
+							"Kiosco La Esquina|002|Caramelos sueltos|2000000000046|200|INITIAL_STOCK|200|200|Pedro Prueba");
 		}
 
 		@Test
