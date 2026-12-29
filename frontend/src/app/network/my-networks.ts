@@ -46,7 +46,9 @@ import { Membership } from './network.model';
               <tr>
                 <td class="title">{{ membership.company }}</td>
                 <td>{{ membership.network }}</td>
-                <td data-label="Desde">{{ membership.since && when(membership.since) }}</td>
+                <td class="keep" data-label="Desde">
+                  {{ membership.since && when(membership.since) }}
+                </td>
                 <td class="aside">
                   <button
                     type="button"

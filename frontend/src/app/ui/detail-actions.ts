@@ -19,6 +19,7 @@ export class DetailActions {
 
   /** The version that was in sight when the dialog was opened. */
   private seen?: number;
+  private changed = false;
 
   constructor(
     private readonly item: HttpResourceRef<{ version: number } | undefined>,
@@ -33,17 +34,18 @@ export class DetailActions {
 
   done(notice: string): void {
     this.notice.set(notice);
-    this.item.reload();
+    this.readAgain();
   }
 
   outdated(warning: string): void {
     this.warning.set(warning);
-    this.item.reload();
+    this.readAgain();
   }
 
   close(uncertain: boolean): void {
     this.dialog.set(null);
-    if (uncertain) {
+    if (this.changed || uncertain) {
+      this.changed = false;
       this.item.reload();
     }
   }
@@ -51,6 +53,18 @@ export class DetailActions {
   forget(): void {
     this.notice.set(undefined);
     this.warning.set(undefined);
+  }
+
+  /**
+   * With a dialog open it waits until it closes: the new data would change what the person is
+   * looking at while it leaves, and an error would take the screen away with the dialog in it.
+   */
+  private readAgain(): void {
+    if (this.dialog()) {
+      this.changed = true;
+    } else {
+      this.item.reload();
+    }
   }
 
   /** Only over what this person saw: if it changed since then, the server refuses it. */

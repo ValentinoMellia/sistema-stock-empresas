@@ -21,9 +21,9 @@ describe('formats', () => {
   });
 
   it.each([
-    [1650, '$ 1.650'],
-    [1650.5, '$ 1.650,50'],
-    [0.1, '$ 0,10'],
+    [1650, '$\u00a01.650'],
+    [1650.5, '$\u00a01.650,50'],
+    [0.1, '$\u00a00,10'],
   ])('writes %s as %s', (amount, text) => {
     expect(moneyText(amount)).toBe(text);
   });

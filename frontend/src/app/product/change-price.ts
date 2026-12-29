@@ -115,16 +115,26 @@ export class ChangePrice extends ProductDialog {
       await firstValueFrom(this.http.put(`${this.address()}/price`, { price, version }));
     } catch (error) {
       if (apiErrorOf(error)?.code === 'VERSION_CONFLICT') {
-        this.replaced.set(!!(await this.refresh()));
+        const latest = await this.refresh();
+        // With a lost answer before, it was most likely this person. If not, the result is the same.
+        if (this.uncertain && latest?.price === price) {
+          this.done(price);
+        } else {
+          this.replaced.set(!!latest);
+        }
         return undefined;
       }
       const errors = serverErrors(this.priceForm, error);
       this.error.set(errors.length ? '' : this.explain(error));
       return errors;
     }
+    this.done(price);
+    return undefined;
+  }
+
+  private done(price: number): void {
     this.finish(
       `El precio quedó en ${moneyText(price)}.${this.toPublish() ? ' Ya lo podés publicar.' : ''}`,
     );
-    return undefined;
   }
 }

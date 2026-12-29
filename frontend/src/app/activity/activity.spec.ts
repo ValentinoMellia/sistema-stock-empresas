@@ -96,7 +96,7 @@ describe('Activity', () => {
   });
 
   it.each([
-    [done('PRICE', 'PRICE', { product: 'Yerba', newPrice: 900 }), 'Yerba: $ 900'],
+    [done('PRICE', 'PRICE', { product: 'Yerba', newPrice: 900 }), 'Yerba: $\u00a0900'],
     [
       done('MOVEMENT', 'OUTBOUND', { product: 'Yerba', quantity: -24 }),
       'Restó stock de Yerba: 24 unidades',

@@ -117,6 +117,23 @@ async function openProduct(
       box(label).dispatchEvent(new Event('blur'));
       harness.detectChanges();
     },
+    /** For when the screen may look at the product more than once. */
+    settle: async (changed: Partial<Product>) => {
+      let asked = false;
+      // Twice: after the answer the screen may ask for the product again.
+      for (let round = 0; round < 2; round++) {
+        await vi.waitFor(() => {
+          harness.detectChanges();
+          const requests = server.match({ method: 'GET', url: '/api/v1/products/7' });
+          asked ||= requests.length > 0;
+          requests.forEach((request) => request.flush({ ...COLA, ...changed }));
+          answerHistory();
+          expect(asked && harness.fixture.isStable()).toBe(true);
+        });
+        await new Promise((resolve) => setTimeout(resolve));
+        harness.detectChanges();
+      }
+    },
     /** After a change, the screen asks again for everything. */
     refresh: async (changed: Partial<Product>) => {
       await vi.waitFor(() => {
@@ -134,17 +151,31 @@ async function openProduct(
   };
 }
 
+/** Lets the screen ask for what it is going to ask. Waiting to be stable would wait for the answer. */
+const askedByNow = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** jsdom does not animate: the dialog takes to leave what the test decides, as in a browser. */
+function slowExit(dialog: HTMLDialogElement): () => Promise<void> {
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  dialog.getAnimations = () => [{ finished } as unknown as Animation];
+  return async () => {
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+}
+
 describe('ProductDetail', () => {
   it('shows the product, its movements and its old prices', async () => {
     const { element } = await openProduct();
 
     const text = element().textContent;
-    ['Gaseosa cola', 'G-225', '300', '290', '$ 1.500', 'Publicado'].forEach((part) =>
+    ['Gaseosa cola', 'G-225', '300', '290', '$\u00a01.500', 'Publicado'].forEach((part) =>
       expect(text).toContain(part),
     );
     expect(text).toContain('Corrección: rotura');
     expect(text).toContain('Nora Díaz');
-    expect(text).toContain('$ 1.350');
+    expect(text).toContain('$\u00a01.350');
   });
 
   it.each([
@@ -419,7 +450,7 @@ describe('ProductDetail', () => {
     await refresh({ price: 1700, version: 5 });
     await stable();
 
-    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain('$ 1.700');
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain('$\u00a01.700');
     expect(box('Precio nuevo').value).toBe('1650');
     expect(has('Guardar precio')).toBe(false);
 
@@ -560,7 +591,7 @@ describe('ProductDetail', () => {
     await refresh({ published: false, price: 1700, version: 5 });
     await stable();
 
-    expect(dialog()?.textContent).toContain('$ 1.700');
+    expect(dialog()?.textContent).toContain('$\u00a01.700');
     expect(document.activeElement?.tagName).toBe('APP-BANNER');
     await press('Entendido');
     await stable();
@@ -578,5 +609,135 @@ describe('ProductDetail', () => {
     write('Precio nuevo', 'abc');
 
     expect(box('Precio nuevo').closest('app-field')?.textContent).toContain('1.650,50');
+  });
+
+  /** The answer is lost, the person sends it again, and the server says it has changed. */
+  const retryAfterALostAnswer = async (
+    screen: Awaited<ReturnType<typeof openProduct>>,
+    what: 'price' | 'publication',
+    button: string,
+  ) => {
+    const { server, press, dialog, stable } = screen;
+    const sent = () => server.expectOne({ method: 'PUT', url: `/api/v1/products/7/${what}` });
+    await press(button);
+    sent().error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')).toBeTruthy());
+    await stable();
+    await press(button);
+    sent().flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+  };
+
+  it.each([
+    [1650, true],
+    [1700, false],
+  ])('after a lost answer, a price left at %s counts as saved: %s', async (price, saved) => {
+    const screen = await openProduct();
+    const { element, press, write, dialog, settle } = screen;
+    await press('Cambiar precio');
+    write('Precio nuevo', '1650');
+    await retryAfterALostAnswer(screen, 'price', 'Guardar precio');
+    await settle({ price, version: 5 });
+
+    expect(dialog() === null).toBe(saved);
+    expect(element().textContent?.includes('El precio quedó en')).toBe(saved);
+    expect(element().textContent?.includes('Otra persona cambió')).toBe(!saved);
+  });
+
+  it.each([
+    [false, 'Publicar', true, 'ya está en tu catálogo'],
+    [true, 'Dejar de ofrecer', false, 'salió de tu catálogo'],
+  ])(
+    'after a lost answer, says it is done if it is: from %s with %s',
+    async (published, button, sent, notice) => {
+      const screen = await openProduct({ published });
+      const { element, press, dialog, settle } = screen;
+      await press(button);
+      await retryAfterALostAnswer(screen, 'publication', button);
+      await settle({ published: sent, version: 5 });
+
+      expect(dialog()).toBeNull();
+      expect(element().textContent).toContain(notice);
+    },
+  );
+
+  it('after a lost answer, shows the change of another person if it is not done', async () => {
+    const screen = await openProduct({ published: false });
+    const { press, dialog, settle } = screen;
+    await press('Publicar');
+    await retryAfterALostAnswer(screen, 'publication', 'Publicar');
+    await settle({ published: false, version: 5 });
+
+    expect(dialog()?.textContent).toContain('Otra persona cambió este producto');
+  });
+
+  it.each([
+    [false, 'Publicar'],
+    [true, 'Dejar de ofrecer'],
+  ])(
+    'does not leave the focus on the opposite of what was asked: from %s with %s',
+    async (published, button) => {
+      const { server, press, dialog, settle, stable } = await openProduct({ published });
+      await press(button);
+      await press(button);
+      server
+        .expectOne({ method: 'PUT', url: '/api/v1/products/7/publication' })
+        .flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+      await settle({ published: !published, version: 5 });
+      expect(dialog()?.textContent).toContain('Otra persona cambió este producto');
+
+      await press('Entendido');
+      await stable();
+      expect(document.activeElement?.textContent?.trim()).toBe('Cancelar');
+    },
+  );
+
+  it('reads again after a change only when the dialog is out of sight, and once', async () => {
+    const { server, press, write, dialog, refresh, stable } = await openProduct();
+    const product = { method: 'GET', url: '/api/v1/products/7' };
+    await press('Cambiar precio');
+    write('Precio nuevo', '1650');
+    await press('Guardar precio');
+    const leave = slowExit(dialog()!);
+    server
+      .expectOne({ method: 'PUT', url: '/api/v1/products/7/price' })
+      .flush({ ...COLA, price: 1650, version: 5 });
+    await askedByNow();
+
+    // With the new price it would say in red that it already is the price.
+    server.expectNone(product);
+    expect(dialog()?.querySelector('[aria-invalid]')).toBeNull();
+
+    await leave();
+    await refresh({ price: 1650, version: 5 });
+    server.expectNone(product);
+    expect(dialog()).toBeNull();
+  });
+
+  it('does not bring back a used dialog when reading again fails', async () => {
+    const { server, press, write, dialog, stable, element } = await openProduct();
+    const failReading = async () => {
+      await askedByNow();
+      server
+        .match({ method: 'GET', url: '/api/v1/products/7' })
+        .forEach((request) => request.error(new ProgressEvent('error')));
+      await askedByNow();
+    };
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    await press('Descontar 6');
+    const leave = slowExit(dialog()!);
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/movements' })
+      .flush(MOVEMENT, CREATED);
+    await failReading();
+    await leave();
+    await failReading();
+
+    await press('Probar de nuevo');
+    await vi.waitFor(() => server.expectOne('/api/v1/products/7').flush(COLA));
+    await askedByNow();
+
+    expect(element().querySelector('dl')).toBeTruthy();
+    expect(dialog()).toBeNull();
   });
 });
