@@ -77,7 +77,7 @@ class NetworkService {
 		if (page.sort() != null && !page.sort().isEmpty()) {
 			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
 		}
-		var rows = members.findPage(own(user).id(), filter.status(),
+		var rows = members.findAll(NetworkMemberSpecifications.matching(own(user).id(), filter),
 				PageRequest.of(page.page(), page.size(), NEWEST_INVITATION_FIRST));
 		var summaries = directory.summariesOf(rows.map(NetworkMember::companyId).toList());
 		return rows.map(member -> {

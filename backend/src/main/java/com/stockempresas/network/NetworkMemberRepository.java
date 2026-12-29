@@ -7,6 +7,7 @@ import jakarta.persistence.QueryHint;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
@@ -21,11 +22,11 @@ interface NetworkMemberRepository extends Repository<NetworkMember, NetworkMembe
 
 	void delete(NetworkMember member);
 
-	/** Null "status" does not filter. */
-	@Query("""
-			select m from NetworkMember m
-			where m.id.networkId = :networkId and (:status is null or m.status = :status)""")
-	Page<NetworkMember> findPage(Long networkId, MemberStatus status, Pageable pageable);
+	/**
+	 * A page and its total. The specification must come from NetworkMemberSpecifications, which
+	 * always asks for the network.
+	 */
+	Page<NetworkMember> findAll(Specification<NetworkMember> specification, Pageable pageable);
 
 	/** Waits for whoever is changing the row, up to 3 seconds, and reads it as they left it. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
