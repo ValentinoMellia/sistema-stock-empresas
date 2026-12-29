@@ -54,11 +54,11 @@ export class Home {
   private readonly found = computed(() =>
     this.lists
       // The value of a list with an error cannot be read.
-      .map(({ task, page }) => ({ task, value: page.hasValue() ? page.value() : undefined }))
-      .map(({ task, value }) => ({
+      .filter(({ page }) => page.hasValue())
+      .map(({ task, page }) => ({
         task,
-        rows: value?.content ?? [],
-        total: value?.page.totalElements ?? 0,
+        rows: page.value()!.content,
+        total: page.value()!.page.totalElements,
       }))
       .filter(({ total }) => total),
   );
