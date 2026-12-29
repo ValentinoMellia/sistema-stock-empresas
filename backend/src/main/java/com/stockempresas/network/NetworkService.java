@@ -74,9 +74,7 @@ class NetworkService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(readOnly = true)
 	Page<NetworkMemberResponse> members(SignedInUser user, MemberFilter filter, PageQuery page) {
-		if (page.sort() != null && !page.sort().isEmpty()) {
-			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
-		}
+		page.refuseSort();
 		var rows = members.findAll(NetworkMemberSpecifications.matching(own(user).id(), filter),
 				PageRequest.of(page.page(), page.size(), NEWEST_INVITATION_FIRST));
 		var summaries = directory.summariesOf(rows.map(NetworkMember::companyId).toList());

@@ -15,4 +15,11 @@ public record PageQuery(
 		size = size == null ? 20 : size;
 	}
 
+	/** For a list that has only one order. An empty sort asks for none. */
+	public void refuseSort() {
+		if (sort != null && !sort.isEmpty()) {
+			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
+		}
+	}
+
 }

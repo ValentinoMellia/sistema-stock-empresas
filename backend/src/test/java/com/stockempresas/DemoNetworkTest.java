@@ -28,6 +28,30 @@ class DemoNetworkTest extends AbstractMigrationTest {
 				.containsExactly("Distribuidora del Centro|Avisos del Centro|Kiosco La Esquina|ACTIVE|t");
 	}
 
+	@Test
+	void doesNotBringBackAKioskThatWasTakenOut() {
+		jdbc.update("DELETE FROM network_member");
+
+		runTheScript();
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM network_member", Long.class)).isZero();
+	}
+
+	// As when accepting: what was already there is not news.
+	@Test
+	void theKioskHasSeenTheNoticesThatThereWereWhenItEntered() {
+		jdbc.update("DELETE FROM network_member");
+		jdbc.update("DELETE FROM network");
+
+		runTheScript();
+
+		var last = jdbc.queryForObject("""
+				SELECT max(c.id) FROM catalog_change c JOIN company o ON o.id = c.company_id WHERE o.cuit = '30710000014'
+				""", Long.class);
+		assertThat(last).isPositive();
+		assertThat(jdbc.queryForList("SELECT last_seen_id FROM network_member", Long.class)).containsExactly(last);
+	}
+
 	// Flyway skips an unchanged repeatable script, so the second run has to be done by hand.
 	@Test
 	void runningTheScriptAgainLeavesTheSameRows() {
@@ -35,10 +59,14 @@ class DemoNetworkTest extends AbstractMigrationTest {
 		var members = jdbc.queryForList("SELECT * FROM network_member");
 		assertThat(members).hasSize(1);
 
-		new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo_network.sql")).execute(dataSource);
+		runTheScript();
 
 		assertThat(jdbc.queryForList("SELECT * FROM network")).isEqualTo(networks);
 		assertThat(jdbc.queryForList("SELECT * FROM network_member")).isEqualTo(members);
+	}
+
+	private void runTheScript() {
+		new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo_network.sql")).execute(dataSource);
 	}
 
 }

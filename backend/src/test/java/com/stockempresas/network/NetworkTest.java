@@ -94,6 +94,19 @@ class NetworkTest extends AbstractNetworkTest {
 		assertThat(rows()).containsExactly("Avisos del Centro|" + companyId);
 	}
 
+	// The screen must not say that there is a network when what failed is something else.
+	@Test
+	void doesNotSayThatThereIsOneWhenAnotherRuleOfTheDatabaseFails() {
+		jdbc.execute("ALTER TABLE network ADD CONSTRAINT other_rule CHECK (name <> 'Avisos del Centro')");
+		try {
+			assertThat(createNetwork(browser, NEWS).error()).isEqualTo("500 UNEXPECTED_ERROR");
+			assertThat(count("network")).isZero();
+		}
+		finally {
+			jdbc.execute("ALTER TABLE network DROP CONSTRAINT other_rule");
+		}
+	}
+
 	// Both have arrived before either is saved: asking first would let the two through.
 	@Test
 	void createsOnlyOneWhenTwoAdministratorsDoItAtOnce() {
