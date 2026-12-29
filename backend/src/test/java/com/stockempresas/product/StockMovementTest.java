@@ -235,10 +235,17 @@ class StockMovementTest extends AbstractApiTest {
 	// Without a limit, each request would keep a connection until the other one ends.
 	@Test
 	void answersBusyWhenTheProductIsNotReleased(@Autowired TransactionTemplate transaction, CapturedOutput output) {
+		insertUser(companyId, "martin@prueba.example", "SUPERVISOR");
+		var martin = signedIn("martin@prueba.example");
+		String correctionKey = newKey();
+		Supplier<Answer> correct = () -> martin.sendWithHeader("Idempotency-Key", correctionKey, "POST",
+				"/api/v1/products/" + productId + "/corrections",
+				"{\"newStock\":8,\"seenStock\":10,\"reason\":\"Dos botellas rotas\",\"version\":0}");
+
 		transaction.executeWithoutResult(status -> {
 			jdbc.execute("SELECT id FROM product FOR UPDATE");
 			long start = System.nanoTime();
-			var answers = Stream.<Supplier<Answer>>of(() -> register(KEY, SELL_SIX), this::edit)
+			var answers = Stream.<Supplier<Answer>>of(() -> register(KEY, SELL_SIX), this::edit, correct)
 				.map(CompletableFuture::supplyAsync).toList();
 			assertThat(answers).allSatisfy(answer -> assertThat(answer).succeedsWithin(Duration.ofSeconds(15))
 				.extracting(Answer::error).isEqualTo("503 BUSY"));
@@ -247,8 +254,11 @@ class StockMovementTest extends AbstractApiTest {
 		assertThat(output.toString()).doesNotContain("Request failed").doesNotContainPattern(" ERROR \\d+ ---");
 		assertNothingChanged();
 
+		assertThat(correct.get().status()).isEqualTo(201);
+		assertThat(products()).containsExactly("G-225|8|0|1");
 		assertThat(register(KEY, SELL_SIX).status()).isEqualTo(201);
-		assertOneSale();
+		assertThat(products()).containsExactly("G-225|2|0|1");
+		assertThat(count("stock_movement")).isEqualTo(2);
 	}
 
 	// Both wait for the product. Whoever goes first, the sale stays and the edition does not fail.
