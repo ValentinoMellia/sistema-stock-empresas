@@ -117,6 +117,50 @@ class ProductListTest extends AbstractApiTest {
 		assertThat(values(list(query), "code")).containsExactly((Object[]) codes.split(" "));
 	}
 
+	// Byte by byte it would be capitals first, then small letters, and accents at the end.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			?sort=name,asc  | Álvaro mario Nico Ñandú Oso Zoe
+			?sort=name,desc | Zoe Oso Ñandú Nico mario Álvaro
+			""")
+	void sortsNamesAsTheyAreReadInSpanish(String query, String names) {
+		int number = 0;
+		for (String name : List.of("Zoe", "Nico", "Álvaro", "Oso", "mario", "Ñandú")) {
+			product("P" + number++, name, 1);
+		}
+
+		assertThat(values(list(query), "name")).containsExactly((Object[]) names.split(" "));
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			?sort=code,asc  | a-1 A-10 b-2
+			?sort=code,desc | b-2 A-10 a-1
+			""")
+	void sortsCodesWithoutPuttingCapitalsFirst(String query, String codes) {
+		for (String code : List.of("b-2", "A-10", "a-1")) {
+			product(code, "Product", 1);
+		}
+
+		assertThat(values(list(query), "code")).containsExactly((Object[]) codes.split(" "));
+	}
+
+	// The order of the columns must not change what the search finds: case is ignored, accents are not.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			álvaro | A B
+			ÁLVARO | A B
+			alvaro | C
+			ALV    | C
+			""")
+	void searchesIgnoringTheCaseButNotTheAccents(String text, String codes) {
+		insert(companyId, "A", "Álvaro", null, 1, 0, null, false);
+		insert(companyId, "B", "álvaro", null, 1, 0, null, false);
+		insert(companyId, "C", "Alvaro", null, 1, 0, null, false);
+
+		assertThat(values(list("?sort=code,asc&q=" + encode(text)), "code")).containsExactly((Object[]) codes.split(" "));
+	}
+
 	// Sorted by name: Agua (COCA-3), Coca cola (GAS-1), Coca zero (gas-2), Pan (P-4).
 	// GAS-1 has one unit left to sell, gas-2 has none.
 	@ParameterizedTest
@@ -226,6 +270,18 @@ class ProductListTest extends AbstractApiTest {
 			.containsEntry("code", "VALIDATION_ERROR")
 			.containsEntry("errors", List.of());
 		assertThat(output).doesNotContain(" ERROR ", "InvalidParameterException");
+	}
+
+	// Spring reads a dot or brackets as a part inside the field. "%5B" and "%5D" are the brackets.
+	@ParameterizedTest
+	@ValueSource(strings = { "sort.x=1", "sort%5B0%5D=1", "sort%5Bx%5D=1", "page%5B0%5D=1", "q.x=1", "published%5B0%5D=1" })
+	void ignoresAPartOfAFieldWithoutLoggingAnError(String parameter, CapturedOutput output) {
+		products(3);
+
+		var answer = list("?" + parameter);
+
+		assertThat(values(answer, "code")).containsExactly("C-1", "C-2", "C-3");
+		assertThat(output).doesNotContain(" ERROR ");
 	}
 
 	@Test
