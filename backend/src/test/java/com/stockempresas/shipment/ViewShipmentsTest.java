@@ -196,6 +196,192 @@ class ViewShipmentsTest extends AbstractApiTest {
 		assertThat(signedIn("platform@prueba.example").get("/api/v1/shipments").error()).isEqualTo("403 NOT_ALLOWED");
 	}
 
+	@Test
+	void showsBothCompaniesTheSameShipment() {
+		Long theirs = insertProduct(kiosk, "COCA", "Coca grande", "2000000000015", "2000.00");
+		insertProduct(store, "OTHER", "Cola del almacén", "2000000000015", null);
+		var sent = dispatch("{\"destinationId\":%d,\"lines\":[{\"productId\":%d,\"quantity\":10}]}".formatted(kiosk, soda));
+		Long id = ((Number) sent.body().get("id")).longValue();
+		Long line = jdbc.queryForObject("SELECT id FROM shipment_line", Long.class);
+		Long event = jdbc.queryForObject("SELECT id FROM shipment_event", Long.class);
+		String before = stored();
+
+		var mine = detail(browser, id);
+		var received = detail(signedIn("pedro@prueba.example"), id);
+
+		var expected = map("id", id.intValue(), "side", "SENT", "origin", "Distribuidora de prueba", "destination",
+				"Kiosco La Esquina", "status", "IN_TRANSIT", "purchaseId", null, "total", 15000.0, "createdAt",
+				clock.instant().toString(), "version", 0, "actions", List.of(), "lines",
+				List.of(line(line, "Gaseosa", null, "2000000000015", 1500.0, 10)), "events",
+				List.of(map("id", event.intValue(), "type", "DISPATCHED", "user", "Lucía Prueba", "reason", null,
+						"createdAt", clock.instant().toString())));
+		assertThat(mine).isEqualTo(expected);
+		expected.put("side", "RECEIVED");
+		expected.put("lines", List.of(line(line, "Gaseosa", "Coca grande", "2000000000015", 1500.0, 10)));
+		assertThat(received).isEqualTo(expected);
+		assertThat(stored()).isEqualTo(before);
+		assertThat(theirs).isNotEqualTo(soda);
+	}
+
+	@Test
+	void givesNoOwnNameWithoutAProductOfTheReceiverOrWithoutABarcode() {
+		insertProduct(companyId, "MINE", "Sin código", null, null);
+		insertProduct(kiosk, "NONE", "Otro sin código", null, null);
+		insertProduct(store, "OTHER", "Cola del almacén", "2000000000015", null);
+		Long id = insertShipment(companyId, kiosk, "IN_TRANSIT", clock.instant());
+		insertLine(id, companyId, kiosk, soda, "1500.00", 10);
+		insertLine(id, companyId, kiosk, jdbc.queryForObject("SELECT id FROM product WHERE code = 'MINE'", Long.class),
+				null, 1);
+
+		assertThat(lines(detail(signedIn("pedro@prueba.example"), id))).extracting(line -> line.get("ownName"))
+			.containsExactly(null, null);
+	}
+
+	@Test
+	void showsTheStoredCountAndTheReason() {
+		Long id = insertShipment(companyId, kiosk, "REJECTED", clock.instant());
+		insertLine(id, companyId, kiosk, soda, "1500.00", 10);
+		jdbc.update("UPDATE shipment_line SET received_quantity = 8, difference_reason = 'DAMAGED'");
+		jdbc.update("""
+				INSERT INTO shipment_event (shipment_id, type, user_id, reason) VALUES (?, 'DISPATCHED', ?, NULL),
+				(?, 'REJECTED', ?, 'Llegó roto')""", id, userId, id, userId);
+
+		var detail = detail(browser, id);
+
+		assertThat(lines(detail).getFirst()).containsEntry("receivedQuantity", 8).containsEntry("differenceReason", "DAMAGED");
+		assertThat((List<?>) detail.get("events")).extracting(event -> (String) ((Map<?, ?>) event).get("type"))
+			.containsExactly("DISPATCHED", "REJECTED");
+		assertThat((List<?>) detail.get("events")).extracting(event -> (String) ((Map<?, ?>) event).get("reason"))
+			.containsExactly(null, "Llegó roto");
+	}
+
+	@Test
+	void keepsTheDeliveryNoteWhenTheProductChanges() {
+		Long id = insertShipment(companyId, kiosk, "IN_TRANSIT", clock.instant());
+		insertLine(id, companyId, kiosk, soda, "1500.00", 10);
+		var before = detail(browser, id);
+
+		jdbc.update("UPDATE product SET name = 'Otra', barcode = '96385074', price = 1 WHERE id = ?", soda);
+
+		assertThat(detail(browser, id)).isEqualTo(before);
+		assertThat(lines(before).getFirst()).containsEntry("name", "Gaseosa").containsEntry("barcode", "2000000000015")
+			.containsEntry("unitPrice", 1500.0);
+	}
+
+	@Test
+	void answersAThirdCompanyAsIfTheShipmentDidNotExist() {
+		Long id = insertShipment(companyId, kiosk, "IN_TRANSIT", clock.instant());
+		insertUser(store, "marta@prueba.example", "ADMIN");
+		var marta = signedIn("marta@prueba.example");
+
+		for (Long number : List.of(id, 999_999L)) {
+			var answer = marta.get("/api/v1/shipments/" + number);
+			assertThat(answer.error()).isEqualTo("404 NOT_FOUND");
+			assertThat(answer.body()).containsEntry("detail", "No lo encontramos.").containsEntry("data", null);
+		}
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM shipment", Long.class)).isEqualTo(1);
+	}
+
+	@Test
+	void showsTheNameOfASuspendedCompanyInTheDetail() {
+		Long id = insertShipment(companyId, kiosk, "IN_TRANSIT", clock.instant());
+		suspend(kiosk);
+
+		assertThat(detail(browser, id)).containsEntry("destination", "Kiosco La Esquina");
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", textBlock = """
+			1500.00, 700.00, 18500.0
+			1500.00, -, 15000.0
+			-, -, -
+			""")
+	void addsTheTotalInTheDetail(String sodaPrice, String chipsPrice, Double total) {
+		Long chips = insertProduct(companyId, "CHIPS", "Papas", null, null);
+		Long id = insertShipment(companyId, kiosk, "IN_TRANSIT", clock.instant());
+		insertLine(id, companyId, kiosk, soda, sodaPrice, 10);
+		insertLine(id, companyId, kiosk, chips, chipsPrice, 5);
+
+		assertThat(detail(browser, id)).containsEntry("total", total);
+	}
+
+	@Test
+	void asksTheDatabaseTheSameForOneAndForFiftyLines() {
+		insertProduct(kiosk, "COCA", "Coca grande", "2000000000015", null);
+		Long id = insertShipment(companyId, kiosk, "IN_TRANSIT", clock.instant());
+		insertLine(id, companyId, kiosk, soda, "1500.00", 10);
+		jdbc.update("INSERT INTO shipment_event (shipment_id, type, user_id) VALUES (?, 'DISPATCHED', ?)", id, userId);
+		var pedro = signedIn("pedro@prueba.example");
+		long one = queries(pedro, id, 1);
+
+		for (int number = 2; number <= 50; number++) {
+			Long product = insertProduct(companyId, "P-" + number, "Producto", "77900000" + (1000 + number), null);
+			insertLine(id, companyId, kiosk, product, "1.00", 1);
+			jdbc.update("INSERT INTO shipment_event (shipment_id, type, user_id) VALUES (?, 'DISPATCHED', ?)", id, userId);
+		}
+
+		assertThat(queries(pedro, id, 50)).isEqualTo(one);
+	}
+
+	@Test
+	void asksForASessionOfACompanyToSeeOne() {
+		Long id = insertShipment(companyId, kiosk, "IN_TRANSIT", clock.instant());
+		insertUser(null, "platform@prueba.example", "PLATFORM_ADMIN");
+		jdbc.update("UPDATE app_user SET role = 'OPERATOR' WHERE role = 'ADMIN'");
+
+		assertThat(new Browser(port).get("/api/v1/shipments/" + id).error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(signedIn("platform@prueba.example").get("/api/v1/shipments/" + id).error()).isEqualTo("403 NOT_ALLOWED");
+		assertThat(detail(signedIn("pedro@prueba.example"), id)).containsEntry("side", "RECEIVED");
+	}
+
+	private Answer dispatch(String json) {
+		var answer = browser.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST", "/api/v1/shipments",
+				json);
+		assertThat(answer.status()).isEqualTo(201);
+		return answer;
+	}
+
+	private Map<String, Object> detail(Browser person, Long id) {
+		var answer = person.get("/api/v1/shipments/" + id);
+		assertThat(answer.status()).isEqualTo(200);
+		return answer.body();
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> lines(Map<String, Object> detail) {
+		return (List<Map<String, Object>>) detail.get("lines");
+	}
+
+	private Map<String, Object> line(Long id, String name, String ownName, String barcode, Double price, int sent) {
+		return map("id", id.intValue(), "name", name, "ownName", ownName, "barcode", barcode, "unitPrice", price,
+				"sentQuantity", sent, "receivedQuantity", null, "differenceReason", null);
+	}
+
+	/** Such as Map.of, which does not take nulls. */
+	private Map<String, Object> map(Object... pairs) {
+		var map = new HashMap<String, Object>();
+		for (int index = 0; index < pairs.length; index += 2) {
+			map.put((String) pairs[index], pairs[index + 1]);
+		}
+		return map;
+	}
+
+	/** Everything that looking must not change. */
+	private String stored() {
+		return jdbc.queryForObject("""
+				SELECT concat((SELECT string_agg(s::text, ',') FROM shipment s), (SELECT string_agg(l::text, ',')
+				FROM shipment_line l), (SELECT string_agg(e::text, ',') FROM shipment_event e),
+				(SELECT string_agg(p::text, ',' ORDER BY id) FROM product p))""", String.class);
+	}
+
+	private long queries(Browser person, Long id, int lines) {
+		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.setStatisticsEnabled(true);
+		statistics.clear();
+		assertThat(lines(detail(person, id))).hasSize(lines);
+		return statistics.getPrepareStatementCount();
+	}
+
 	private Answer list(String query) {
 		return browser.get("/api/v1/shipments" + query);
 	}
@@ -215,14 +401,8 @@ class ViewShipmentsTest extends AbstractApiTest {
 	}
 
 	private Map<String, Object> row(Long id, String otherCompany, String status, Double total, Instant createdAt) {
-		var row = new HashMap<String, Object>();
-		row.put("id", id.intValue());
-		row.put("otherCompany", otherCompany);
-		row.put("status", status);
-		row.put("purchaseId", null);
-		row.put("total", total);
-		row.put("createdAt", createdAt.toString());
-		return row;
+		return map("id", id.intValue(), "otherCompany", otherCompany, "status", status, "purchaseId", null, "total", total,
+				"createdAt", createdAt.toString());
 	}
 
 	/** The statements that Hibernate prepares to answer, including the ones of the session. */

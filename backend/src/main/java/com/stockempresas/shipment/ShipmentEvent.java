@@ -26,6 +26,9 @@ class ShipmentEvent {
 
 	private Long userId;
 
+	/** Null for the steps that do not ask for one. */
+	private String reason;
+
 	private Instant createdAt;
 
 	protected ShipmentEvent() {
@@ -36,6 +39,26 @@ class ShipmentEvent {
 		this.type = type;
 		this.userId = userId;
 		this.createdAt = createdAt;
+	}
+
+	Long id() {
+		return id;
+	}
+
+	ShipmentEventType type() {
+		return type;
+	}
+
+	Long userId() {
+		return userId;
+	}
+
+	String reason() {
+		return reason;
+	}
+
+	Instant createdAt() {
+		return createdAt;
 	}
 
 }

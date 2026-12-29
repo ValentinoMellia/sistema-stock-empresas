@@ -38,6 +38,11 @@ class ShipmentLine {
 
 	private int sentQuantity;
 
+	/** The latest count. Null until the goods are counted. */
+	private Integer receivedQuantity;
+
+	private String differenceReason;
+
 	protected ShipmentLine() {
 	}
 
@@ -74,6 +79,14 @@ class ShipmentLine {
 
 	int sentQuantity() {
 		return sentQuantity;
+	}
+
+	Integer receivedQuantity() {
+		return receivedQuantity;
+	}
+
+	String differenceReason() {
+		return differenceReason;
 	}
 
 }
