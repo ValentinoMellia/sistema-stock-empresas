@@ -270,6 +270,119 @@ describe('ProductDetail', () => {
     server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
   });
 
+  it('says how much was reserved meanwhile, keeping what was written', async () => {
+    const { element, server, press, write, box, refresh, stable } = await openProduct();
+    await press('Corregir stock');
+    write('¿Cuántas hay', '20');
+    write('Motivo', 'Dos botellas rotas');
+    await press('Corregir stock');
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/corrections' })
+      .flush({ code: 'BELOW_RESERVED', data: { reserved: 50 } }, CONFLICT);
+    await refresh({ reserved: 50, available: 250, version: 5 });
+    await stable();
+
+    expect(box('¿Cuántas hay').closest('app-field')?.textContent).toContain(
+      'No puede quedar en menos de 50: están reservadas para pedidos.',
+    );
+    expect(document.activeElement).toBe(box('¿Cuántas hay'));
+    expect(box('¿Cuántas hay').value).toBe('20');
+    expect(box('Motivo').value).toBe('Dos botellas rotas');
+    expect(element().querySelector('dl')?.textContent).toContain('50');
+    await press('Corregir stock');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
+  });
+
+  it.each([
+    ['Corregir stock', '¿Cuántas hay', 'Corregir stock', 'Escribí cuántas hay.'],
+    ['Registrar entrada', 'Cantidad', 'Sumar', 'Escribí cuántas.'],
+    ['Cambiar precio', 'Precio nuevo', 'Guardar precio', 'Escribí el precio.'],
+  ])('takes only spaces in %s as nothing written', async (open, label, send, message) => {
+    const { server, press, write, box, stable } = await openProduct();
+    await press(open);
+    write(label, '   ');
+    if (open === 'Corregir stock') {
+      write('Motivo', 'Recuento');
+    }
+    await press(send);
+    await stable();
+
+    expect(box(label).closest('app-field')?.textContent).toContain(message);
+    server.expectNone((request) => request.method !== 'GET');
+  });
+
+  it.each([1_000_001, 1_000_000_000])(
+    'corrects the stock to %s, as the API does',
+    async (stock) => {
+      const { server, press, write } = await openProduct();
+      await press('Corregir stock');
+      write('¿Cuántas hay', `${stock}`);
+      write('Motivo', 'Recuento');
+      await press('Corregir stock');
+
+      const request = server.expectOne({ method: 'POST', url: '/api/v1/products/7/corrections' });
+      expect(request.request.body.newStock).toBe(stock);
+    },
+  );
+
+  it('does not correct the stock to more than a thousand million, and says so', async () => {
+    const { server, press, write, box, stable } = await openProduct();
+    await press('Corregir stock');
+    write('¿Cuántas hay', '1000000001');
+    write('Motivo', 'Recuento');
+    await press('Corregir stock');
+    await stable();
+
+    expect(box('¿Cuántas hay').closest('app-field')?.textContent).toContain(
+      'Puede ser hasta 1.000.000.000.',
+    );
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
+  });
+
+  const refuseBelowReserved = async () => {
+    const screen = await openProduct({ reserved: 50, available: 250 });
+    const { server, press, write } = screen;
+    await press('Corregir stock');
+    write('¿Cuántas hay', '50');
+    write('Motivo', 'Recuento');
+    await press('Corregir stock');
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/corrections' })
+      .flush({ code: 'BELOW_RESERVED', data: { reserved: 60 } }, CONFLICT);
+    return screen;
+  };
+
+  it('asks to count again if the stock also changed when more was reserved', async () => {
+    const { server, press, box, dialog, refresh, stable } = await refuseBelowReserved();
+    await refresh({ stock: 260, reserved: 60, available: 200, version: 5 });
+    await stable();
+
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain('ahora hay 260');
+    expect(box('¿Cuántas hay').value).toBe('');
+    expect(box('Motivo').value).toBe('Recuento');
+    await press('Corregir stock');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
+  });
+
+  it('keeps what was written if it cannot look again after that refusal', async () => {
+    const { server, box, dialog, stable } = await refuseBelowReserved();
+    await vi.waitFor(() =>
+      server
+        .expectOne({ method: 'GET', url: '/api/v1/products/7' })
+        .error(new ProgressEvent('error')),
+    );
+    await vi.waitFor(() =>
+      expect(box('¿Cuántas hay').closest('app-field')?.textContent).toContain(
+        'No puede quedar menos stock que el reservado para pedidos.',
+      ),
+    );
+    await stable();
+
+    expect(dialog()?.open).toBe(true);
+    expect(box('¿Cuántas hay').value).toBe('50');
+    expect(box('Motivo').value).toBe('Recuento');
+  });
+
   it('changes the price', async () => {
     const { server, press, write, dialog, refresh } = await openProduct();
     await press('Cambiar precio');
@@ -390,6 +503,51 @@ describe('ProductDetail', () => {
     await stable();
 
     expect(box('Cantidad').closest('app-field')?.textContent).toContain('10 unidades');
+  });
+
+  it('keeps what was written when the product is busy, to send it again', async () => {
+    const { server, press, write, box, dialog, stable } = await openProduct();
+    const sell = () => server.expectOne({ method: 'POST', url: '/api/v1/products/7/movements' });
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    write('Motivo', 'Venta en el local');
+    await press('Descontar 6');
+    const first = sell();
+    first.flush({ code: 'BUSY' }, { status: 503, statusText: 'Service Unavailable' });
+    await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')).toBeTruthy());
+    await stable();
+
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain(
+      'Otra operación está en curso y no se guardó nada. Probá de nuevo.',
+    );
+    expect(dialog()?.open).toBe(true);
+    expect(box('Cantidad').value).toBe('6');
+    expect(box('Motivo').value).toBe('Venta en el local');
+
+    await press('Descontar 6');
+    expect(sell().request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('does not promise that nothing was saved if the answer before was lost', async () => {
+    const { server, press, write, dialog, stable } = await openProduct();
+    const sell = () => server.expectOne({ method: 'POST', url: '/api/v1/products/7/movements' });
+    const alert = () => dialog()?.querySelector('[role=alert]')?.textContent;
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    await press('Descontar 6');
+    sell().error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(alert()).toBeTruthy());
+    await stable();
+
+    await press('Descontar 6');
+    sell().flush({ code: 'BUSY' }, { status: 503, statusText: 'Service Unavailable' });
+    await vi.waitFor(() => expect(alert()).toBeTruthy());
+    await stable();
+
+    expect(alert()).toContain('No pudimos completar la operación. Probá de nuevo.');
+    expect(alert()).not.toContain('no se guardó nada');
   });
 
   it('shows the change of another person before publishing', async () => {

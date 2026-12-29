@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Directive, computed, inject, input, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { mayBeDone } from '../core/api-error.model';
-import { errorMessage } from '../core/error-messages';
+import { apiErrorOf, mayBeDone } from '../core/api-error.model';
+import { GENERAL_MESSAGE, errorMessage } from '../core/error-messages';
 import { Product } from './product.model';
 
 /** What the four dialogs of a product share. */
@@ -24,8 +24,11 @@ export abstract class ProductDialog {
   protected uncertain = false;
 
   protected explain(error: unknown): string {
+    // BUSY only speaks for this attempt: the one before may have been saved.
+    const text =
+      this.uncertain && apiErrorOf(error)?.code === 'BUSY' ? GENERAL_MESSAGE : errorMessage(error);
     this.uncertain ||= mayBeDone(error);
-    return errorMessage(error);
+    return text;
   }
 
   protected finish(notice: string): void {

@@ -18,6 +18,7 @@ const MESSAGES = new Map([
   ['VERSION_CONFLICT', 'Otra persona lo modificó. Mirá cómo quedó.'],
   ['INVALID_STATUS', 'Esto ya cambió de estado. Mirá cómo quedó.'],
   ['KEY_REUSED', 'No pudimos completar la operación. Actualizá la página y probá de nuevo.'],
+  ['BUSY', 'Otra operación está en curso y no se guardó nada. Probá de nuevo.'],
   ['TOO_MANY_REQUESTS', 'Esperá un momento y probá de nuevo.'],
   // Accounts
   ['BAD_CREDENTIALS', 'El mail o la contraseña no coinciden.'],
