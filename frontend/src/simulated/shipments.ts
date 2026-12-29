@@ -1,5 +1,5 @@
 import { Data, Event, Person, Product, Shipment, ShipmentLine } from './data';
-import { moveStock } from './products';
+import { moveStock, mustReach } from './products';
 import { Answer, Call, Operation, Refusal, TEAM, nextId, pageOf, wrong } from './server';
 
 type Side = 'origin' | 'destination';
@@ -123,9 +123,7 @@ export function dispatch(
   wanted: { product: Product; quantity: number; unitPrice: number | null }[],
   purchaseId: number | null = null,
 ): Shipment {
-  if (wanted.some(({ product, quantity }) => quantity > product.stock - product.reserved)) {
-    throw new Refusal(409, 'NOT_ENOUGH_STOCK');
-  }
+  mustReach(wanted);
   const shipment: Shipment = {
     ...{ id: nextId(data), originId: me.companyId!, destinationId, status: 'IN_TRANSIT' },
     ...{ purchaseId, version: 0, createdAt: new Date().toISOString() },

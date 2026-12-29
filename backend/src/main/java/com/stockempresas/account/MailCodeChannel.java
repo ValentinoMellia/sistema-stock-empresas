@@ -18,7 +18,7 @@ class MailCodeChannel implements CodeChannel {
 	public void send(String recipient, String code) {
 		mailer.send(recipient, "Tu código de verificación", """
 				Tu código es: %s
-				Vence en 5 minutos. Si no lo pediste, no hace falta que hagas nada.
+				Vence en 5 minutos. Si no lo pediste, no se lo pases a nadie.
 				""".formatted(code));
 	}
 

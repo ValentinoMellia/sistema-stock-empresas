@@ -17,7 +17,7 @@ class NetworkMigrationTest extends AbstractMigrationTest {
 				"INSERT INTO network (company_id, name) VALUES (?, 'Avisos') RETURNING id", Long.class, companyId);
 	}
 
-	// V5 is the last migration, so the whole model is checked here.
+	// V5 creates the last tables, so the whole model is checked here.
 	@Test
 	void migrationsCreateExactlyTheModelTablesOnAnEmptyDatabase() {
 		assertThat(jdbc.queryForList("""
@@ -31,7 +31,7 @@ class NetworkMigrationTest extends AbstractMigrationTest {
 						"network", "network_member");
 		assertThat(jdbc.queryForList(
 				"SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class))
-				.containsExactly("1", "2", "3", "4", "5");
+				.containsExactly("1", "2", "3", "4", "5", "6");
 	}
 
 	@Test

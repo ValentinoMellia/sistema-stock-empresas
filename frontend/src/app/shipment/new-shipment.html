@@ -22,7 +22,7 @@
         (valueChange)="typedCompany.next($event)"
       />
       @if (companies.error()) {
-        <app-page-state kind="error" (retry)="companies.reload()" />
+        <app-page-error [error]="companies.error()" (retry)="companies.reload()" />
       } @else if (companies.hasValue()) {
         <ul>
           @for (company of companies.value().content; track company.id) {
@@ -49,7 +49,7 @@
 
   <app-search-box label="Buscar en tu stock" [q]="q()" />
   @if (products.error()) {
-    <app-page-state kind="error" (retry)="products.reload()" />
+    <app-page-error [error]="products.error()" (retry)="products.reload()" />
   } @else if (list(); as list) {
     @if (list.content.length) {
       <table appDataTable [attr.aria-busy]="products.isLoading()">
@@ -65,7 +65,7 @@
         <tbody>
           @for (product of list.content; track product.id) {
             <tr>
-              <td>{{ product.code }}</td>
+              <td [class]="product.code.length > 16 ? 'free' : 'keep'">{{ product.code }}</td>
               <td class="title">{{ product.name }}</td>
               <td class="number" data-label="disponible">{{ product.available | number }}</td>
               <td class="number">

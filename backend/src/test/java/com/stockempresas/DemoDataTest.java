@@ -47,8 +47,15 @@ class DemoDataTest extends AbstractMigrationTest {
 							"Distribuidora del Centro|ADMIN",
 							"Distribuidora del Centro|SUPERVISOR",
 							"Distribuidora del Centro|OPERATOR",
+							"Distribuidora del Centro|OPERATOR",
 							"Kiosco La Esquina|ADMIN",
 							"Almacén Don Pepe|ADMIN");
+		}
+
+		@Test
+		void onlyOnePersonSignsInWithACode() {
+			assertThat(demoJdbc.queryForList("SELECT concat_ws('|', name, email, role) FROM app_user WHERE two_factor",
+					String.class)).containsExactly("Dora Demo|codigo@distribuidora.example|OPERATOR");
 		}
 
 		@Test
@@ -56,7 +63,7 @@ class DemoDataTest extends AbstractMigrationTest {
 			var encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
 			assertThat(demoJdbc.queryForList("SELECT password_hash FROM app_user", String.class))
-					.hasSize(5)
+					.hasSize(6)
 					.allMatch(hash -> encoder.matches("demo-password-2026", hash));
 		}
 
@@ -65,7 +72,7 @@ class DemoDataTest extends AbstractMigrationTest {
 		void runningTheDemoScriptAgainLeavesTheSameRows() {
 			var companies = demoJdbc.queryForList("SELECT * FROM company ORDER BY id");
 			var users = demoJdbc.queryForList("SELECT * FROM app_user ORDER BY id");
-			assertThat(users).hasSize(5);
+			assertThat(users).hasSize(6);
 
 			new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo_data.sql")).execute(dataSource);
 

@@ -1,4 +1,8 @@
-<!-- Título: tipo: resumen corto. Ejemplo: feat: reservar stock al aceptar un pedido -->
+<!-- Título: tipo: resumen corto. Ejemplo: feat: reservar stock al aceptar un pedido (KAN-111) -->
+
+## Tarea
+
+<!-- Clave de Jira y código de la historia. Ejemplo: KAN-111 · G19. Si no corresponde a ninguna, explicar por qué. -->
 
 ## Qué cambia
 
@@ -22,4 +26,4 @@
 
 ## Tamaño
 
-<!-- Si supera las 700 líneas, explicar por qué no se dividió. Si no, borrar esta sección. -->
+<!-- Si supera las 700 líneas, explicar por qué no se dividió. Si no, escribir "Dentro del límite". -->

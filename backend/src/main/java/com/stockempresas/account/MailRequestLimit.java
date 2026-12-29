@@ -13,10 +13,12 @@ import org.springframework.stereotype.Component;
 import com.stockempresas.shared.TooManyRequestsException;
 
 /**
- * How often someone can ask for a mail to one address: once per minute and five times per hour. Each code
- * has its own attempts, so without this it could be guessed by asking for many. It never looks at the
- * accounts, so a refusal tells nothing about them. The methods are synchronized: of two requests at once,
- * the second one already sees the first.
+ * How often someone can ask for a mail to one address: once per minute and five times per hour. The key is the
+ * address, the company and the address when each company has its own limit, or the person for the code of the
+ * sign in. Each code has its own attempts, so without this it could be guessed by asking for many. It never
+ * looks at the accounts, so a refusal by address tells nothing about them. The one of the sign in does tell that
+ * the password was right, but only whoever wrote it gets there. The methods are synchronized: of two requests
+ * at once, the second one already sees the first.
  */
 @Component
 class MailRequestLimit {
@@ -41,10 +43,10 @@ class MailRequestLimit {
 	}
 
 	/** Counts the request, or refuses it without counting it. The result is for giving it back. */
-	synchronized Instant take(String email) {
+	synchronized Instant take(String key) {
 		Instant now = clock.instant();
 		forgetOldRequests(now);
-		Deque<Instant> previous = requests.computeIfAbsent(email, unknown -> new ArrayDeque<>());
+		Deque<Instant> previous = requests.computeIfAbsent(key, unknown -> new ArrayDeque<>());
 		removeExpired(previous, now);
 		if (!previous.isEmpty()) {
 			Instant next = previous.getLast().plus(PAUSE);
@@ -61,15 +63,15 @@ class MailRequestLimit {
 	}
 
 	/** For a request that sent no mail. */
-	synchronized void giveBack(String email, Instant taken) {
-		Deque<Instant> previous = requests.get(email);
+	synchronized void giveBack(String key, Instant taken) {
+		Deque<Instant> previous = requests.get(key);
 		if (previous != null) {
 			previous.remove(taken);
 		}
 	}
 
 	/**
-	 * Of every email: nobody comes back for most of them, and the map would only grow. Once a minute at
+	 * Of every key: nobody comes back for most of them, and the map would only grow. Once a minute at
 	 * most, because everybody else waits while it goes through the whole map.
 	 */
 	private void forgetOldRequests(Instant now) {
