@@ -510,7 +510,10 @@ class ProductTest extends AbstractApiTest {
 		Long id = jdbc.queryForObject(
 				"INSERT INTO product (company_id, code, name, stock) VALUES (?, ?, 'Gaseosa', 30) RETURNING id", Long.class,
 				companyId, code);
-		return browser.get(PRODUCTS + "/" + id);
+		var answer = browser.get(PRODUCTS + "/" + id);
+		assertThat(answer.status()).isEqualTo(200);
+		assertThat(answer.body()).containsEntry("barcode", null);
+		return answer;
 	}
 
 	private Answer edit(Answer product, String json) {
