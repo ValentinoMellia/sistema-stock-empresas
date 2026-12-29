@@ -1,5 +1,6 @@
 import { Data, Purchase, PurchaseLine } from './data';
 import { Answer, Call, Operation, Refusal, TEAM, nextId, pageOf, wrong } from './server';
+import { mustReach } from './products';
 import { dispatch, eventOf, nameOf, reasonOf } from './shipments';
 
 type Side = 'buyer' | 'supplier';
@@ -118,13 +119,7 @@ const productOf = (data: Data, { productId }: PurchaseLine) =>
 
 /** Keeps the quantities for this purchase, all or nothing. */
 function reserve(data: Data, lines: PurchaseLine[], quantities: number[]): void {
-  const missing = lines.some((line, i) => {
-    const { stock, reserved } = productOf(data, line);
-    return quantities[i] > stock - reserved;
-  });
-  if (missing) {
-    throw new Refusal(409, 'NOT_ENOUGH_STOCK');
-  }
+  mustReach(lines.map((line, i) => ({ product: productOf(data, line), quantity: quantities[i] })));
   lines.forEach((line, i) => {
     productOf(data, line).reserved += quantities[i];
     line.acceptedQuantity = quantities[i];

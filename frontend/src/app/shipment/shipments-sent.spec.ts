@@ -347,32 +347,90 @@ describe('A shipment without a purchase', () => {
     expect(document.activeElement).toBe(alert);
   });
 
-  it('can go on without a product that was sold out meanwhile', async () => {
+  const shortOf = (...products: object[]) => ({ code: 'NOT_ENOUGH_STOCK', data: { products } });
+
+  it('marks what the server says is short, asking only for the list again', async () => {
     const screen = await openNew();
-    const { asked, press, write, element, dialog, text, box } = screen;
+    const { asked, press, write, element, text, dialog, box, router, server, stable } = screen;
     await choose(screen);
     write('Cantidad de Gaseosa cola', '12');
     write('Cantidad de Agua mineral', '6');
+    router.navigateByUrl('/shipments/new?q=fiambre');
+    (await asked('/api/v1/products')).flush(pageOf([product(9, 'Fiambre', 5, null)]));
+    await vi.waitFor(() => expect(box('Cantidad de Fiambre')).toBeTruthy());
+    write('Cantidad de Fiambre', '2');
     press('Despachar');
     press('Despachar');
-    (await asked('/api/v1/shipments', 'POST')).flush({ code: 'NOT_ENOUGH_STOCK' }, CONFLICT);
-    const [soda, water] = [await asked('/api/v1/products/7'), await asked('/api/v1/products/8')];
-    write('Cantidad de Agua mineral', '5');
-    soda.flush({ ...PRODUCTS[0], stock: 0, available: 0 });
-    water.flush(PRODUCTS[1]);
-    (await asked('/api/v1/products')).flush(pageOf([PRODUCTS[1]]));
-    await vi.waitFor(() =>
-      expect(element().querySelector('[role=alert]')?.textContent).toContain(
-        '«Gaseosa cola»: no queda ninguna',
+    const sent = await asked('/api/v1/shipments', 'POST');
+    write('Cantidad de Fiambre', '3');
+    sent.flush(
+      shortOf(
+        { productId: 7, requested: 12, available: 4 },
+        { productId: 8, requested: 6, available: 0 },
       ),
+      CONFLICT,
     );
+    const list = await asked('/api/v1/products');
+    server.expectNone(() => true);
+    list.flush(pageOf([product(9, 'Fiambre', 5, null)]));
+    await stable();
+    const alert = () => element().querySelector('[role=alert]')?.textContent;
+    expect(alert()).toContain('«Gaseosa cola»: solo hay 4 unidades.');
+    expect(box('Cantidad de Fiambre').value).toBe('3');
     expect(dialog()).toBeNull();
 
     press('Quitar del envío');
-    expect(text()).toContain('1 producto, 5 unidades');
     expect(document.activeElement).toBe(box('Buscar en tu stock'));
     press('Despachar');
-    expect(dialog()?.textContent).toContain('¿Despachar 5 unidades a La Esquina?');
+    expect(alert()).toContain('«Agua mineral»: no queda ninguna.');
+
+    press('Quitar del envío');
+    expect(text()).toContain('1 producto, 3 unidades');
+    press('Despachar');
+    expect(dialog()?.textContent).toContain('¿Despachar 3 unidades a La Esquina?');
+  });
+
+  it('does not take out a quantity written while the list arrives', async () => {
+    const screen = await openNew();
+    const { asked, press, write, text, dialog, box, stable } = screen;
+    await choose(screen);
+    write('Cantidad de Gaseosa cola', '12');
+    press('Despachar');
+    press('Despachar');
+    (await asked('/api/v1/shipments', 'POST')).flush(
+      shortOf({ productId: 7, requested: 12, available: 4 }),
+      CONFLICT,
+    );
+    const list = await asked('/api/v1/products');
+    write('Cantidad de Gaseosa cola', '3');
+    list.flush(pageOf([product(7, 'Gaseosa cola', 4, 1500)]));
+    await stable();
+
+    expect(box('Cantidad de Gaseosa cola').value).toBe('3');
+    expect(text()).toContain('1 producto, 3 unidades');
+    press('Despachar');
+    expect(dialog()?.textContent).toContain('¿Despachar 3 unidades a La Esquina?');
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['null', null],
+    ['another shape', { products: 'none' }],
+    ['rows without numbers', { products: [null, { productId: '7' }] }],
+  ])('says it in general when the answer brings %s', async (_name, data) => {
+    const screen = await openNew();
+    const { asked, press, write, element, server, stable } = screen;
+    await choose(screen);
+    write('Cantidad de Gaseosa cola', '12');
+    press('Despachar');
+    press('Despachar');
+    (await asked('/api/v1/shipments', 'POST')).flush({ code: 'NOT_ENOUGH_STOCK', data }, CONFLICT);
+    const list = await asked('/api/v1/products');
+    server.expectNone(() => true);
+    list.flush(pageOf(PRODUCTS));
+    await stable();
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain('No alcanza el stock.');
   });
 
   it('does not say a total when nothing has a price', async () => {

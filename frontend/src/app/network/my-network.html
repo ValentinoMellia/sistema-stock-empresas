@@ -23,7 +23,7 @@
       <p>Tu red recibe un aviso cuando cambiás precios o tu catálogo. Nadie ve tu stock.</p>
     </div>
     @if (members.error()) {
-      <app-page-state kind="error" (retry)="members.reload()" />
+      <app-page-error [error]="members.error()" (retry)="members.reload()" />
     } @else if (list(); as list) {
       @if (list.content.length) {
         <table appDataTable [attr.aria-busy]="members.isLoading()">
@@ -81,7 +81,7 @@
   } @else if (none()) {
     <app-create-network (created)="created($event)" />
   } @else if (network.error()) {
-    <app-page-state kind="error" (retry)="network.reload()" />
+    <app-page-error [error]="network.error()" (retry)="network.reload()" />
   } @else {
     <app-page-state kind="loading" />
   }

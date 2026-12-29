@@ -6,13 +6,13 @@ import { ActionBar } from '../ui/action-bar';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { ListPage } from '../ui/list-page';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { BUYING, Pending, SELLING, Task, detailOf, nameOf } from './tasks';
 
 /** What waits for this company, before anything else. */
 @Component({
   selector: 'app-home',
-  imports: [ActionBar, Button, DataTable, PageState, RouterLink],
+  imports: [ActionBar, Button, DataTable, PageError, PageState, RouterLink],
   templateUrl: './home.html',
   styles: `
     h2 {
@@ -43,7 +43,10 @@ export class Home {
       params: { side: task.side, status: task.status, sort: 'createdAt,asc' },
     })),
   }));
-  protected readonly failed = computed(() => this.lists.some(({ page }) => page.error()));
+  /** The error of the first list that failed. */
+  protected readonly failure = computed(() =>
+    this.lists.map(({ page }) => page.error()).find((error) => error),
+  );
   protected readonly ready = computed(() => this.lists.every(({ page }) => page.hasValue()));
   private readonly found = computed(() =>
     this.lists

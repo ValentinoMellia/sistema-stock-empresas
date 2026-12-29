@@ -1,3 +1,10 @@
+/* A long name without spaces must not widen the screen. */
+h1,
+.about,
+.title {
+  overflow-wrap: anywhere;
+}
+
 .about {
   margin-top: 4px;
   color: var(--muted);

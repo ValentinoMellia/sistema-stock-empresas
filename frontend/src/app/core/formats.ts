@@ -14,8 +14,9 @@ export function parseMoney(text: string): number | null {
   return /^\d+([.,]\d{1,2})?$/.test(amount) ? Number(amount.replace(',', '.')) : null;
 }
 
+/** With a space that does not break: the "$" never stays alone at the end of a line. */
 export const moneyText = (amount: number): string =>
-  `$ ${(Number.isInteger(amount) ? whole : cents).format(amount)}`;
+  `$\u00a0${(Number.isInteger(amount) ? whole : cents).format(amount)}`;
 
 export const unitsText = (quantity: number): string =>
   `${whole.format(quantity)} ${Math.abs(quantity) === 1 ? 'unidad' : 'unidades'}`;
