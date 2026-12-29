@@ -77,6 +77,10 @@ class AppUser {
 		return company != null && company.id().equals(companyId);
 	}
 
+	String name() {
+		return name;
+	}
+
 	String email() {
 		return email;
 	}
@@ -85,8 +89,20 @@ class AppUser {
 		return passwordHash;
 	}
 
+	Role role() {
+		return role;
+	}
+
 	boolean active() {
 		return active;
+	}
+
+	void changeRole(Role newRole) {
+		role = newRole;
+	}
+
+	void deactivate() {
+		active = false;
 	}
 
 	boolean canKeepWorking() {
