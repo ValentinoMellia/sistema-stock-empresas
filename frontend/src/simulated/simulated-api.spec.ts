@@ -124,6 +124,28 @@ describe('simulatedApi', () => {
     await resend();
   });
 
+  it('does not create nor edit a product without a barcode', async () => {
+    await signIn('operador@distribuidora.example');
+    const product = { code: 'N-1', name: 'Gaseosa', version: 0 };
+    const before = await ask('GET', '/products');
+
+    for (const barcode of [undefined, null, '', '   ']) {
+      for (const [method, path] of [
+        ['POST', '/products'],
+        ['PUT', '/products/10'],
+      ]) {
+        await expect(ask(method, path, { ...product, barcode })).rejects.toMatchObject({
+          status: 400,
+          error: {
+            code: 'VALIDATION_ERROR',
+            errors: [{ field: 'barcode', message: 'Falta el código de barras' }],
+          },
+        });
+      }
+    }
+    expect(await ask('GET', '/products')).toEqual(before);
+  });
+
   it('takes out the stock once for each key, and never what is reserved', async () => {
     await signIn('operador@distribuidora.example');
     const sell = (quantity: number, key?: string) =>
