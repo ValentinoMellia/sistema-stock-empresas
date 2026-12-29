@@ -22,6 +22,14 @@ function membershipOf(data: Data, { networkId, status, since }: Member) {
   };
 }
 
+function memberRow(data: Data, { companyId, status }: Member) {
+  const { name, type } = companyOf(data, companyId);
+  return { companyId, company: name, type, status };
+}
+
+/** The last change that there is, from anybody. */
+const lastChange = (data: Data) => Math.max(0, ...data.changes.map(({ id }) => id));
+
 /** Changes a membership of this company, if it is as expected. */
 const answer = (end: string, before: Member['status'], after: Member['status']): Operation => ({
   method: 'POST',
@@ -41,7 +49,7 @@ const answer = (end: string, before: Member['status'], after: Member['status']):
     if (after === 'ACTIVE') {
       found.since = new Date().toISOString();
       // What happened before joining is not new.
-      found.lastSeenId = Math.max(0, ...data.changes.map(({ id }) => id));
+      found.lastSeenId = lastChange(data);
     }
     return membershipOf(data, found);
   },
@@ -85,10 +93,7 @@ export const NETWORK: Operation[] = [
       const rows = call.data.members
         .filter(({ networkId }) => networkId === id)
         .filter((member) => !status || member.status === status)
-        .map((member) => {
-          const { name, type } = companyOf(call.data, member.companyId);
-          return { companyId: member.companyId, company: name, type, status: member.status };
-        });
+        .map((member) => memberRow(call.data, member));
       return pageOf(rows, call.params);
     },
   },
@@ -100,9 +105,12 @@ export const NETWORK: Operation[] = [
     run: (call) => {
       const { data, company, body } = call;
       const { id: networkId } = mine(call);
-      const other = data.companies.find(({ id, suspended }) => id === body.companyId && !suspended);
-      if (!other || other === company) {
+      if (!body.companyId || body.companyId === company.id) {
         throw wrong('companyId', 'Elegí otra empresa.');
+      }
+      const other = data.companies.find(({ id, suspended }) => id === body.companyId && !suspended);
+      if (!other) {
+        throw new Refusal(404, 'NOT_FOUND');
       }
       const same = data.members.find(
         (member) => member.networkId === networkId && member.companyId === other.id,
@@ -111,10 +119,12 @@ export const NETWORK: Operation[] = [
         throw new Refusal(409, 'ALREADY_INVITED');
       }
       data.members = data.members.filter((member) => member !== same);
-      data.members.push({
+      const invited: Member = {
         ...{ networkId, companyId: other.id, status: 'INVITED', since: null, lastSeenId: 0 },
-      });
-      return new Answer(201);
+      };
+      // The newest invitation goes first.
+      data.members.unshift(invited);
+      return new Answer(201, memberRow(data, invited));
     },
   },
   {
@@ -122,14 +132,22 @@ export const NETWORK: Operation[] = [
     path: '/network/members/:id',
     roles: ['ADMIN'],
     run: (call) => {
+      // What the person saw: an invitation and a member are not taken out the same way.
+      const status = call.params.get('status');
+      if (status !== 'INVITED' && status !== 'ACTIVE') {
+        throw wrong('status', 'Elegí el estado.');
+      }
       const { id } = mine(call);
-      const before = call.data.members.length;
-      call.data.members = call.data.members.filter(
-        ({ networkId, companyId }) => networkId !== id || companyId !== call.ids[0],
+      const found = call.data.members.find(
+        ({ networkId, companyId }) => networkId === id && companyId === call.ids[0],
       );
-      if (call.data.members.length === before) {
+      if (!found) {
         throw new Refusal(404, 'NOT_FOUND');
       }
+      if (found.status !== status) {
+        throw new Refusal(409, 'INVALID_STATUS');
+      }
+      call.data.members = call.data.members.filter((member) => member !== found);
       return new Answer(204);
     },
   },
@@ -154,13 +172,24 @@ export const NETWORK: Operation[] = [
     path: '/news',
     roles: TEAM,
     run: ({ data, company, params }) => {
-      const rows = data.members
-        .filter(({ companyId, status }) => companyId === company.id && status === 'ACTIVE')
+      const joined = data.members.filter(
+        ({ companyId, status }) => companyId === company.id && status === 'ACTIVE',
+      );
+      const only = params.get('networkId');
+      const asked = only ? joined.filter(({ networkId }) => networkId === Number(only)) : joined;
+      if (only && !asked.length) {
+        throw new Refusal(404, 'NOT_FOUND');
+      }
+      const rows = asked
         .flatMap(({ networkId, lastSeenId }) => {
           const supplier = companyOf(
             data,
             data.networks.find(({ id }) => id === networkId)!.companyId,
           );
+          // The same rule as its catalog.
+          if (supplier.suspended || !supplier.sells) {
+            return [];
+          }
           return data.changes
             .filter(({ companyId }) => companyId === supplier.id)
             .map(({ id, type, product, oldPrice, newPrice, createdAt }) => ({
@@ -177,9 +206,11 @@ export const NETWORK: Operation[] = [
     path: '/news/seen',
     roles: TEAM,
     run: ({ data, company, body }) => {
+      // A huge number would hide what did not happen yet.
+      const seen = Math.min(body.lastSeenId, lastChange(data));
       data.members
         .filter(({ companyId }) => companyId === company.id)
-        .forEach((member) => (member.lastSeenId = Math.max(member.lastSeenId, body.lastSeenId)));
+        .forEach((member) => (member.lastSeenId = Math.max(member.lastSeenId, seen)));
       return new Answer(204);
     },
   },
