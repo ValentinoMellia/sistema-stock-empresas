@@ -72,6 +72,14 @@ class ShipmentService {
 		return respond(shipment, sent);
 	}
 
+	/** The shipment that already has this key, for the request that lost the race to save it. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Optional<ShipmentResponse> repeated(SignedInUser user, IdempotencyKey key) {
+		user.requireSelling();
+		return findRepeated(user, key);
+	}
+
 	private void requireValid(SignedInUser user, DispatchRequest request) {
 		if (request.repeatsAProduct()) {
 			throw new InvalidFieldException("lines", "Cada producto puede estar una sola vez");

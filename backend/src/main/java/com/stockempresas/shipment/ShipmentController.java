@@ -18,9 +18,9 @@ import com.stockempresas.shared.IdempotencyKey;
 @RequestMapping("/api/v1/shipments")
 class ShipmentController {
 
-	private final ShipmentService shipments;
+	private final ShipmentDispatch shipments;
 
-	ShipmentController(ShipmentService shipments) {
+	ShipmentController(ShipmentDispatch shipments) {
 		this.shipments = shipments;
 	}
 

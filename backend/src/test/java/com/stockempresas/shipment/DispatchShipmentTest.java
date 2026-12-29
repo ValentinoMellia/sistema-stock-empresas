@@ -134,6 +134,28 @@ class DispatchShipmentTest extends AbstractApiTest {
 	}
 
 	@Test
+	void createsOneShipmentWhenTheSameKeyArrivesTwiceAtOnce() {
+		var answers = overlapping("SELECT id FROM product FOR UPDATE", () -> dispatch(KEY, tenAndFive()),
+				() -> dispatch(KEY, tenAndFive()));
+
+		assertThat(answers).extracting(Answer::status).containsExactly(201, 201);
+		assertThat(answers.getFirst().body()).isEqualTo(answers.getLast().body());
+		assertOneShipment();
+	}
+
+	@Test
+	void refusesADifferentShipmentWithTheSameKeyAtOnce() {
+		var answers = overlapping("SELECT id FROM product FOR UPDATE", () -> dispatch(KEY, body(kiosk, line(soda, 10))),
+				() -> dispatch(KEY, body(kiosk, line(soda, 20))));
+
+		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(201, 422);
+		assertThat(answers).filteredOn(answer -> answer.status() == 422).extracting(Answer::error)
+			.containsExactly("422 KEY_REUSED");
+		assertProducts((answers.getFirst().status() == 201 ? "SODA|90" : "SODA|80") + "|0|0,CHIPS|50|0|0");
+		assertThat(counts()).isEqualTo("1|1|1|1");
+	}
+
+	@Test
 	void repeatsTheAnswerWhateverHappenedAfter() {
 		var first = dispatch(KEY, body(kiosk, line(soda, 100), line(chips, 50)));
 		assertThat(first.status()).isEqualTo(201);
