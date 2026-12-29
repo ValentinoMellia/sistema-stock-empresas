@@ -228,6 +228,18 @@ class ProductListTest extends AbstractApiTest {
 		assertThat(output).doesNotContain(" ERROR ", "InvalidParameterException");
 	}
 
+	// Spring reads a dot or brackets as a part inside the field. "%5B" and "%5D" are the brackets.
+	@ParameterizedTest
+	@ValueSource(strings = { "sort.x=1", "sort%5B0%5D=1", "sort%5Bx%5D=1", "page%5B0%5D=1", "q.x=1", "published%5B0%5D=1" })
+	void ignoresAPartOfAFieldWithoutLoggingAnError(String parameter, CapturedOutput output) {
+		products(3);
+
+		var answer = list("?" + parameter);
+
+		assertThat(values(answer, "code")).containsExactly("C-1", "C-2", "C-3");
+		assertThat(output).doesNotContain(" ERROR ");
+	}
+
 	@Test
 	void acceptsTheLargestPageAndSize() {
 		products(1);
