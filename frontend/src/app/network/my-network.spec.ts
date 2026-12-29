@@ -154,7 +154,9 @@ describe('MyNetwork', () => {
     press('Sacar a Kiosco Don Pepe');
     expect(text()).toContain('Puede seguir pidiéndote.');
     press('Sacar de la red');
-    (await asked(`${MEMBERS}/2`, 'DELETE')).flush(null);
+    const request = await asked(`${MEMBERS}/2`, 'DELETE');
+    expect(paramsOf(request)).toEqual({ status: 'ACTIVE' });
+    request.flush(null);
     (await asked(MEMBERS)).flush(pageOf([LIST[1]]));
     await stable();
 
@@ -165,7 +167,9 @@ describe('MyNetwork', () => {
     const { press, asked, text, stable } = await openNetwork();
     press('Cancelar la invitación de Almacén Rosa');
     press('Cancelar invitación');
-    (await asked(`${MEMBERS}/3`, 'DELETE')).flush({ code: 'NOT_FOUND' }, MISSING);
+    const request = await asked(`${MEMBERS}/3`, 'DELETE');
+    expect(paramsOf(request)).toEqual({ status: 'INVITED' });
+    request.flush({ code: 'NOT_FOUND' }, MISSING);
     (await asked(MEMBERS)).flush(pageOf([LIST[0]]));
     await stable();
 
