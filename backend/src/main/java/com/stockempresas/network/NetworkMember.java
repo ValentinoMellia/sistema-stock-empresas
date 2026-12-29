@@ -63,8 +63,17 @@ class NetworkMember implements Persistable<NetworkMember.Key> {
 		return status;
 	}
 
+	Long networkId() {
+		return id.networkId();
+	}
+
 	Long companyId() {
 		return id.companyId();
+	}
+
+	/** Null while it is not a member. */
+	Instant since() {
+		return since;
 	}
 
 	@Override

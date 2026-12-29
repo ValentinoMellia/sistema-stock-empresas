@@ -1,6 +1,9 @@
 package com.stockempresas.network;
 
 import java.time.Clock;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -12,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockempresas.account.CompanyDirectory;
+import com.stockempresas.account.CompanyDirectory.CompanySummary;
 import com.stockempresas.account.CompanyResponse;
 import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
@@ -20,12 +24,18 @@ import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.InvalidFieldException;
 import com.stockempresas.shared.PageQuery;
 
-/** The network is always the one of the company of the session: no operation takes its id. */
+/**
+ * The operations on the own network never take its id: it is the one of the company of the session.
+ * The memberships are the rows of that company in the networks of others.
+ */
 @Service
 class NetworkService {
 
 	private static final Sort NEWEST_INVITATION_FIRST = Sort.by(Sort.Order.desc("invitedAt"),
 			Sort.Order.asc("id.companyId"));
+
+	private static final Sort NEWEST_MEMBERSHIP_FIRST = Sort.by(Sort.Order.desc("invitedAt"),
+			Sort.Order.asc("id.networkId"));
 
 	private final NetworkRepository networks;
 
@@ -124,6 +134,20 @@ class NetworkService {
 		members.delete(member);
 	}
 
+	/** Where the company is in the networks of others. It does not need to sell. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<MembershipResponse> memberships(SignedInUser user, MemberFilter filter, PageQuery page) {
+		page.refuseSort();
+		var rows = members.findAll(NetworkMemberSpecifications.matchingCompany(user.companyId(), filter),
+				PageRequest.of(page.page(), page.size(), NEWEST_MEMBERSHIP_FIRST));
+		var found = networks.findByIdIn(rows.map(NetworkMember::networkId).toList())
+			.stream()
+			.collect(Collectors.toMap(Network::id, Function.identity()));
+		var owners = directory.summariesOf(found.values().stream().map(Network::companyId).toList());
+		return rows.map(member -> membership(member, found.get(member.networkId()), owners));
+	}
+
 	/** Two invitations at once find no row, and the primary key stops the second one. */
 	private NetworkMember add(Network network, Long companyId) {
 		NetworkMember member = members.save(new NetworkMember(network.id(), companyId, clock.instant()));
@@ -134,6 +158,11 @@ class NetworkService {
 			throw translated(ex, "network_member_pkey", ErrorCode.ALREADY_INVITED);
 		}
 		return member;
+	}
+
+	private MembershipResponse membership(NetworkMember member, Network network, Map<Long, CompanySummary> owners) {
+		return new MembershipResponse(network.id(), network.name(), owners.get(network.companyId()).name(),
+				member.status(), member.since());
 	}
 
 	private Network own(SignedInUser user) {
