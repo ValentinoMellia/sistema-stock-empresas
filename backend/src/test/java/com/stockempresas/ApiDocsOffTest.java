@@ -25,6 +25,14 @@ class ApiDocsOffTest extends AbstractApiTest {
 		assertThat(browser.get(address).error()).isEqualTo("404 NOT_FOUND");
 	}
 
+	/** The jar of Swagger UI also carries the original page, which Spring Boot would serve by itself. */
+	@Test
+	void doesNotServeThePageFromItsJar() {
+		browser.signIn(EMAIL, PASSWORD);
+
+		assertThat(browser.get("/webjars/swagger-ui/5.36.0/index.html").response().statusCode()).isEqualTo(404);
+	}
+
 	@Test
 	void changesNoOtherPermission() {
 		assertThat(browser.get("/api/v1/products").error()).isEqualTo("401 SESSION_REQUIRED");
