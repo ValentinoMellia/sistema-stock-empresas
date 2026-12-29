@@ -1,19 +1,24 @@
 package com.stockempresas.product;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.account.UserDirectory;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
+import com.stockempresas.shared.InvalidFieldException;
 import com.stockempresas.shared.PageQuery;
 import com.stockempresas.shared.PageRequestFactory;
 
@@ -24,28 +29,47 @@ class ProductService {
 	private static final PageRequestFactory PAGES = new PageRequestFactory(Sort.Order.asc("name"),
 			Sort.Order.asc("code"), Sort.Order.asc("stock"), Sort.Order.asc("price").nullsLast());
 
+	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
+
 	private final ProductRepository products;
 
 	private final StockMovementRepository movements;
 
+	private final CatalogChangeRepository changes;
+
+	private final UserDirectory people;
+
+	private final ApplicationEventPublisher events;
+
 	private final Clock clock;
 
-	ProductService(ProductRepository products, StockMovementRepository movements, Clock clock) {
+	ProductService(ProductRepository products, StockMovementRepository movements, CatalogChangeRepository changes,
+			UserDirectory people, ApplicationEventPublisher events, Clock clock) {
 		this.products = products;
 		this.movements = movements;
+		this.changes = changes;
+		this.people = people;
+		this.events = events;
 		this.clock = clock;
 	}
 
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional
 	Product create(SignedInUser user, CreateProductRequest request) {
-		Product product = products.save(new Product(user.companyId(), request.code(), request.name(),
-				request.barcode(), request.initialStock()));
+		Product product = new Product(user.companyId(), request.code(), request.name(), request.barcode(),
+				request.initialStock());
+		if (request.price() != null) {
+			product.changePrice(request.price());
+		}
+		products.save(product);
 		flush();
 		// The database does not accept a movement of zero units.
 		if (product.stock() > 0) {
 			movements.save(new StockMovement(product, MovementType.INITIAL_STOCK, product.stock(), user.id(),
 					clock.instant()));
+		}
+		if (product.price() != null) {
+			events.publishEvent(CatalogChanged.price(product, null, user.id()));
 		}
 		return product;
 	}
@@ -63,20 +87,67 @@ class ProductService {
 		return products.findAll(ProductSpecifications.matching(user.companyId(), filter), PAGES.create(page));
 	}
 
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	Product edit(SignedInUser user, Long id, EditProductRequest request) {
+		Product product = lock(user, id, request.version());
+		product.edit(request.code(), request.name(), request.barcode());
+		flush();
+		return product;
+	}
+
+	/** Every change of price leaves its notice, saved by CatalogChangeListener in this transaction. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	Product changePrice(SignedInUser user, Long id, ChangePriceRequest request) {
+		Product product = lock(user, id, request.version());
+		BigDecimal oldPrice = product.price();
+		if (product.changePrice(request.price())) {
+			flush();
+			events.publishEvent(CatalogChanged.price(product, oldPrice, user.id()));
+		}
+		return product;
+	}
+
+	/** Whoever stopped selling can still stop offering, so only publishing asks for it. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	Product changePublication(SignedInUser user, Long id, ChangePublicationRequest request) {
+		if (request.published()) {
+			user.requireSelling();
+		}
+		Product product = lock(user, id, request.version());
+		if (product.changePublication(request.published())) {
+			flush();
+			events.publishEvent(CatalogChanged.publication(product, user.id()));
+		}
+		return product;
+	}
+
+	/** It has only one order, as the history of the stock. Publishing is not a change of price. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<PriceChangeResponse> priceChanges(SignedInUser user, Long id, PageQuery page) {
+		if (page.sort() != null && !page.sort().isEmpty()) {
+			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
+		}
+		Product product = find(user, id);
+		var rows = changes.findByProductIdAndCompanyIdAndType(product.id(), user.companyId(), CatalogChangeType.PRICE,
+				PageRequest.of(page.page(), page.size(), NEWEST_FIRST));
+		var names = people.namesOf(rows.map(CatalogChange::userId).toSet());
+		return rows.map(change -> PriceChangeResponse.of(change, names.get(change.userId())));
+	}
+
 	/**
 	 * The lock is the first read of the product. The version alone is not enough: a sale does not
 	 * change it, so saving a product read before the sale would bring the old stock back.
 	 */
-	@PreAuthorize("hasRole('OPERATOR')")
-	@Transactional
-	Product edit(SignedInUser user, Long id, EditProductRequest request) {
+	private Product lock(SignedInUser user, Long id, long seenVersion) {
 		Product product = products.findByIdAndCompanyIdForUpdate(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-		if (product.version() != request.version()) {
+		if (product.version() != seenVersion) {
 			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
 		}
-		product.edit(request.code(), request.name(), request.barcode());
-		flush();
 		return product;
 	}
 
