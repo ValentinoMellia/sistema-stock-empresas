@@ -33,7 +33,7 @@ export class Session {
   private readonly http = inject(HttpClient);
   private readonly current = signal<SignedInUser | null>(null);
   private readonly timedOut = signal(false);
-  private readonly noAnswer = signal(false);
+  private readonly noAnswer = signal<HttpErrorResponse | null>(null);
   private readonly newcomer = signal<SignedInUser | null>(null);
   private asking = false;
   private known?: Promise<void>;
@@ -42,7 +42,7 @@ export class Session {
   readonly user = this.current.asReadonly();
   /** The server closed the session by itself, so the sign in screen has to explain it. */
   readonly expired = this.timedOut.asReadonly();
-  /** The first question to the server failed: nobody knows yet if there is a session. */
+  /** Why the first question to the server failed: nobody knows yet if there is a session. */
   readonly unreachable = this.noAnswer.asReadonly();
   /** Somebody else signed in from another tab: what this one shows is not theirs. */
   readonly replacedBy = this.newcomer.asReadonly();
@@ -57,7 +57,7 @@ export class Session {
   }
 
   ask(): void {
-    this.noAnswer.set(false);
+    this.noAnswer.set(null);
     this.http.get<SignedInUser>(ADDRESS).subscribe({
       next: (user) => {
         this.current.set(user);
@@ -67,7 +67,7 @@ export class Session {
         if (error.status === 401) {
           this.markKnown();
         } else {
-          this.noAnswer.set(true);
+          this.noAnswer.set(error);
         }
       },
     });

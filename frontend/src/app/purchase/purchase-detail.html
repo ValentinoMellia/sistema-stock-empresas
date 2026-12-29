@@ -2,7 +2,7 @@
 @if (missing()) {
   <app-page-state kind="not-found" />
 } @else if (purchase.error()) {
-  <app-page-state kind="error" (retry)="purchase.reload()" />
+  <app-page-error [error]="purchase.error()" (retry)="purchase.reload()" />
 } @else if (!purchase.hasValue()) {
   <app-page-state kind="loading" />
 } @else {

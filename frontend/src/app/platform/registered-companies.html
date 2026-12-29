@@ -18,7 +18,7 @@
 <!-- Always there: a screen reader only announces what changes inside it. -->
 <p class="only-read" role="status">{{ nothing() }}</p>
 @if (companies.error()) {
-  <app-page-state kind="error" (retry)="companies.reload()" />
+  <app-page-error [error]="companies.error()" (retry)="companies.reload()" />
 } @else if (list(); as list) {
   @if (list.content.length) {
     <table appDataTable [attr.aria-busy]="companies.isLoading()">
@@ -36,9 +36,9 @@
         @for (company of list.content; track company.id) {
           <tr>
             <td class="title">{{ company.name }}</td>
-            <td>{{ cuitText(company.cuit) }}</td>
+            <td class="keep">{{ cuitText(company.cuit) }}</td>
             <td>{{ companyType(company.type) }}</td>
-            <td data-label="Registro">{{ whenText(company.createdAt) }}</td>
+            <td class="keep" data-label="Registro">{{ whenText(company.createdAt) }}</td>
             <td>
               @if (company.suspended) {
                 <app-chip tone="bad">Suspendida</app-chip> {{ company.suspensionReason }}

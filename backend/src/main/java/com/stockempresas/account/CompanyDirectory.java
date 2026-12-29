@@ -1,6 +1,7 @@
 package com.stockempresas.account;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -36,6 +37,14 @@ public class CompanyDirectory {
 		return companies.findSummaries(ids).stream().collect(Collectors.toMap(SummaryRow::getId,
 				row -> new CompanySummary(row.getName(), row.getType(), row.getSellsToCompanies(),
 						row.getSuspended())));
+	}
+
+	/**
+	 * The ids of the companies with that text in their name, ignoring case. The person may not know
+	 * them: use them only to filter the own data of the caller, and never put them in an answer.
+	 */
+	public List<Long> idsByName(String text) {
+		return companies.findIdsByName(text);
 	}
 
 }

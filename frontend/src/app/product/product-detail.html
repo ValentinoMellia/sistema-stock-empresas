@@ -8,7 +8,7 @@
 @if (missing()) {
   <app-page-state kind="not-found" />
 } @else if (product.error()) {
-  <app-page-state kind="error" (retry)="product.reload()" />
+  <app-page-error [error]="product.error()" (retry)="retry()" />
 } @else if (!product.hasValue()) {
   <app-page-state kind="loading" />
 } @else {
@@ -67,7 +67,7 @@
     <section>
       <h2>Movimientos de stock</h2>
       @if (movements.error()) {
-        <app-page-state kind="error" (retry)="movements.reload()" />
+        <app-page-error [error]="movements.error()" (retry)="movements.reload()" />
       } @else if (movements.hasValue()) {
         @let list = movements.value();
         @if (list.content.length) {
@@ -84,7 +84,7 @@
             <tbody>
               @for (movement of list.content; track movement.id) {
                 <tr>
-                  <td>{{ when(movement.createdAt) }}</td>
+                  <td class="keep">{{ when(movement.createdAt) }}</td>
                   <td class="title">{{ whatHappened(movement) }}</td>
                   <td>{{ movement.user }}</td>
                   <td class="number aside">
@@ -108,7 +108,7 @@
     <section>
       <h2>Precios anteriores</h2>
       @if (prices.error()) {
-        <app-page-state kind="error" (retry)="prices.reload()" />
+        <app-page-error [error]="prices.error()" (retry)="prices.reload()" />
       } @else if (prices.hasValue()) {
         @let list = prices.value();
         @if (list.content.length) {
@@ -124,7 +124,7 @@
             <tbody>
               @for (change of list.content; track change.id) {
                 <tr>
-                  <td class="title">{{ when(change.createdAt) }}</td>
+                  <td class="title keep">{{ when(change.createdAt) }}</td>
                   <td class="number" data-label="antes">
                     {{ change.oldPrice === null ? 'sin precio' : money(change.oldPrice) }}
                   </td>

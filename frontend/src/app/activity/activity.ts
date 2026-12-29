@@ -12,7 +12,7 @@ import { DataTable } from '../ui/data-table';
 import { Field } from '../ui/field';
 import { ListPage, filterList, nothingIn, oneOf, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { Option, Select } from '../ui/select';
 import { Done, TYPES, TYPE_NAMES, TYPE_OPTIONS, whatOf, whoOf } from './activity.model';
 import { dayOf, daysProblem, endOf, isDay, startOf } from './days';
@@ -23,7 +23,18 @@ const dayOrNothing = (value: string | undefined) => (isDay(value ?? '') ? value!
 /** Who did what. For a supervisor or an administrator. It does not measure anybody. */
 @Component({
   selector: 'app-activity',
-  imports: [Banner, Button, Chip, DataTable, Field, PageState, Pager, RouterLink, Select],
+  imports: [
+    Banner,
+    Button,
+    Chip,
+    DataTable,
+    Field,
+    PageError,
+    PageState,
+    Pager,
+    RouterLink,
+    Select,
+  ],
   templateUrl: './activity.html',
   styleUrls: ['../ui/list.css', './activity.css'],
 })

@@ -13,7 +13,7 @@ import { DataTable } from '../ui/data-table';
 import { ListActions } from '../ui/list-actions';
 import { ListPage, filterList, nothingIn, oneOf, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 import { Option, Select } from '../ui/select';
 import { TakeFocus } from '../ui/take-focus';
@@ -38,7 +38,18 @@ const STATUS_OPTIONS: Option[] = [
 @Component({
   selector: 'app-registered-companies',
   imports: [
-    ...[ActionDialog, Banner, Button, Chip, DataTable, PageState, Pager, RouterLink, SearchBox],
+    ...[
+      ActionDialog,
+      Banner,
+      Button,
+      Chip,
+      DataTable,
+      PageError,
+      PageState,
+      Pager,
+      RouterLink,
+      SearchBox,
+    ],
     ...[Select, TakeFocus],
   ],
   templateUrl: './registered-companies.html',

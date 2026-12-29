@@ -35,6 +35,17 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-no-reply@stockempresas.example}
       MAIL_STARTTLS: ${MAIL_STARTTLS-false}
+      WEB_URL: ${WEB_URL:-http://localhost:8081}
+      # nginx is in front, so the backend takes the address of each person from its X-Forwarded-For. Only the
+      # web has to set that header, with the address it sees. Without Compose the header is ignored.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # Here Docker shows everyone on this computer with the same address, so the limits per address are
+      # higher than the ones of the application. The limit per person does not change.
+      RATE_LIMIT_SIGN_IN: ${RATE_LIMIT_SIGN_IN:-60}
+      RATE_LIMIT_REGISTRATION: ${RATE_LIMIT_REGISTRATION:-50}
+      RATE_LIMIT_CODES: ${RATE_LIMIT_CODES:-60}
+    # Only for this computer. On a public server this port must not be published: whoever reaches it without
+    # going through nginx can claim any address in X-Forwarded-For.
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

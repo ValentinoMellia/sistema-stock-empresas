@@ -11,14 +11,24 @@ import { DataTable } from '../ui/data-table';
 import { ListActions } from '../ui/list-actions';
 import { ListPage, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { TakeFocus } from '../ui/take-focus';
 import { Membership } from './network.model';
 
 /** The networks of others that this company joined. Only for its administrator. */
 @Component({
   selector: 'app-my-networks',
-  imports: [ActionDialog, Back, Banner, DataTable, PageState, Pager, RouterLink, TakeFocus],
+  imports: [
+    ActionDialog,
+    Back,
+    Banner,
+    DataTable,
+    PageError,
+    PageState,
+    Pager,
+    RouterLink,
+    TakeFocus,
+  ],
   template: `
     <a appBack routerLink="/news">Novedades</a>
     <h1>Redes en las que estás</h1>
@@ -29,7 +39,7 @@ import { Membership } from './network.model';
       <app-banner appTakeFocus tone="warn" [heading]="warning" />
     }
     @if (memberships.error()) {
-      <app-page-state kind="error" (retry)="memberships.reload()" />
+      <app-page-error [error]="memberships.error()" (retry)="memberships.reload()" />
     } @else if (list(); as list) {
       @if (list.content.length) {
         <table appDataTable [attr.aria-busy]="memberships.isLoading()">
@@ -46,7 +56,9 @@ import { Membership } from './network.model';
               <tr>
                 <td class="title">{{ membership.company }}</td>
                 <td>{{ membership.network }}</td>
-                <td data-label="Desde">{{ membership.since && when(membership.since) }}</td>
+                <td class="keep" data-label="Desde">
+                  {{ membership.since && when(membership.since) }}
+                </td>
                 <td class="aside">
                   <button
                     type="button"

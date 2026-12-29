@@ -1,5 +1,7 @@
 package com.stockempresas.product;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -39,5 +41,25 @@ interface ProductRepository extends Repository<Product, Long> {
 	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
 	@Query("select p from Product p where p.id = :id and p.companyId = :companyId")
 	Optional<Product> findByIdAndCompanyIdForUpdate(Long id, Long companyId);
+
+	/**
+	 * The same for many products. The order is what matters: whoever locks many goes through here, so
+	 * two operations with the same products wait for each other and never get stuck.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("select p from Product p where p.companyId = :companyId and p.id in :ids order by p.id")
+	List<Product> findAllByIdAndCompanyIdForUpdate(Collection<Long> ids, Long companyId);
+
+	@Query("select p.barcode as barcode, p.name as name from Product p where p.companyId = :companyId and p.barcode in :barcodes")
+	List<NameRow> findNames(Long companyId, Collection<String> barcodes);
+
+	interface NameRow {
+
+		String getBarcode();
+
+		String getName();
+
+	}
 
 }

@@ -60,6 +60,25 @@ class CompanyDirectoryTest extends AbstractApiTest {
 		assertThat(queries(List.of())).isZero();
 	}
 
+	@Test
+	void findsTheIdsByAPartOfTheNameSuspendedOnesIncluded() {
+		Long north = insertCompany("Kiosco Norte", "30111111111");
+		Long south = insertCompany("KIOSCO Sur", "30222222222");
+		jdbc.update("UPDATE company SET suspended_at = now(), suspension_reason = 'Falta de pago' WHERE id = ?", south);
+
+		assertThat(directory.idsByName("kiosco")).containsExactlyInAnyOrder(north, south);
+		assertThat(directory.idsByName("o Nor")).containsExactly(north);
+		assertThat(directory.idsByName("Almacén")).isEmpty();
+	}
+
+	@Test
+	void searchesTheWildcardsAsText() {
+		Long off = insertCompany("100% Fresco_SA", "30111111111");
+
+		assertThat(directory.idsByName("%")).containsExactly(off);
+		assertThat(directory.idsByName("_")).containsExactly(off);
+	}
+
 	/** The statements that Hibernate prepares to answer for these ids. */
 	private long queries(List<Long> ids) {
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();

@@ -54,7 +54,7 @@
     </app-banner>
   }
   @if (activity.error()) {
-    <app-page-state kind="error" (retry)="retry()" />
+    <app-page-error [error]="activity.error()" (retry)="retry()" />
   } @else if (list(); as list) {
     @if (list.content.length) {
       <table appDataTable [attr.aria-busy]="activity.isLoading()">
@@ -70,7 +70,7 @@
         <tbody>
           @for (done of list.content; track done.type + done.id) {
             <tr>
-              <td>{{ when(done.createdAt) }}</td>
+              <td class="keep">{{ when(done.createdAt) }}</td>
               <td>{{ whoOf(done) }}</td>
               <td>
                 <app-chip>{{ types[done.type].one }}</app-chip>

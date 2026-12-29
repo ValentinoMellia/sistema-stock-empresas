@@ -32,7 +32,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { barcodeProblem } from './barcode';
 import { priceProblem } from './price';
 import { Product } from './product.model';
@@ -51,7 +51,18 @@ const toForm = (product?: Product) => ({
 /** Creates a product, or edits the one of the address. */
 @Component({
   selector: 'app-product-form',
-  imports: [ActionBar, Back, Banner, Button, Field, FormField, FormRoot, PageState, RouterLink],
+  imports: [
+    ActionBar,
+    Back,
+    Banner,
+    Button,
+    Field,
+    FormField,
+    FormRoot,
+    PageError,
+    PageState,
+    RouterLink,
+  ],
   templateUrl: './product-form.html',
   styleUrl: './product-form.css',
 })
@@ -83,7 +94,8 @@ export class ProductForm {
       required(product.name, { message: 'Escribí el nombre.' });
       maxLength(product.name, 160, { message: 'Puede tener hasta 160 caracteres.' });
       validate(product.barcode, ({ value }) => {
-        const message = value().trim() && barcodeProblem(value().trim());
+        const text = value().trim();
+        const message = text ? barcodeProblem(text) : 'Falta el código de barras';
         return message ? { kind: 'barcode', message } : undefined;
       });
       validate(product.initialStock, ({ value }) => {
@@ -131,7 +143,7 @@ export class ProductForm {
       return undefined;
     }
     const { initialStock, price, ...rest } = this.productForm().value();
-    const product = { ...rest, barcode: rest.barcode.trim() || null };
+    const product = { ...rest, barcode: rest.barcode.trim() };
     this.error.set('');
     try {
       const saved = await firstValueFrom(
