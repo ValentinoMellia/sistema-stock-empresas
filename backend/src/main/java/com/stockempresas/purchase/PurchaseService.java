@@ -117,6 +117,29 @@ class PurchaseService {
 	}
 
 	/**
+	 * The supplier offers less than what was asked. It is reserved now, so nobody sells it while the buyer answers.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void adjust(SignedInUser user, Long id, AdjustRequest request) {
+		var purchase = lockFor(PurchaseAction.ADJUST, user, id, request.version());
+		var asked = lines.findByPurchaseIdOrderById(purchase.id());
+		var offer = request.offerFor(asked);
+		asked.forEach(line -> line.accept(offer.get(line.productId())));
+		move(user, purchase, purchase.status().state().afterAdjust());
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.ADJUSTED, user.id(), clock.instant()));
+	}
+
+	/** The buyer agrees with what was offered, which is reserved since then. It does not have to sell to others. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void confirmAdjustment(SignedInUser user, Long id, SeenVersionRequest request) {
+		var purchase = lockFor(PurchaseAction.CONFIRM_ADJUSTMENT, user, id, request.version());
+		move(user, purchase, purchase.status().state().afterConfirmAdjustment());
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.ADJUSTMENT_CONFIRMED, user.id(), clock.instant()));
+	}
+
+	/**
 	 * The only place that changes the status, so what is reserved always follows it: the units are kept apart when
 	 * the purchase starts to need them, and only then. What was accepted must be in the lines already.
 	 */
@@ -124,6 +147,7 @@ class PurchaseService {
 		if (next.state().reserves() && !purchase.status().state().reserves()) {
 			stock.reserve(user, lines.findByPurchaseIdOrderById(purchase.id())
 				.stream()
+				.filter(line -> line.acceptedQuantity() > 0)
 				.map(line -> new DispatchItem(line.productId(), line.acceptedQuantity()))
 				.toList());
 		}

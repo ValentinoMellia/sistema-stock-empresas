@@ -4,7 +4,7 @@ package com.stockempresas.purchase;
 class SentState extends PurchaseState {
 
 	SentState() {
-		super(PurchaseAction.ACCEPT, PurchaseAction.REJECT);
+		super(PurchaseAction.ACCEPT, PurchaseAction.REJECT, PurchaseAction.ADJUST);
 	}
 
 	@Override
@@ -15,6 +15,11 @@ class SentState extends PurchaseState {
 	@Override
 	PurchaseStatus afterReject() {
 		return PurchaseStatus.REJECTED;
+	}
+
+	@Override
+	PurchaseStatus afterAdjust() {
+		return PurchaseStatus.ADJUSTED;
 	}
 
 }

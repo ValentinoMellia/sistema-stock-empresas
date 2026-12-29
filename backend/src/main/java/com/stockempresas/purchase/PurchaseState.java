@@ -49,6 +49,16 @@ abstract class PurchaseState {
 		throw refused();
 	}
 
+	/** Where the purchase goes once its supplier offers less. */
+	PurchaseStatus afterAdjust() {
+		throw refused();
+	}
+
+	/** Where the purchase goes once its buyer agrees with what was offered. */
+	PurchaseStatus afterConfirmAdjustment() {
+		throw refused();
+	}
+
 	private BusinessException refused() {
 		return new BusinessException(ErrorCode.INVALID_STATUS);
 	}

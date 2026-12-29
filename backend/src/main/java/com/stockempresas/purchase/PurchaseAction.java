@@ -6,7 +6,8 @@ package com.stockempresas.purchase;
  */
 enum PurchaseAction {
 
-	ACCEPT("accept", PurchaseSide.SOLD, true), REJECT("reject", PurchaseSide.SOLD, true);
+	ACCEPT("accept", PurchaseSide.SOLD, true), REJECT("reject", PurchaseSide.SOLD, true),
+	ADJUST("adjust", PurchaseSide.SOLD, true), CONFIRM_ADJUSTMENT("confirm-adjustment", PurchaseSide.BOUGHT, false);
 
 	private final String code;
 

@@ -20,9 +20,11 @@ class PurchaseStateTest {
 
 		state.require(PurchaseAction.ACCEPT);
 		state.require(PurchaseAction.REJECT);
+		state.require(PurchaseAction.ADJUST);
 		assertThat(state.afterAccept()).isEqualTo(PurchaseStatus.ACCEPTED);
 		assertThat(state.afterReject()).isEqualTo(PurchaseStatus.REJECTED);
-		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).containsExactly("accept", "reject");
+		assertThat(state.afterAdjust()).isEqualTo(PurchaseStatus.ADJUSTED);
+		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).containsExactly("accept", "adjust", "reject");
 		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).isEmpty();
 	}
 
@@ -40,7 +42,30 @@ class PurchaseStateTest {
 		assertRefused(state::afterAccept);
 		assertRefused(() -> state.require(PurchaseAction.REJECT));
 		assertRefused(state::afterReject);
+		assertRefused(() -> state.require(PurchaseAction.ADJUST));
+		assertRefused(state::afterAdjust);
 		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).isEmpty();
+	}
+
+	// The buyer does not have to sell to others.
+	@Test
+	void confirmsAnAdjustmentOnlyFromTheSideThatBuys() {
+		var state = PurchaseStatus.ADJUSTED.state();
+
+		state.require(PurchaseAction.CONFIRM_ADJUSTMENT);
+		assertThat(state.afterConfirmAdjustment()).isEqualTo(PurchaseStatus.ACCEPTED);
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, false)).containsExactly("confirm-adjustment");
+		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).isEmpty();
+	}
+
+	@ParameterizedTest
+	@EnumSource(mode = Mode.EXCLUDE, names = "ADJUSTED")
+	void confirmsNothingElse(PurchaseStatus status) {
+		var state = status.state();
+
+		assertRefused(() -> state.require(PurchaseAction.CONFIRM_ADJUSTMENT));
+		assertRefused(state::afterConfirmAdjustment);
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).isEmpty();
 	}
 
 	@ParameterizedTest

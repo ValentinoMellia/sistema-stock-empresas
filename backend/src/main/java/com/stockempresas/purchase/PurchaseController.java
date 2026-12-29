@@ -68,4 +68,18 @@ class PurchaseController {
 		return queries.find(user, id);
 	}
 
+	@PostMapping("/{id}/adjust")
+	PurchaseDetail adjust(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Validated(PurchaseRequest.InOrder.class) @RequestBody AdjustRequest request) {
+		service.adjust(user, id, request);
+		return queries.find(user, id);
+	}
+
+	@PostMapping("/{id}/confirm-adjustment")
+	PurchaseDetail confirmAdjustment(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody SeenVersionRequest request) {
+		service.confirmAdjustment(user, id, request);
+		return queries.find(user, id);
+	}
+
 }
