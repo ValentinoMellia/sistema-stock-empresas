@@ -23,6 +23,9 @@ import tools.jackson.databind.json.JsonMapper;
 @TestPropertySource(properties = "API_DOCS=true")
 class ApiSpecificationTest extends AbstractApiTest {
 
+	/** AbstractAccountTest declares controllers to try permissions, and every context finds them. */
+	private static final String OF_THE_TESTS = " /test/";
+
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
 	private RequestMappingHandlerMapping mappings;
@@ -43,6 +46,8 @@ class ApiSpecificationTest extends AbstractApiTest {
 					.getPatternValues().forEach(path -> mapped.add(method.name() + " " + path)));
 			}
 		});
+
+		mapped.removeIf(operation -> operation.contains(OF_THE_TESTS));
 
 		assertThat(operations().keySet()).isNotEmpty().containsExactlyElementsOf(mapped);
 	}
@@ -114,11 +119,32 @@ class ApiSpecificationTest extends AbstractApiTest {
 		});
 	}
 
+	/** ShipmentController is documented apart. */
+	@Test
+	void documentsEveryOperationOfAccountNetworkAndProduct() {
+		var documented = operations().entrySet()
+			.stream()
+			.filter(operation -> !operation.getKey().contains("/api/v1/shipments"))
+			.toList();
+		var tags = new TreeMap<String, String>();
+		specification.path("tags").forEach(tag -> tags.put(tag.path("name").asString(),
+				tag.path("description").asString("")));
+
+		assertThat(documented).isNotEmpty().allSatisfy(operation -> {
+			assertThat(operation.getValue().path("summary").asString("")).as(operation.getKey()).isNotBlank();
+			assertThat(operation.getValue().path("description").asString("")).as(operation.getKey())
+				.contains("Quién puede:");
+			var tag = operation.getValue().at("/tags/0").asString();
+			assertThat(tags.get(tag)).as("tag %s of %s", tag, operation.getKey()).isNotBlank();
+		});
+	}
+
 	/** Each operation by its method and path, such as "GET /api/v1/products". */
 	private Map<String, JsonNode> operations() {
 		var operations = new TreeMap<String, JsonNode>();
 		specification.path("paths").properties().forEach(path -> path.getValue().properties().forEach(
 				method -> operations.put(method.getKey().toUpperCase() + " " + path.getKey(), method.getValue())));
+		operations.keySet().removeIf(operation -> operation.contains(OF_THE_TESTS));
 		return operations;
 	}
 

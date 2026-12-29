@@ -13,10 +13,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.PageQuery;
 
 /** What changed in what the suppliers of the company of the session offer. */
+@Tag(name = "Novedades", description = "Los cambios en lo que ofrecen mis proveedores.")
 @RestController
 @RequestMapping("/api/v1/news")
 class NewsController {
@@ -27,12 +31,17 @@ class NewsController {
 		this.news = news;
 	}
 
+	@Operation(summary = "Listar novedades",
+			description = "Productos y precios que cambiaron, con cuáles son nuevas. Quién puede: operador, "
+				+ "supervisor o administrador.")
 	@GetMapping
 	PagedModel<NewsResponse> list(@AuthenticationPrincipal SignedInUser user,
 			@RequestParam(required = false) Long networkId, @Valid PageQuery page) {
 		return new PagedModel<>(news.list(user, networkId, page));
 	}
 
+	@Operation(summary = "Marcar como vistas",
+			description = "Todo hasta lastSeenId queda visto. Quién puede: operador, supervisor o administrador.")
 	@PutMapping("/seen")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void markSeen(@AuthenticationPrincipal SignedInUser user, @Valid @RequestBody SeenNewsRequest request) {

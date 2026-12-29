@@ -14,10 +14,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.PageQuery;
 
+@Tag(name = "Stock", description = "Entradas, salidas, correcciones e historial de un producto.")
 @RestController
 @RequestMapping("/api/v1/products/{id}")
 class StockMovementController {
@@ -32,6 +36,8 @@ class StockMovementController {
 	 * The person is part of the key: whoever repeats it only gets a movement of their own, and
 	 * that is why the name can come from the session.
 	 */
+	@Operation(summary = "Registrar una entrada o salida",
+			description = "No puede salir más que lo disponible. Quién puede: operador, supervisor o administrador.")
 	@PostMapping("/movements")
 	@ResponseStatus(HttpStatus.CREATED)
 	MovementResponse register(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
@@ -41,12 +47,17 @@ class StockMovementController {
 		return MovementResponse.of(stock.register(user, id, idempotencyKey, request), user.name());
 	}
 
+	@Operation(summary = "Ver los movimientos",
+			description = "Del más nuevo al más viejo: qué cambió, quién y cuándo. Quién puede: operador, "
+				+ "supervisor o administrador.")
 	@GetMapping("/movements")
 	PagedModel<MovementResponse> history(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Valid PageQuery page) {
 		return new PagedModel<>(stock.history(user, id, page));
 	}
 
+	@Operation(summary = "Corregir el stock",
+			description = "Deja el stock en un valor contado a mano. Quién puede: supervisor o administrador.")
 	@PostMapping("/corrections")
 	@ResponseStatus(HttpStatus.CREATED)
 	MovementResponse correct(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,

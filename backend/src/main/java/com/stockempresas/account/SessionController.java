@@ -22,9 +22,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.SessionAttribute;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.stockempresas.account.AuthService.SignInResult;
 
 /** Sign in, who am I and sign out. Spring only does the session steps by itself with its own login form. */
+@Tag(name = "Sesión", description = "Ingreso, salida y verificación en dos pasos.")
 @RestController
 @RequestMapping("/api/v1/session")
 class SessionController {
@@ -43,6 +47,9 @@ class SessionController {
 		this.csrfTokens = csrfTokens;
 	}
 
+	@Operation(summary = "Ingresar",
+			description = "Con mail y contraseña. Si la persona tiene dos pasos contesta codeRequired y todavía no "
+				+ "hay sesión. Quién puede: cualquiera, sin ingresar.")
 	@PostMapping
 	SignInResponse signIn(@Valid @RequestBody SignInRequest credentials, HttpServletRequest request,
 			HttpServletResponse response) {
@@ -56,6 +63,9 @@ class SessionController {
 		return openSession(result.user(), request, response);
 	}
 
+	@Operation(summary = "Terminar el ingreso con el código",
+			description = "Segundo paso, con el código que llegó por mail. Quién puede: quien ya puso bien su "
+				+ "contraseña.")
 	@PostMapping("/code")
 	SessionResponse finishSignIn(@Valid @RequestBody SignInCodeRequest answer,
 			@SessionAttribute(name = PENDING, required = false) PendingSignIn pending, HttpServletRequest request,
@@ -63,6 +73,8 @@ class SessionController {
 		return openSession(auth.finishSignIn(pending, answer.code()), request, response);
 	}
 
+	@Operation(summary = "Reenviar el código de ingreso",
+			description = "Manda otro código para el segundo paso. Quién puede: quien ya puso bien su contraseña.")
 	@PostMapping("/code/resend")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void resendCode(@SessionAttribute(name = PENDING, required = false) PendingSignIn pending,
@@ -71,17 +83,24 @@ class SessionController {
 		request.getSession().setAttribute(PENDING, renewed);
 	}
 
+	@Operation(summary = "Ver quién ingresó",
+			description = "Nombre, rol y empresa de la sesión. Quién puede: cualquiera que haya ingresado.")
 	@GetMapping
 	SessionResponse whoAmI(@AuthenticationPrincipal SignedInUser user) {
 		return SessionResponse.of(user);
 	}
 
+	@Operation(summary = "Salir",
+			description = "Cierra la sesión. Quién puede: cualquiera que haya ingresado.")
 	@DeleteMapping
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void signOut(HttpServletRequest request, HttpServletResponse response) {
 		closeSession(request, response);
 	}
 
+	@Operation(summary = "Prender o apagar los dos pasos",
+			description = "Para apagarlos también hay que mandar la contraseña. Quién puede: cualquiera que haya "
+				+ "ingresado.")
 	@PutMapping("/two-factor")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void changeTwoFactor(@AuthenticationPrincipal SignedInUser user, @RequestBody TwoFactorRequest request) {
