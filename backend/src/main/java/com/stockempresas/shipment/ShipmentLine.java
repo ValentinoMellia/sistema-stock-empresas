@@ -56,6 +56,10 @@ class ShipmentLine {
 		return id;
 	}
 
+	Long shipmentId() {
+		return shipmentId;
+	}
+
 	String name() {
 		return name;
 	}

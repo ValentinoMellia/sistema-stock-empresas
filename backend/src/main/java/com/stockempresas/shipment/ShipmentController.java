@@ -1,8 +1,12 @@
 package com.stockempresas.shipment;
 
+import jakarta.validation.Valid;
+
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -12,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.IdempotencyKey;
+import com.stockempresas.shared.PageQuery;
 
 @RestController
 @RequestMapping("/api/v1/shipments")
@@ -19,8 +24,17 @@ class ShipmentController {
 
 	private final ShipmentDispatch shipments;
 
-	ShipmentController(ShipmentDispatch shipments) {
+	private final ShipmentQueryService queries;
+
+	ShipmentController(ShipmentDispatch shipments, ShipmentQueryService queries) {
 		this.shipments = shipments;
+		this.queries = queries;
+	}
+
+	@GetMapping
+	PagedModel<ShipmentSummary> list(@AuthenticationPrincipal SignedInUser user, @Valid ShipmentFilter filter,
+			@Valid PageQuery page) {
+		return new PagedModel<>(queries.list(user, filter, page));
 	}
 
 	@PostMapping
