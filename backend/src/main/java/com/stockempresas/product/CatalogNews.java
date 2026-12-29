@@ -45,4 +45,9 @@ public class CatalogNews {
 		return changes.lastIdOf(companyId);
 	}
 
+	/** The id of the last notice of any company, or 0 if there is none. */
+	public long lastId() {
+		return changes.lastId();
+	}
+
 }

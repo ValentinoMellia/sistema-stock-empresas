@@ -66,6 +66,21 @@ class NewsService {
 		});
 	}
 
+	/**
+	 * Only the networks whose notices are shown today: what nobody could see stays new. It never passes
+	 * the last notice that exists, so a huge number cannot hide the next ones.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	void markSeen(SignedInUser user, SeenNewsRequest request) {
+		var networkIds = shown(seenByNetwork(user)).values().stream().map(Supplier::networkId).toList();
+		if (networkIds.isEmpty()) {
+			return;
+		}
+		members.markSeen(user.companyId(), networkIds, MemberStatus.ACTIVE,
+				Math.min(request.lastSeenId(), news.lastId()));
+	}
+
 	/** The last notice seen in each network where the company is a member. */
 	private Map<Long, Long> seenByNetwork(SignedInUser user) {
 		return members.findSeen(user.companyId(), MemberStatus.ACTIVE)

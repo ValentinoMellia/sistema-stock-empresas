@@ -21,4 +21,7 @@ interface CatalogChangeRepository extends Repository<CatalogChange, Long> {
 	@Query("select coalesce(max(c.id), 0) from CatalogChange c where c.companyId = :companyId")
 	long lastIdOf(Long companyId);
 
+	@Query("select coalesce(max(c.id), 0) from CatalogChange c")
+	long lastId();
+
 }

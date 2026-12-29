@@ -206,6 +206,132 @@ class NewsTest extends AbstractNetworkTest {
 		assertThat(queries(50)).isEqualTo(one);
 	}
 
+	@Test
+	void stopsBeingNewForTheWholeCompanyAndOnlyForIt() {
+		offer("Agua");
+		Long other = insertKiosk("Kiosco Sur", "30222222222");
+		insertMember(other, "ACTIVE");
+		var stranger = new Browser(port);
+		assertThat(stranger.signIn("30222222222@prueba.example", PASSWORD).status()).isEqualTo(200);
+		var colleague = signedIn(kioskId, "pablo@prueba.example", "OPERATOR");
+
+		var answer = markSeen(kiosk, lastNotice());
+
+		assertThat(answer.status()).isEqualTo(204);
+		assertThat(answer.response().body()).isEmpty();
+		assertThat(content(colleague.get(NEWS))).extracting(row -> row.get("isNew")).containsExactly(false);
+		assertThat(content(stranger.get(NEWS))).extracting(row -> row.get("isNew")).containsExactly(true);
+		assertThat(lastSeen(network, kioskId)).isEqualTo(lastNotice());
+		assertThat(lastSeen(network, other)).isZero();
+	}
+
+	@Test
+	void neverGoesBack() {
+		offer("Agua");
+		long first = lastNotice();
+		offer("Soda");
+		markSeen(kiosk, lastNotice());
+
+		assertThat(markSeen(kiosk, first).status()).isEqualTo(204);
+
+		assertThat(lastSeen(network, kioskId)).isEqualTo(lastNotice()).isGreaterThan(first);
+	}
+
+	@Test
+	void stopsAtTheLastNoticeThatExistsSoThatTheNextOneIsNew() {
+		offer("Agua");
+
+		assertThat(markSeen(kiosk, Long.MAX_VALUE).status()).isEqualTo(204);
+		assertThat(lastSeen(network, kioskId)).isEqualTo(lastNotice());
+		offer("Soda");
+
+		assertThat(content(kiosk.get(NEWS))).extracting(row -> row.get("isNew")).containsExactly(true, false);
+	}
+
+	// Both wait for the row and each one compares with what the other one left.
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void keepsTheGreatestWhenTwoPeopleMarkAtOnce(boolean greaterFirst) {
+		offer("Agua");
+		long low = lastNotice();
+		offer("Soda");
+		long high = lastNotice();
+		var colleague = signedIn(kioskId, "pablo@prueba.example", "OPERATOR");
+
+		var answers = overlapping("SELECT company_id FROM network_member FOR UPDATE",
+				() -> markSeen(kiosk, greaterFirst ? high : low),
+				() -> markSeen(colleague, greaterFirst ? low : high));
+
+		assertThat(answers).extracting(Answer::status).containsExactly(204, 204);
+		assertThat(lastSeen(network, kioskId)).isEqualTo(high);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "sells_to_companies = false",
+			"suspended_at = now(), suspension_reason = 'Falta de pago'" })
+	void leavesAsItWasTheNetworkThatIsNotShown(String change) {
+		Long other = supplier("Mayorista Sur", "30222222222");
+		insertNotice(other, "Yerba");
+		offer("Agua");
+		jdbc.update("UPDATE company SET " + change + " WHERE id = ?", other);
+
+		assertThat(markSeen(kiosk, Long.MAX_VALUE).status()).isEqualTo(204);
+		jdbc.update("UPDATE company SET sells_to_companies = true, suspended_at = null, suspension_reason = null "
+				+ "WHERE id = ?", other);
+
+		assertThat(content(kiosk.get(NEWS))).extracting(row -> row.get("product") + " " + row.get("isNew"))
+			.containsExactlyInAnyOrder("Agua false", "Yerba true");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "INVITED", "REJECTED", "LEFT" })
+	void marksNothingWhereTheCompanyIsNotAMember(String status) {
+		offer("Agua");
+		jdbc.update("DELETE FROM network_member");
+		insertMember(kioskId, status);
+
+		assertThat(markSeen(kiosk, lastNotice()).status()).isEqualTo(204);
+
+		assertThat(lastSeen(network, kioskId)).isZero();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{}", "{\"lastSeenId\":null}", "{\"lastSeenId\":-1}" })
+	void asksForTheLastNoticeSeen(String json) {
+		var answer = kiosk.send("PUT", NEWS + "/seen", json);
+
+		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+		assertThat(answer.body().get("errors")).asList().singleElement().extracting("field").isEqualTo("lastSeenId");
+		assertThat(lastSeen(network, kioskId)).isZero();
+	}
+
+	@Test
+	void marksOnlyWithASessionOfACompanyAndTheCsrfToken() {
+		offer("Agua");
+		var platform = signedIn(null, "platform@prueba.example", "PLATFORM_ADMIN");
+		var anonymous = new Browser(port);
+		anonymous.get("/api/v1/session");
+
+		assertThat(markSeen(platform, lastNotice()).error()).isEqualTo("403 NOT_ALLOWED");
+		assertThat(markSeen(anonymous, lastNotice()).error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(kiosk.sendWithoutCsrf("PUT", NEWS + "/seen", "{\"lastSeenId\":1}").error())
+			.isEqualTo("403 INVALID_CSRF");
+		assertThat(lastSeen(network, kioskId)).isZero();
+	}
+
+	private Answer markSeen(Browser who, long lastSeenId) {
+		return who.send("PUT", NEWS + "/seen", "{\"lastSeenId\":" + lastSeenId + "}");
+	}
+
+	private long lastNotice() {
+		return jdbc.queryForObject("SELECT max(id) FROM catalog_change", Long.class);
+	}
+
+	private long lastSeen(Long network, Long company) {
+		return jdbc.queryForObject("SELECT last_seen_id FROM network_member WHERE network_id = ? AND company_id = ?",
+				Long.class, network, company);
+	}
+
 	/** Another company that sells, with its network, where the kiosk is a member. */
 	private Long supplier(String name, String cuit) {
 		Long company = insertCompany(name, cuit);
