@@ -6,7 +6,7 @@ import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-/** The query of {@link CompanyDirectory}. It does not leave the suspended companies out. */
+/** The queries of {@link CompanyDirectory}. They do not leave the suspended companies out. */
 interface CompanySummaryRepository extends Repository<Company, Long> {
 
 	/** Only the data that is shown, and all of it in one query. */
@@ -14,6 +14,10 @@ interface CompanySummaryRepository extends Repository<Company, Long> {
 			select c.id as id, c.name as name, c.type as type, c.sellsToCompanies as sellsToCompanies
 			from Company c where c.id in :ids""")
 	List<SummaryRow> findSummaries(Collection<Long> ids);
+
+	/** locate has no wildcards, so "%" and "_" are searched as they are. */
+	@Query("select c.id from Company c where locate(lower(:text), lower(c.name)) > 0")
+	List<Long> findIdsByName(String text);
 
 	interface SummaryRow {
 
