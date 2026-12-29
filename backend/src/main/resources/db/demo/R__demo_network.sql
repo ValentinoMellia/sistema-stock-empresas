@@ -1,5 +1,6 @@
 -- Demo data: the notice network of the distributor, with the kiosk as a member. The grocery stays
 -- out, so there is someone to invite. Runs after R__demo_data.sql (Flyway orders them by name).
+-- On a new database it runs before R__demo_products.sql, so the example notices show as new.
 
 WITH created AS (
   INSERT INTO network (company_id, name)
