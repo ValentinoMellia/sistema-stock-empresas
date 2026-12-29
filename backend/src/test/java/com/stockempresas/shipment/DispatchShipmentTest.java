@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -177,6 +178,23 @@ class DispatchShipmentTest extends AbstractApiTest {
 		assertThat(second.response().body()).isEqualTo(first.response().body());
 		assertProducts("SODA|0|0|0,CHIPS|0|0|0");
 		assertThat(counts()).isEqualTo("1|2|1|2");
+	}
+
+	// The clock of a server has more digits than the database: the first answer must not have them.
+	@Test
+	void repeatsTheSameDateWithTheClockOfAServer() {
+		Duration digits = Duration.ofNanos(123_456_789);
+		clock.advance(digits);
+		try {
+			var first = dispatch(KEY, tenAndFive());
+			assertThat(first.status()).isEqualTo(201);
+
+			assertThat(dispatch(KEY, tenAndFive()).body()).isEqualTo(first.body());
+			assertOneShipment();
+		}
+		finally {
+			clock.advance(digits.negated());
+		}
 	}
 
 	@Test
@@ -390,6 +408,18 @@ class DispatchShipmentTest extends AbstractApiTest {
 		assertThat(dispatch(KEY, tenAndFive()).body()).isEqualTo(first.body());
 		assertThat(rows("SELECT concat_ws('|', name, barcode, unit_price) FROM shipment_line WHERE origin_product_id = " + soda))
 			.containsExactly("Gaseosa|2000000000015|1500.00");
+	}
+
+	// The price changes while the shipment waits for the product, and that is the one it has to copy.
+	@Test
+	void copiesThePriceThatTheProductHasOnceItIsLocked() {
+		var answer = overlapping("UPDATE product SET price = 1600 WHERE id = " + soda, () -> dispatch(KEY, tenAndFive()))
+			.getFirst();
+
+		assertThat(answer.status()).isEqualTo(201);
+		assertThat(lines(answer).getFirst()).containsEntry("unitPrice", 1600.0);
+		assertThat(rows("SELECT unit_price::text FROM shipment_line ORDER BY origin_product_id"))
+			.containsExactly("1600.00", "700.00");
 	}
 
 	// The edition was opened before the shipment, with version 0, and is saved after it.
