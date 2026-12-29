@@ -8,7 +8,7 @@ import {
   required,
 } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { apiErrorOf } from '../core/api-error.model';
+import { apiErrorOf, minutesToWait } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { Session } from '../core/session';
@@ -16,7 +16,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
-import { Arrival } from './enter-code';
+import { Arrival, TOO_LATE } from './enter-code';
 
 @Component({
   selector: 'app-sign-in',
@@ -25,12 +25,26 @@ import { Arrival } from './enter-code';
     <main>
       <a routerLink="/">Pedidos y stock</a>
       <h1>Ingresar</h1>
-      @if (blocked()) {
+      @if (wait(); as minutes) {
+        <app-banner
+          tone="bad"
+          [heading]="
+            'Podés volver a ingresar en ' + minutes + (minutes === 1 ? ' minuto.' : ' minutos.')
+          "
+        >
+          Pasa después de varios intentos, o si te mandamos un código hace muy poco.
+        </app-banner>
+      } @else if (blocked()) {
         <app-banner tone="bad" heading="Probaste muchas veces.">
           Esperá unos minutos y volvé a intentar.
         </app-banner>
       } @else if (error()) {
         <app-banner tone="bad" [heading]="error()" />
+      } @else if (tooLate) {
+        <app-banner
+          tone="info"
+          heading="Se venció el tiempo para escribir el código. Volvé a ingresar."
+        />
       } @else if (session.expired()) {
         <app-banner tone="info" heading="Tu sesión venció. Volvé a ingresar." />
       }
@@ -64,6 +78,9 @@ export class SignIn {
 
   protected readonly error = signal('');
   protected readonly blocked = signal(false);
+  /** How many minutes the limit asks to wait, if it says. */
+  protected readonly wait = signal<number | undefined>(undefined);
+  protected readonly tooLate = this.router.currentNavigation()?.extras.info === TOO_LATE;
   protected readonly signInForm = form(
     signal({ email: '', password: '' }),
     (person) => {
@@ -78,6 +95,7 @@ export class SignIn {
     const { email, password } = this.signInForm().value();
     this.error.set('');
     this.blocked.set(false);
+    this.wait.set(undefined);
     try {
       if ((await this.session.signIn(email, password)) === 'code-required') {
         await this.router.navigate(['/sign-in/code'], { queryParamsHandling: 'preserve' });
@@ -91,6 +109,7 @@ export class SignIn {
       }
       const errors = serverErrors(this.signInForm, error);
       this.blocked.set(apiErrorOf(error)?.code === 'TOO_MANY_REQUESTS');
+      this.wait.set(this.blocked() ? minutesToWait(error) : undefined);
       this.error.set(errors.length ? '' : errorMessage(error));
       return errors;
     }

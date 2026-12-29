@@ -13,7 +13,7 @@ import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
 import { DetailActions } from '../ui/detail-actions';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
 import { TakeFocus } from '../ui/take-focus';
 import { Timeline } from '../ui/timeline';
@@ -32,6 +32,7 @@ const sum = (numbers: number[]) => numbers.reduce((total, number) => total + num
     Chip,
     DataTable,
     DecimalPipe,
+    PageError,
     PageState,
     PricedLines,
     RouterLink,

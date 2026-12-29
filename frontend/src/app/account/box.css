@@ -33,8 +33,10 @@ main.wide {
   width: min(760px, 100%);
 }
 
+/* A mail can be one very long word: without this it widens the whole page on a phone. */
 p {
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 h2 {

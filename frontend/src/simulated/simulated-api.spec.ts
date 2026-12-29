@@ -97,6 +97,55 @@ describe('simulatedApi', () => {
     expect(kept).not.toContain(password);
   });
 
+  it('asks for the password only to turn the double check off', async () => {
+    await signIn('operador@distribuidora.example');
+    const change = (body: object) => ask('PUT', '/session/two-factor', body);
+    const twoFactor = async () => (await ask<{ twoFactor: boolean }>('GET', '/session')).twoFactor;
+    await change({ enabled: true });
+    expect(await twoFactor()).toBe(true);
+
+    expect(await refused(change({ enabled: false }))).toEqual([400, 'VALIDATION_ERROR']);
+    const off = (password: string) => change({ enabled: false, password });
+    expect(await refused(off('mal'))).toEqual([401, 'BAD_CREDENTIALS']);
+    expect(await refused(off('muchas'))).toEqual([429, 'TOO_MANY_REQUESTS']);
+    expect(await twoFactor()).toBe(true);
+    await off('a made-up password');
+    expect(await twoFactor()).toBe(false);
+  });
+
+  it('does not send another code to who did not start to sign in', async () => {
+    const resend = () => ask('POST', '/session/code/resend');
+    expect(await refused(resend())).toEqual([401, 'SESSION_REQUIRED']);
+    expect(await refused(ask('POST', '/session/code', { code: '123456' }))).toEqual([
+      ...[401, 'INVALID_CODE'],
+    ]);
+
+    await signIn('codigo@distribuidora.example');
+    await resend();
+  });
+
+  it('does not create nor edit a product without a barcode', async () => {
+    await signIn('operador@distribuidora.example');
+    const product = { code: 'N-1', name: 'Gaseosa', version: 0 };
+    const before = await ask('GET', '/products');
+
+    for (const barcode of [undefined, null, '', '   ']) {
+      for (const [method, path] of [
+        ['POST', '/products'],
+        ['PUT', '/products/10'],
+      ]) {
+        await expect(ask(method, path, { ...product, barcode })).rejects.toMatchObject({
+          status: 400,
+          error: {
+            code: 'VALIDATION_ERROR',
+            errors: [{ field: 'barcode', message: 'Falta el código de barras' }],
+          },
+        });
+      }
+    }
+    expect(await ask('GET', '/products')).toEqual(before);
+  });
+
   it('takes out the stock once for each key, and never what is reserved', async () => {
     await signIn('operador@distribuidora.example');
     const sell = (quantity: number, key?: string) =>
@@ -108,6 +157,56 @@ describe('simulatedApi', () => {
     expect(await refused(sell(7, 'a'))).toEqual([422, 'KEY_REUSED']);
     expect(await refused(sell(6))).toEqual([400, 'VALIDATION_ERROR']);
     expect(await refused(sell(285, 'b'))).toEqual([409, 'NOT_ENOUGH_STOCK']);
+  });
+
+  it('says what is left of each product that does not reach', async () => {
+    await signIn('operador@distribuidora.example');
+    const body = { destinationId: 3, lines: [{ productId: 10, quantity: 291 }] };
+
+    await expect(ask('POST', '/shipments', body, 'a')).rejects.toMatchObject({
+      error: {
+        code: 'NOT_ENOUGH_STOCK',
+        data: { products: [{ productId: 10, requested: 291, available: 290 }] },
+      },
+    });
+  });
+
+  it('takes no more than 100 products in a shipment, nor one of them twice', async () => {
+    await signIn('operador@distribuidora.example');
+    const send = (lines: object[], key: string) =>
+      ask('POST', '/shipments', { destinationId: 2, lines }, key);
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ productId: i, quantity: 1 }));
+
+    expect(await refused(send(many(101), 'a'))).toEqual([400, 'VALIDATION_ERROR']);
+    // Exactly 100 get to the products, and there they are not found.
+    expect(await refused(send(many(100), 'b'))).toEqual([404, 'NOT_FOUND']);
+    const twice = { productId: 10, quantity: 1 };
+    expect(await refused(send([twice, twice], 'c'))).toEqual([400, 'VALIDATION_ERROR']);
+  });
+
+  it('takes from 1 to 1.000.000 of each product in a shipment, without decimals', async () => {
+    await signIn('operador@distribuidora.example');
+    const send = (quantity: number, key: string) =>
+      ask('POST', '/shipments', { destinationId: 2, lines: [{ productId: 10, quantity }] }, key);
+
+    for (const [i, quantity] of [0, 1.5, 1_000_001].entries()) {
+      expect(await refused(send(quantity, `a${i}`))).toEqual([400, 'VALIDATION_ERROR']);
+    }
+    expect(await refused(send(1_000_000, 'b'))).toEqual([409, 'NOT_ENOUGH_STOCK']);
+  });
+
+  it('does not find who to send to, nor what to send, when it is not there for you', async () => {
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/3/suspend', { reason: 'No paga' });
+    await signIn('operador@distribuidora.example');
+    const send = (destinationId: number, productId: number, key: string) =>
+      ask('POST', '/shipments', { destinationId, lines: [{ productId, quantity: 1 }] }, key);
+
+    expect(await refused(send(999, 10, 'a'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(send(3, 10, 'b'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(send(2, 20, 'c'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(send(1, 10, 'd'))).toEqual([400, 'VALIDATION_ERROR']);
   });
 
   it('lets only some correct the stock, and only the one they saw', async () => {

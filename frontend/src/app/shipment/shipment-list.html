@@ -15,7 +15,7 @@
 <!-- Always there: a screen reader only announces what changes inside it. -->
 <p class="only-read" role="status">{{ nothing() }}</p>
 @if (shipments.error()) {
-  <app-page-state kind="error" (retry)="shipments.reload()" />
+  <app-page-error [error]="shipments.error()" (retry)="shipments.reload()" />
 } @else if (list(); as list) {
   @if (list.content.length) {
     <table appDataTable [attr.aria-busy]="shipments.isLoading()">
@@ -43,7 +43,7 @@
                 >{{ shipment.otherCompany }}</a
               >
             </td>
-            <td>{{ when(shipment.createdAt) }}</td>
+            <td class="keep">{{ when(shipment.createdAt) }}</td>
             <td>{{ shipment.purchaseId ? 'Pedido ' + shipment.purchaseId : 'Sin pedido' }}</td>
             @if (sells() && side() === 'sent') {
               <td class="number">

@@ -9,6 +9,8 @@ public enum ErrorCode {
 	SESSION_REQUIRED(HttpStatus.UNAUTHORIZED, "Volvé a ingresar."),
 	BAD_CREDENTIALS(HttpStatus.UNAUTHORIZED, "El mail o la contraseña no son correctos."),
 	EMAIL_NOT_CONFIRMED(HttpStatus.FORBIDDEN, "Falta confirmar tu mail."),
+	LAST_ADMIN(HttpStatus.CONFLICT, "Tu empresa necesita al menos un administrador activo."),
+	INVALID_INVITATION(HttpStatus.NOT_FOUND, "La invitación no sirve o venció. Pedí otra."),
 	CUIT_TAKEN(HttpStatus.CONFLICT, "Ese CUIT ya está registrado."),
 	INVALID_CODE(HttpStatus.UNAUTHORIZED, "No pudimos confirmarlo. Revisá los datos o pedí otro código."),
 	MAIL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "No pudimos mandar el mail. Probá de nuevo en unos minutos."),
@@ -28,7 +30,7 @@ public enum ErrorCode {
 	BELOW_RESERVED(HttpStatus.CONFLICT, "No puede quedar menos de lo que está reservado."),
 	COMPANY_DOES_NOT_SELL(HttpStatus.FORBIDDEN, "Tu empresa no tiene activada la venta a otras."),
 	PRICE_REQUIRED(HttpStatus.CONFLICT, "Poné un precio antes de publicarlo."),
-	BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Otra operación está usando el producto. Probá de nuevo."),
+	BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Otra operación está en curso y no se guardó nada. Probá de nuevo."),
 	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "Esperá un momento y probá de nuevo."),
 	UNEXPECTED_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "No pudimos completar la operación. Probá de nuevo.");
 
