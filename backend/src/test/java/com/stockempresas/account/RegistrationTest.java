@@ -13,66 +13,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.client.RestClient;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
 
-@Testcontainers
-class RegistrationTest extends AbstractAccountTest {
-
-	private static final String REGISTRATIONS = "/api/v1/registrations";
-
-	private static final String CONFIRMATIONS = "/api/v1/email-confirmations";
-
-	private static final String CUIT = "30111111118";
-
-	private static final String OTHER_CUIT = "30222222229";
-
-	private static final String PEDRO = "pedro@prueba.example";
-
-	@Container
-	static final GenericContainer<?> MAILPIT = new GenericContainer<>("axllent/mailpit:v1.35.1")
-		.withExposedPorts(1025, 8025)
-		.withEnv("MP_ENABLE_CHAOS", "true")
-		.waitingFor(Wait.forHttp("/readyz").forPort(8025));
-
-	private RestClient mailpit;
-
-	@DynamicPropertySource
-	static void mailServer(DynamicPropertyRegistry properties) {
-		properties.add("spring.mail.host", MAILPIT::getHost);
-		properties.add("spring.mail.port", () -> MAILPIT.getMappedPort(1025));
-		// The failures of one test must not open the circuit breaker for the next ones.
-		properties.add("app.mail.window-size", () -> 1000);
-	}
-
-	@BeforeEach
-	void startWithAnEmptyInbox() {
-		mailpit = RestClient.create("http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025) + "/api/v1");
-		mailpit.delete().uri("/messages").retrieve().toBodilessEntity();
-		browser.get("/api/v1/session");
-	}
+class RegistrationTest extends AbstractRegistrationTest {
 
 	@Test
 	void storesTheCompanyAndItsAdministratorWithoutConfirming() {
@@ -124,7 +81,9 @@ class RegistrationTest extends AbstractAccountTest {
 	@Test
 	void theLastRegistrationReplacesAnUnconfirmedOne() {
 		register(CUIT, PEDRO, PASSWORD);
+		aMinutePasses();
 		register(CUIT, PEDRO, "second-password");
+		aMinutePasses();
 
 		assertThat(register(OTHER_CUIT, PEDRO, "third-password").status()).isEqualTo(202);
 
@@ -142,6 +101,7 @@ class RegistrationTest extends AbstractAccountTest {
 		jdbc.update("UPDATE company SET suspended_at = now(), suspension_reason = 'Falta de pago' WHERE cuit = ?", CUIT);
 		String wholeRows = "SELECT concat(c, u) FROM company c JOIN app_user u ON u.company_id = c.id ORDER BY c.id";
 		var before = jdbc.queryForList(wholeRows, String.class);
+		aMinutePasses();
 
 		var answer = register(cuit, PEDRO, "second-password");
 
@@ -158,6 +118,7 @@ class RegistrationTest extends AbstractAccountTest {
 	void refusesAUsedCuitWithoutTellingIfTheEmailIsUsed(String email) {
 		insertCompany("Otra empresa", CUIT);
 		register(OTHER_CUIT, "waiting@prueba.example", PASSWORD);
+		aMinutePasses();
 
 		var answer = register(CUIT, email, PASSWORD);
 
@@ -183,7 +144,7 @@ class RegistrationTest extends AbstractAccountTest {
 			// Same email, and the same registration sent twice: the last one replaces the other.
 			"30222222229, pedro@prueba.example, 202 202", "30111111118, pedro@prueba.example, 202 202" })
 	void keepsOneOfTwoSimultaneousRegistrations(String cuit, String email, String statuses, CapturedOutput output) {
-		var answers = overlapping("LOCK TABLE company IN SHARE MODE", () -> register(CUIT, PEDRO, PASSWORD),
+		var answers = overlappingAMinuteApart("LOCK TABLE company IN SHARE MODE", () -> register(CUIT, PEDRO, PASSWORD),
 				() -> register(cuit, email, PASSWORD));
 
 		assertThat(answers.stream().map(Answer::status).sorted().map(String::valueOf)).containsExactly(statuses.split(" "));
@@ -196,8 +157,9 @@ class RegistrationTest extends AbstractAccountTest {
 	@Test
 	void keepsOneOfTwoSimultaneousReplacements() {
 		register(CUIT, PEDRO, PASSWORD);
+		aMinutePasses();
 
-		var answers = overlapping("SELECT id FROM app_user FOR UPDATE", () -> register(CUIT, PEDRO, PASSWORD),
+		var answers = overlappingAMinuteApart("SELECT id FROM app_user FOR UPDATE", () -> register(CUIT, PEDRO, PASSWORD),
 				() -> register(CUIT, PEDRO, PASSWORD));
 
 		assertThat(answers).extracting(Answer::status).containsExactly(202, 202);
@@ -211,6 +173,7 @@ class RegistrationTest extends AbstractAccountTest {
 		register(CUIT, PEDRO, PASSWORD);
 		String account = "SELECT id || ' ' || password_hash FROM app_user WHERE email = '" + PEDRO + "'";
 		String before = jdbc.queryForObject(account, String.class);
+		aMinutePasses();
 
 		var answers = overlapping("UPDATE app_user SET email_confirmed_at = now() WHERE email = '" + PEDRO + "'",
 				() -> register(OTHER_CUIT, PEDRO, "second-password"));
@@ -315,7 +278,8 @@ class RegistrationTest extends AbstractAccountTest {
 	void registersConfirmsAndSignsInAsAdministrator() {
 		assertThat(register(CUIT, PEDRO, PASSWORD).status()).isEqualTo(202);
 		assertThat(browser.signIn(PEDRO, PASSWORD).error()).isEqualTo("403 EMAIL_NOT_CONFIRMED");
-		assertThat(lastMailTo(PEDRO)).startsWith("Tu código de verificación").doesNotContain("Pinos", "Pedro", CUIT);
+		assertThat(lastMailTo(PEDRO)).startsWith("Tu código de verificación")
+			.contains("Si no lo pediste, no se lo pases a nadie.").doesNotContain("Pinos", "Pedro", CUIT);
 
 		var answer = confirm(" PEDRO@prueba.example ", codeSentTo(PEDRO), PASSWORD);
 
@@ -323,13 +287,14 @@ class RegistrationTest extends AbstractAccountTest {
 		assertThat(jdbc.queryForObject("SELECT email_confirmed_at FROM app_user WHERE email = ?", Timestamp.class, PEDRO)
 			.toInstant()).isEqualTo(clock.instant());
 		assertThat(browser.signIn(PEDRO, PASSWORD).body()).isEqualTo(Map.of("name", "Pedro Prueba", "role", "ADMIN",
-				"company", "Kiosco Los Pinos", "sellsToCompanies", false));
+				"company", "Kiosco Los Pinos", "sellsToCompanies", false, "twoFactor", false));
 	}
 
 	@Test
 	void theCodeOfAReplacedRegistrationIsUseless() {
 		register(CUIT, PEDRO, PASSWORD);
 		String oldCode = codeSentTo(PEDRO);
+		aMinutePasses();
 		register(CUIT, PEDRO, PASSWORD);
 
 		assertNotConfirmed(PEDRO, oldCode, PASSWORD);
@@ -344,6 +309,7 @@ class RegistrationTest extends AbstractAccountTest {
 
 		assertNotConfirmed(PEDRO, codeSentTo(PEDRO), PASSWORD);
 
+		aMinutePasses();
 		register(CUIT, PEDRO, PASSWORD);
 		assertThat(confirm(PEDRO, codeSentTo(PEDRO), PASSWORD).status()).isEqualTo(204);
 		assertThat(browser.signIn(PEDRO, "password-of-the-attacker").error()).isEqualTo("401 BAD_CREDENTIALS");
@@ -404,6 +370,7 @@ class RegistrationTest extends AbstractAccountTest {
 		register(CUIT, PEDRO, PASSWORD);
 		var visitor = new Browser(port);
 		var unknown = new HashMap<>(visitor.signIn("nobody@prueba.example", password).body());
+		aMinutePasses();
 		List<Integer> replacements = new ArrayList<>();
 		whenMatching(() -> replacements.add(register(CUIT, PEDRO, "second-password").status()));
 
@@ -467,6 +434,7 @@ class RegistrationTest extends AbstractAccountTest {
 			mailServerFails(0);
 		}
 		assertThat(registered()).hasSize(1);
+		aMinutePasses();
 
 		assertThat(register(CUIT, PEDRO, PASSWORD).status()).isEqualTo(202);
 
@@ -514,27 +482,31 @@ class RegistrationTest extends AbstractAccountTest {
 		assertThat(answers).allSatisfy(answer -> assertThat(answer.response().body()).doesNotContain(secrets));
 	}
 
-	private Answer register(String cuit, String email, String password) {
-		return send(json(cuit, email, password));
+	/** What the limit asks between two registrations of the same email. */
+	private void aMinutePasses() {
+		clock.advance(Duration.ofMinutes(1));
 	}
 
-	private Answer send(String json) {
-		return browser.send("POST", REGISTRATIONS, json);
-	}
-
-	private static String json(String cuit, String email, String password) {
-		return """
-				{"company":{"name":" Kiosco Los Pinos ","cuit":"%s","type":"RETAILER"},
-				"person":{"name":"Pedro Prueba","email":"%s","phone":"+5493510000000","password":"%s"}}"""
-			.formatted(cuit, email, password);
-	}
-
-	private Answer confirm(String email, String code, String password) {
-		return browser.send("POST", CONFIRMATIONS, confirmation(email, code, password));
-	}
-
-	private static String confirmation(String email, String code, String password) {
-		return "{\"email\":\"%s\",\"code\":\"%s\",\"password\":\"%s\"}".formatted(email, code, password);
+	/**
+	 * The second one starts a minute later, when the first one has passed the limit. Both wait in the database at
+	 * once: the first one for the SQL, and the second one too or, with the same email, for the first one.
+	 */
+	private List<Answer> overlappingAMinuteApart(String sql, Supplier<Answer> first, Supplier<Answer> second) {
+		var firstPassed = new CountDownLatch(1);
+		doAnswer(call -> {
+			firstPassed.countDown();
+			return call.callRealMethod();
+		}).when(passwords).encode(any());
+		return overlapping(sql, first, () -> {
+			try {
+				assertThat(firstPassed.await(20, TimeUnit.SECONDS)).as("the first one passes the limit").isTrue();
+			}
+			catch (InterruptedException ex) {
+				throw new IllegalStateException(ex);
+			}
+			aMinutePasses();
+			return second.get();
+		});
 	}
 
 	private void assertNotConfirmed(String email, String code, String password) {
@@ -563,45 +535,6 @@ class RegistrationTest extends AbstractAccountTest {
 		assertThat(answer.body().get("errors")).asInstanceOf(LIST).isNotEmpty()
 			.allSatisfy(error -> assertThat(new HashMap<>((Map<?, ?>) error).get("field")).isEqualTo(field));
 		assertThat(registered()).isEmpty();
-	}
-
-	/** What the registrations stored, without the company that every test starts with. */
-	private List<String> registered() {
-		return jdbc.queryForList("""
-				SELECT concat_ws('|', c.name, c.cuit, c.type, c.sells_to_companies, c.delivers, u.name, u.email, u.phone,
-				  u.role, u.active, CASE WHEN u.email_confirmed_at IS NULL THEN 'unconfirmed' ELSE 'confirmed' END)
-				FROM company c JOIN app_user u ON u.company_id = c.id WHERE c.id <> ?
-				""", String.class, companyId);
-	}
-
-	private int count(String table) {
-		return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
-	}
-
-	private void mailServerFails(int probability) {
-		mailpit.put().uri("/chaos").contentType(MediaType.APPLICATION_JSON)
-			.body(Map.of("Sender", Map.of("ErrorCode", 451, "Probability", probability))).retrieve().toBodilessEntity();
-	}
-
-	private String codeSentTo(String email) {
-		var code = Pattern.compile("\\b[0-9]{6}\\b").matcher(lastMailTo(email));
-		assertThat(code.find()).as("a code of six digits").isTrue();
-		return code.group();
-	}
-
-	/** Subject and text of the newest one. */
-	private String lastMailTo(String email) {
-		var messages = mailsTo(email);
-		assertThat(messages).as("mails to " + email).isNotEmpty();
-		var mail = mailpit.get().uri("/message/" + messages.getFirst().get("ID")).retrieve().body(Map.class);
-		return mail.get("Subject") + "\n" + mail.get("Text");
-	}
-
-	/** The newest one goes first. */
-	@SuppressWarnings("unchecked")
-	private List<Map<String, Object>> mailsTo(String email) {
-		var found = mailpit.get().uri("/search?query={query}", "to:\"" + email + "\"").retrieve().body(Map.class);
-		return (List<Map<String, Object>>) found.get("messages");
 	}
 
 }

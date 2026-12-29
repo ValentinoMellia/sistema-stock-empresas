@@ -1,17 +1,24 @@
 package com.stockempresas.product;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 
-/** Every search asks for the company, so a product of another one is never found. */
+/**
+ * Every search asks for the company, so a product of another one is never found. The exception is
+ * the catalog, which asks for the company it shows and finds only what that one published.
+ */
 interface ProductRepository extends Repository<Product, Long> {
 
 	Product save(Product product);
@@ -26,9 +33,22 @@ interface ProductRepository extends Repository<Product, Long> {
 
 	Optional<Product> findByIdAndCompanyId(Long id, Long companyId);
 
-	/** Waits for whoever is changing the product, and reads it as they left it. */
+	/**
+	 * Waits for whoever is changing the product, and reads it as they left it. Up to 3 seconds: a
+	 * row that is never released would keep every connection waiting. Then the answer is BUSY.
+	 */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
 	@Query("select p from Product p where p.id = :id and p.companyId = :companyId")
 	Optional<Product> findByIdAndCompanyIdForUpdate(Long id, Long companyId);
+
+	/**
+	 * The same for many products. The order is what matters: whoever locks many goes through here, so
+	 * two operations with the same products wait for each other and never get stuck.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("select p from Product p where p.companyId = :companyId and p.id in :ids order by p.id")
+	List<Product> findAllByIdAndCompanyIdForUpdate(Collection<Long> ids, Long companyId);
 
 }

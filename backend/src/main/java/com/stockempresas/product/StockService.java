@@ -1,0 +1,197 @@
+package com.stockempresas.product;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.stockempresas.account.SignedInUser;
+import com.stockempresas.account.UserDirectory;
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
+import com.stockempresas.shared.IdempotencyKey;
+import com.stockempresas.shared.InvalidFieldException;
+import com.stockempresas.shared.PageQuery;
+
+/** The only place that changes the stock of an existing product. Every change writes its movement. */
+@Service
+public class StockService {
+
+	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
+
+	private final ProductRepository products;
+
+	private final StockMovementRepository movements;
+
+	private final UserDirectory people;
+
+	private final EntityManager entities;
+
+	private final Clock clock;
+
+	StockService(ProductRepository products, StockMovementRepository movements, UserDirectory people,
+			EntityManager entities, Clock clock) {
+		this.products = products;
+		this.movements = movements;
+		this.people = people;
+		this.entities = entities;
+		this.clock = clock;
+	}
+
+	/** The key is searched before looking at the stock, because the first sale may have taken it all. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional
+	StockMovement register(SignedInUser user, Long productId, IdempotencyKey key, RegisterMovementRequest request) {
+		Product product = lock(user, productId);
+		var repeated = findRepeated(user, key);
+		if (repeated.isPresent()) {
+			return repeated.get();
+		}
+		MovementType type = request.movementType();
+		int quantity = request.quantity();
+		if (type == MovementType.OUTBOUND) {
+			product.sell(quantity);
+			quantity = -quantity;
+		}
+		else {
+			product.receive(quantity);
+		}
+		var movement = save(product, type, quantity, request.reason(), key, user);
+		flush();
+		return movement;
+	}
+
+	/**
+	 * The order matters. The key goes first: a correction changes the version, so repeating it would
+	 * look like a conflict. The stock goes before the version, to answer the number there is now.
+	 */
+	@PreAuthorize("hasRole('SUPERVISOR')")
+	@Transactional
+	StockMovement correct(SignedInUser user, Long productId, IdempotencyKey key, CorrectStockRequest request) {
+		Product product = lock(user, productId);
+		var repeated = findRepeated(user, key);
+		if (repeated.isPresent()) {
+			return repeated.get();
+		}
+		if (product.stock() != request.seenStock()) {
+			throw new BusinessException(ErrorCode.STOCK_CHANGED, ErrorCode.STOCK_CHANGED.detail(),
+					Map.of("currentStock", product.stock(), "currentVersion", product.version()));
+		}
+		if (product.version() != request.version()) {
+			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
+		}
+		int difference = product.correctTo(request.newStock());
+		var movement = save(product, MovementType.CORRECTION, difference, request.reason(), key, user);
+		// The stock alone does not change the version (see Product), and an open edition has to fail.
+		entities.lock(product, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+		flush();
+		return movement;
+	}
+
+	/**
+	 * Takes out what a shipment sends, all or nothing, and returns the products by id. It joins the
+	 * transaction of the shipment and never opens its own: alone, it would discount without a shipment.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<DispatchedItem> dispatch(SignedInUser user, Long shipmentId, List<DispatchItem> items) {
+		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
+		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), user.companyId());
+		if (locked.size() < quantities.size()) {
+			throw new BusinessException(ErrorCode.NOT_FOUND);
+		}
+		requireStock(locked, quantities);
+		var dispatched = locked.stream().map(product -> {
+			int quantity = quantities.get(product.id());
+			product.sell(quantity);
+			movements.save(StockMovement.ofShipment(shipmentId, product, MovementType.SHIPMENT_DISPATCHED, -quantity,
+					user.id(), now()));
+			return new DispatchedItem(product.id(), product.name(), product.barcode(), product.price(), quantity);
+		}).toList();
+		movements.flush();
+		return dispatched;
+	}
+
+	/** Looks at every product before failing, so the screen can show all that is missing at once. */
+	private void requireStock(List<Product> locked, Map<Long, Integer> quantities) {
+		var missing = locked.stream()
+			.filter(product -> quantities.get(product.id()) > product.available())
+			.map(product -> StockShortage.Line.of(product, quantities.get(product.id())))
+			.toList();
+		if (!missing.isEmpty()) {
+			throw new BusinessException(ErrorCode.NOT_ENOUGH_STOCK, ErrorCode.NOT_ENOUGH_STOCK.detail(),
+					new StockShortage(missing));
+		}
+	}
+
+	/** It has only one order, so asking for another one is a mistake. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<MovementResponse> history(SignedInUser user, Long productId, PageQuery page) {
+		if (page.sort() != null && !page.sort().isEmpty()) {
+			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
+		}
+		products.findByIdAndCompanyId(productId, user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+		var rows = movements.findByProductIdAndCompanyId(productId, user.companyId(),
+				PageRequest.of(page.page(), page.size(), NEWEST_FIRST));
+		var names = people.namesOf(rows.map(StockMovement::userId).toSet());
+		return rows.map(movement -> MovementResponse.of(movement, names.get(movement.userId())));
+	}
+
+	private Product lock(SignedInUser user, Long productId) {
+		return products.findByIdAndCompanyIdForUpdate(productId, user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/** Goes after locking the product, so the second click sees the movement of the first one. */
+	private Optional<StockMovement> findRepeated(SignedInUser user, IdempotencyKey key) {
+		var repeated = movements.findByCompanyIdAndRequestKey(user.companyId(), key.value());
+		repeated.ifPresent(movement -> key.requireSameContent(movement.requestHash()));
+		return repeated;
+	}
+
+	private StockMovement save(Product product, MovementType type, int quantity, String reason, IdempotencyKey key,
+			SignedInUser user) {
+		return movements.save(new StockMovement(product, type, quantity, reason, key, user.id(), now()));
+	}
+
+	/** The database keeps microseconds: with more digits, a repeated key would get another date. */
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MICROS);
+	}
+
+	/**
+	 * The same key at once in two products: each one locks its own and does not see the other, so
+	 * the unique index stops the second. With another product the content is always different.
+	 */
+	private void flush() {
+		try {
+			movements.flush();
+		}
+		catch (DataIntegrityViolationException ex) {
+			if (ex.getCause() instanceof ConstraintViolationException broken
+					&& "stock_movement_key".equals(broken.getConstraintName())) {
+				throw new BusinessException(ErrorCode.KEY_REUSED);
+			}
+			throw ex;
+		}
+	}
+
+}

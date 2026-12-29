@@ -34,7 +34,12 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.stockempresas.Browser.Answer;
 
 /** Real port and real PostgreSQL. Each test starts with one company and its administrator, and deletes its rows. */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+// On a busy machine a mail accepted after 2 seconds would be sent again, and some tests count the mails.
+// The tests send many requests in a minute, all from one address: RateLimitTest is the one with real limits.
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
+		"spring.mail.properties.mail.smtp.timeout=30000", "app.rate-limit.per-person.requests=1000000",
+		"app.rate-limit.sign-in.requests=1000000", "app.rate-limit.registration.requests=1000000",
+		"app.rate-limit.codes.requests=1000000" })
 @Import(AbstractApiTest.Configuration.class)
 @ExtendWith(OutputCaptureExtension.class)
 public abstract class AbstractApiTest {
@@ -99,14 +104,18 @@ public abstract class AbstractApiTest {
 		var answers = transaction.execute(status -> {
 			jdbc.execute(sql);
 			var running = Stream.of(requests).map(CompletableFuture::supplyAsync).toList();
-			long limit = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-			while (waitingForALock() < requests.length) {
-				assertThat(System.nanoTime()).as("every request reaches the lock").isLessThan(limit);
-				Thread.onSpinWait();
-			}
+			waitUntilBlocked(requests.length);
 			return running;
 		});
 		return answers.stream().map(CompletableFuture::join).toList();
+	}
+
+	protected final void waitUntilBlocked(int requests) {
+		long limit = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+		while (waitingForALock() < requests) {
+			assertThat(System.nanoTime()).as("every request reaches the lock").isLessThan(limit);
+			Thread.onSpinWait();
+		}
 	}
 
 	private int waitingForALock() {
