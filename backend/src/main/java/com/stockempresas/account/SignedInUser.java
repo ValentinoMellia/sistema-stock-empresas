@@ -7,6 +7,9 @@ import org.springframework.security.core.AuthenticatedPrincipal;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
+
 /** Who is making the request. It is the principal of Spring Security, so every module can ask for it. */
 public record SignedInUser(Long id, String name, Role role, Long companyId, String companyName,
 		boolean sellsToCompanies, boolean twoFactor) implements AuthenticatedPrincipal {
@@ -18,6 +21,13 @@ public record SignedInUser(Long id, String name, Role role, Long companyId, Stri
 	@Override
 	public String getName() {
 		return String.valueOf(id);
+	}
+
+	/** For what only a company that sells to others can do. It is about the company, so no role gives it. */
+	public void requireSelling() {
+		if (!sellsToCompanies) {
+			throw new BusinessException(ErrorCode.COMPANY_DOES_NOT_SELL);
+		}
 	}
 
 	/** "ROLE_" is the prefix that hasRole expects. */
