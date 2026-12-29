@@ -132,6 +132,19 @@ class ShipmentService {
 	}
 
 	/**
+	 * The sender does not agree with the count, so the receiver counts again. No stock moves, and the count that
+	 * was refused stays with its event.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void rejectDifference(SignedInUser user, Long id, RejectRequest request) {
+		var shipment = lockFor(ShipmentAction.REJECT_DIFFERENCE, user, id, request.version());
+		shipment.moveTo(shipment.status().state().afterRejectDifference());
+		events.save(new ShipmentEvent(shipment.id(), ShipmentEventType.DIFFERENCE_REJECTED, user.id(), request.reason(),
+				clock.instant()));
+	}
+
+	/**
 	 * The shipment, once nobody else is changing it and this person can do the action. The order matters: who
 	 * is not part of it learns nothing, and only who can do the action learns that the other is suspended.
 	 */

@@ -40,6 +40,16 @@ abstract class ShipmentState {
 		throw refused();
 	}
 
+	/** Where the shipment goes once its sender agrees with what was counted. */
+	ShipmentStatus afterAcceptDifference() {
+		throw refused();
+	}
+
+	/** Where the shipment goes once its sender does not agree. */
+	ShipmentStatus afterRejectDifference() {
+		throw refused();
+	}
+
 	private BusinessException refused() {
 		return new BusinessException(ErrorCode.INVALID_STATUS);
 	}

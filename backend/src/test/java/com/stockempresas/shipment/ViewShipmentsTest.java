@@ -303,16 +303,21 @@ class ViewShipmentsTest extends AbstractApiTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "IN_TRANSIT, count reject", "WITH_DIFFERENCES,", "RECEIVED,", "REJECTED,", "CANCELLED," })
-	void offersActionsOnlyToTheReceiverAndOnItsWay(String status, String actions) {
+	@CsvSource(nullValues = "-", value = { "IN_TRANSIT, count reject, -",
+			"WITH_DIFFERENCES, -, accept-difference reject-difference", "RECEIVED, -, -", "REJECTED, -, -",
+			"CANCELLED, -, -" })
+	void offersToEachSideWhatItCanDo(String status, String receiver, String sender) {
 		Long id = insertShipment(companyId, kiosk, status, clock.instant());
 		var pedro = signedIn("pedro@prueba.example");
 
-		assertThat(detail(pedro, id)).containsEntry("actions", actions == null ? List.of() : List.of(actions.split(" ")));
-		assertThat(detail(browser, id)).containsEntry("actions", List.of());
+		assertThat(detail(pedro, id)).containsEntry("actions", receiver == null ? List.of() : List.of(receiver.split(" ")));
+		assertThat(detail(browser, id)).containsEntry("actions", sender == null ? List.of() : List.of(sender.split(" ")));
 
 		suspend(companyId);
 		assertThat(detail(pedro, id)).containsEntry("actions", List.of());
+		jdbc.update("UPDATE company SET suspended_at = NULL, suspension_reason = NULL");
+		suspend(kiosk);
+		assertThat(detail(browser, id)).containsEntry("actions", List.of());
 	}
 
 	@ParameterizedTest
