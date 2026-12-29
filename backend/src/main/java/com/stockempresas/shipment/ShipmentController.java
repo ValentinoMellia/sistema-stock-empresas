@@ -72,6 +72,12 @@ class ShipmentController {
 		return queries.find(user, id);
 	}
 
+	@PostMapping("/{id}/accept-difference")
+	ShipmentDetail acceptDifference(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody AcceptDifferenceRequest request) {
+		return counting.acceptDifference(user, id, request);
+	}
+
 	/** Answers as reject. */
 	@PostMapping("/{id}/reject-difference")
 	ShipmentDetail rejectDifference(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,

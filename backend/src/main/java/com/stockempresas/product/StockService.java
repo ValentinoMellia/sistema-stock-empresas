@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -133,13 +134,14 @@ public class StockService {
 	}
 
 	/**
-	 * Puts what a shipment brought in the stock of the company of the person, and returns the id of the product
-	 * where each line entered, by the id of the line. As dispatch, it never opens its own transaction.
+	 * Puts what a shipment brought in the stock of its receiver, and returns the id of the product where each line
+	 * entered, by the id of the line. The receiver comes apart because the person may be of the company that sent.
+	 * As dispatch, it never opens its own transaction.
 	 */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Map<Long, Long> receive(SignedInUser user, Long shipmentId, List<ReceivedItem> items) {
-		var matched = matcher.match(user.companyId(), items);
+	public Map<Long, Long> receive(SignedInUser user, Long receiverId, Long shipmentId, List<ReceivedItem> items) {
+		var matched = matcher.match(receiverId, items);
 		for (var item : items) {
 			enter(user, matched.get(item.lineId()), item.quantity(), MovementType.SHIPMENT_RECEIVED, shipmentId);
 		}
@@ -165,6 +167,22 @@ public class StockService {
 			enter(user, product, quantities.get(product.id()), MovementType.SHIPMENT_RETURNED, shipmentId);
 		}
 		movements.flush();
+	}
+
+	/**
+	 * Splits a shipment between its two companies: what arrived enters in the receiver and the rest goes back to
+	 * the sender. All the products are locked first, together: receive and giveBack ask again for rows that are
+	 * already taken. Returns the same as receive.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Map<Long, Long> split(SignedInUser user, Long senderId, Long receiverId, Long shipmentId,
+			List<ReceivedItem> arrived, List<DispatchItem> missing) {
+		products.findAllOfBothForUpdate(senderId, missing.stream().map(DispatchItem::productId).toList(), receiverId,
+				arrived.stream().map(ReceivedItem::barcode).filter(Objects::nonNull).toList());
+		var entered = receive(user, receiverId, shipmentId, arrived);
+		giveBack(user, senderId, shipmentId, missing);
+		return entered;
 	}
 
 	/** The stock of the other company is private: if the units do not fit there, the answer does not say why. */

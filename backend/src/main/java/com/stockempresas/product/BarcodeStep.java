@@ -19,7 +19,10 @@ class BarcodeStep implements MatchStep {
 		this.products = products;
 	}
 
-	/** One query for all the lines. It is the first read of the products, so it sees them as they are once locked. */
+	/**
+	 * One query for all the lines. Nobody read these products before without locking them, so it sees them as they
+	 * are once locked.
+	 */
 	@Override
 	public Map<Long, Product> match(Long companyId, List<ReceivedItem> pending) {
 		var barcodes = pending.stream().map(ReceivedItem::barcode).filter(Objects::nonNull).toList();

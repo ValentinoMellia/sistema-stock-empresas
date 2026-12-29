@@ -100,9 +100,7 @@ class ShipmentService {
 		sent.forEach(line -> line.count(counted.get(line.id()).quantity(), counted.get(line.id()).reason()));
 		boolean matches = sent.stream().allMatch(line -> line.differenceReason() == null);
 		if (matches) {
-			var entered = stock.receive(user, shipment.id(), sent.stream()
-				.map(line -> new ReceivedItem(line.id(), line.name(), line.barcode(), line.receivedQuantity()))
-				.toList());
+			var entered = stock.receive(user, shipment.destinationId(), shipment.id(), arrived(sent));
 			sent.forEach(line -> line.enterIn(entered.get(line.id())));
 		}
 		shipment.moveTo(shipment.status().state().afterCount(matches));
@@ -129,6 +127,33 @@ class ShipmentService {
 		shipment.moveTo(shipment.status().state().afterReject());
 		events.save(new ShipmentEvent(shipment.id(), ShipmentEventType.REJECTED, user.id(), request.reason(),
 				clock.instant()));
+	}
+
+	/**
+	 * The sender agrees with the count: what arrived enters in the receiver and the rest comes back, or nothing
+	 * moves. A line where nothing arrived enters in no product, and a complete one has nothing to give back.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void acceptDifference(SignedInUser user, Long id, AcceptDifferenceRequest request) {
+		var shipment = lockFor(ShipmentAction.ACCEPT_DIFFERENCE, user, id, request.version());
+		var sent = lines.findByShipmentIdOrderById(shipment.id());
+		var missing = sent.stream()
+			.filter(line -> line.missingQuantity() > 0)
+			.map(line -> new DispatchItem(line.originProductId(), line.missingQuantity()))
+			.toList();
+		var entered = stock.split(user, shipment.originId(), shipment.destinationId(), shipment.id(), arrived(sent),
+				missing);
+		sent.forEach(line -> line.enterIn(entered.get(line.id())));
+		shipment.moveTo(shipment.status().state().afterAcceptDifference());
+		events.save(new ShipmentEvent(shipment.id(), ShipmentEventType.DIFFERENCE_ACCEPTED, user.id(), clock.instant()));
+	}
+
+	private List<ReceivedItem> arrived(List<ShipmentLine> counted) {
+		return counted.stream()
+			.filter(line -> line.receivedQuantity() > 0)
+			.map(line -> new ReceivedItem(line.id(), line.name(), line.barcode(), line.receivedQuantity()))
+			.toList();
 	}
 
 	/**

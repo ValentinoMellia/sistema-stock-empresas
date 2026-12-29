@@ -33,11 +33,19 @@ class ShipmentCounting {
 		this.queries = queries;
 	}
 
-	/** Answers with the shipment read again, once everything is confirmed. */
 	ShipmentDetail count(SignedInUser user, Long id, CountRequest request) {
+		return repeating(user, id, () -> shipments.count(user, id, request));
+	}
+
+	ShipmentDetail acceptDifference(SignedInUser user, Long id, AcceptDifferenceRequest request) {
+		return repeating(user, id, () -> shipments.acceptDifference(user, id, request));
+	}
+
+	/** Answers with the shipment read again, once everything is confirmed. */
+	private ShipmentDetail repeating(SignedInUser user, Long id, Runnable operation) {
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			try {
-				shipments.count(user, id, request);
+				operation.run();
 				return queries.find(user, id);
 			}
 			catch (DataIntegrityViolationException ex) {
