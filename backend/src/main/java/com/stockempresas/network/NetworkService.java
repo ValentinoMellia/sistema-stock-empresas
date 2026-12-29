@@ -1,0 +1,153 @@
+package com.stockempresas.network;
+
+import java.time.Clock;
+
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.stockempresas.account.CompanyDirectory;
+import com.stockempresas.account.CompanyResponse;
+import com.stockempresas.account.CompanyService;
+import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
+import com.stockempresas.shared.InvalidFieldException;
+import com.stockempresas.shared.PageQuery;
+
+/** The network is always the one of the company of the session: no operation takes its id. */
+@Service
+class NetworkService {
+
+	private static final Sort NEWEST_INVITATION_FIRST = Sort.by(Sort.Order.desc("invitedAt"),
+			Sort.Order.asc("id.companyId"));
+
+	private final NetworkRepository networks;
+
+	private final NetworkMemberRepository members;
+
+	private final CompanyService companies;
+
+	private final CompanyDirectory directory;
+
+	private final Clock clock;
+
+	NetworkService(NetworkRepository networks, NetworkMemberRepository members, CompanyService companies,
+			CompanyDirectory directory, Clock clock) {
+		this.networks = networks;
+		this.members = members;
+		this.companies = companies;
+		this.directory = directory;
+		this.clock = clock;
+	}
+
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Network find(SignedInUser user) {
+		return own(user);
+	}
+
+	/**
+	 * It does not ask first whether there is one: two administrators creating it at once would both
+	 * be told that there is none. The database decides.
+	 */
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	Network create(SignedInUser user, CreateNetworkRequest request) {
+		user.requireSelling();
+		Network network = networks.save(new Network(user.companyId(), request.name()));
+		try {
+			networks.flush();
+		}
+		catch (DataIntegrityViolationException ex) {
+			throw translated(ex, "network_company_id_key", ErrorCode.NETWORK_EXISTS);
+		}
+		return network;
+	}
+
+	/** It has only one order. Suspended companies keep their place, so their names come from the directory. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<NetworkMemberResponse> members(SignedInUser user, MemberFilter filter, PageQuery page) {
+		if (page.sort() != null && !page.sort().isEmpty()) {
+			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
+		}
+		var rows = members.findAll(NetworkMemberSpecifications.matching(own(user).id(), filter),
+				PageRequest.of(page.page(), page.size(), NEWEST_INVITATION_FIRST));
+		var summaries = directory.summariesOf(rows.map(NetworkMember::companyId).toList());
+		return rows.map(member -> {
+			var company = summaries.get(member.companyId());
+			return new NetworkMemberResponse(member.companyId(), company.name(), company.type(), member.status());
+		});
+	}
+
+	/** Whoever rejected or left keeps their row, which goes back to invited. */
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	NetworkMemberResponse invite(SignedInUser user, InviteMemberRequest request) {
+		user.requireSelling();
+		Network network = own(user);
+		if (request.companyId().equals(user.companyId())) {
+			throw new InvalidFieldException("companyId", "Tiene que ser otra empresa");
+		}
+		CompanyResponse company = companies.findVisible(request.companyId());
+		NetworkMember member = members.findForUpdate(network.id(), company.id())
+			.map(known -> {
+				if (!known.inviteAgain(clock.instant())) {
+					throw new BusinessException(ErrorCode.ALREADY_INVITED);
+				}
+				return known;
+			})
+			.orElseGet(() -> add(network, company.id()));
+		return new NetworkMemberResponse(company.id(), company.name(), company.type(), member.status());
+	}
+
+	/**
+	 * Cancels an invitation or takes a member out. The person says what they saw: who wanted to cancel
+	 * an invitation does not take out a member that has just accepted it. Who stopped selling can still
+	 * do it.
+	 */
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	void remove(SignedInUser user, Long companyId, MemberStatus seen) {
+		if (seen != MemberStatus.INVITED && seen != MemberStatus.ACTIVE) {
+			throw new InvalidFieldException("status", "El valor no es válido.");
+		}
+		NetworkMember member = members.findForUpdate(own(user).id(), companyId)
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+		if (member.status() != seen) {
+			throw new BusinessException(ErrorCode.INVALID_STATUS);
+		}
+		members.delete(member);
+	}
+
+	/** Two invitations at once find no row, and the primary key stops the second one. */
+	private NetworkMember add(Network network, Long companyId) {
+		NetworkMember member = members.save(new NetworkMember(network.id(), companyId, clock.instant()));
+		try {
+			members.flush();
+		}
+		catch (DataIntegrityViolationException ex) {
+			throw translated(ex, "network_member_pkey", ErrorCode.ALREADY_INVITED);
+		}
+		return member;
+	}
+
+	private Network own(SignedInUser user) {
+		return networks.findByCompanyId(user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/** Only that constraint has an answer of its own: any other failure goes on as it came. */
+	private RuntimeException translated(DataIntegrityViolationException failure, String constraint, ErrorCode code) {
+		boolean broke = failure.getCause() instanceof ConstraintViolationException broken
+				&& constraint.equals(broken.getConstraintName());
+		return broke ? new BusinessException(code) : failure;
+	}
+
+}
