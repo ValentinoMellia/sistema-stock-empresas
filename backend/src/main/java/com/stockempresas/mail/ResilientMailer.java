@@ -25,6 +25,8 @@ import org.springframework.mail.MailSendException;
  *
  * <p>The retry goes around the circuit breaker, so every attempt counts as a call. With the
  * circuit open there is nothing to retry: its exception is not a mail one.
+ *
+ * <p>When the server takes a mail but answers too late, it is sent again: better a repeated mail than a lost one.
  */
 class ResilientMailer implements Mailer {
 

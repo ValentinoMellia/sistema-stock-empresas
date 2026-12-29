@@ -22,3 +22,10 @@ FROM (VALUES
 ) AS demo (cuit, name, email, phone, role, password_hash)
 JOIN company ON company.cuit = demo.cuit
 ON CONFLICT (email) DO NOTHING;
+
+-- The only one with two factor on: the code arrives at the demo mailbox.
+INSERT INTO app_user (company_id, name, email, phone, role, password_hash, email_confirmed_at, two_factor)
+SELECT id, 'Dora Demo', 'codigo@distribuidora.example', '3510000006', 'OPERATOR',
+  '{bcrypt}$2a$10$Jqmld1A0eD/bRst1Q9ZTxeaJB3d7AsHg5aT2GeQp6WxM586CjpqEK', now(), true
+FROM company WHERE cuit = '30710000014'
+ON CONFLICT (email) DO NOTHING;

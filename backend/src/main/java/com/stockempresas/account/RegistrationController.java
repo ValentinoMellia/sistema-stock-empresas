@@ -32,4 +32,10 @@ class RegistrationController {
 		registrations.confirm(request);
 	}
 
+	@PostMapping("/email-confirmations/resend")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	void resend(@Valid @RequestBody ResendCodeRequest request) {
+		registrations.resend(request);
+	}
+
 }
