@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.PageQuery;
 
 /** What changed in what the suppliers of the company of the session offer. */
@@ -34,6 +35,7 @@ class NewsController {
 	@Operation(summary = "Listar novedades",
 			description = "Productos y precios que cambiaron, con cuáles son nuevas. Quién puede: operador, "
 				+ "supervisor o administrador.")
+	@FixedOrder
 	@GetMapping
 	PagedModel<NewsResponse> list(@AuthenticationPrincipal SignedInUser user,
 			@RequestParam(required = false) Long networkId, @Valid PageQuery page) {

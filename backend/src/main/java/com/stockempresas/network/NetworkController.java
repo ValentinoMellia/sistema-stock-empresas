@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.PageQuery;
 
 /**
@@ -54,6 +55,7 @@ class NetworkController {
 
 	@Operation(summary = "Listar miembros",
 			description = "Las empresas de mi red y su estado. Quién puede: operador, supervisor o administrador.")
+	@FixedOrder
 	@GetMapping("/members")
 	PagedModel<NetworkMemberResponse> members(@AuthenticationPrincipal SignedInUser user, MemberFilter filter,
 			@Valid PageQuery page) {

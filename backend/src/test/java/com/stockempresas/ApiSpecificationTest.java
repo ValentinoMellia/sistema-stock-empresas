@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 import java.util.TreeSet;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -117,6 +118,39 @@ class ApiSpecificationTest extends AbstractApiTest {
 			assertThat(key.path("example").asString()).matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
 			assertThat(key.path("description").asString()).contains("misma respuesta", "KEY_REUSED", "422", "400");
 		});
+	}
+
+	/** Asked to the server, so a new list that cannot be ordered and still offers "sort" makes this fail. */
+	@Test
+	void offersSortOnlyWhereTheListCanBeOrdered() {
+		browser.signIn(EMAIL, PASSWORD);
+		var lists = operations().entrySet()
+			.stream()
+			.filter(operation -> operation.getKey().startsWith("GET ") && names(operation.getValue()).contains("page"))
+			.toList();
+
+		assertThat(lists).hasSizeGreaterThan(5).allSatisfy(list -> {
+			var path = list.getKey().substring("GET ".length()).replaceAll("\\{[^}]+}", "999999");
+			var refused = browser.get(path + "?sort=zzz").response().body().contains("Esta lista no se puede ordenar");
+			assertThat(names(list.getValue()).contains("sort")).as(list.getKey()).isEqualTo(!refused);
+		});
+	}
+
+	@Test
+	void describesTheErrorsInSpanish() {
+		var responses = operation("GET /api/v1/products").path("responses");
+
+		assertThat(Stream.of("400", "401", "403", "404", "409", "422", "429", "503")
+			.map(status -> responses.path(status).path("description").asString())).containsExactly(
+					"Hay un dato mal o falta.", "Falta ingresar, venció la sesión o los datos de ingreso no sirven.",
+					"No tiene permiso para hacerlo.", "No existe, o es de otra empresa.",
+					"Choca con cómo está ahora.", "La misma Idempotency-Key con otro contenido.",
+					"Demasiados pedidos: esperar lo que dice Retry-After.",
+					"No se pudo en este momento: probar de nuevo.");
+	}
+
+	private Collection<String> names(JsonNode operation) {
+		return operation.path("parameters").valueStream().map(parameter -> parameter.path("name").asString()).toList();
 	}
 
 	/** ShipmentController is documented apart. */

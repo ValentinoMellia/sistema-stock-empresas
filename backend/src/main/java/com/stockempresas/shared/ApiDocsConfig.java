@@ -1,8 +1,10 @@
 package com.stockempresas.shared;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.customizers.OperationCustomizer;
 import org.springdoc.core.providers.ObjectMapperProvider;
 import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -31,9 +33,15 @@ class ApiDocsConfig {
 
 	private static final String PROBLEM = "Problem";
 
-	private static final List<HttpStatus> ERRORS = List.of(HttpStatus.BAD_REQUEST, HttpStatus.UNAUTHORIZED,
-			HttpStatus.FORBIDDEN, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT, HttpStatus.UNPROCESSABLE_CONTENT,
-			HttpStatus.TOO_MANY_REQUESTS, HttpStatus.SERVICE_UNAVAILABLE);
+	/** The errors that any operation can answer, each with what it means. */
+	private static final Map<HttpStatus, String> ERRORS = Map.of(HttpStatus.BAD_REQUEST, "Hay un dato mal o falta.",
+			HttpStatus.UNAUTHORIZED, "Falta ingresar, venció la sesión o los datos de ingreso no sirven.",
+			HttpStatus.FORBIDDEN, "No tiene permiso para hacerlo.",
+			HttpStatus.NOT_FOUND, "No existe, o es de otra empresa.",
+			HttpStatus.CONFLICT, "Choca con cómo está ahora.",
+			HttpStatus.UNPROCESSABLE_CONTENT, "La misma Idempotency-Key con otro contenido.",
+			HttpStatus.TOO_MANY_REQUESTS, "Demasiados pedidos: esperar lo que dice Retry-After.",
+			HttpStatus.SERVICE_UNAVAILABLE, "No se pudo en este momento: probar de nuevo.");
 
 	private static final String IDEMPOTENCY_KEY = """
 			UUID que genera quien llama, uno por cada operación que quiere hacer. Si se repite el pedido con la misma \
@@ -78,6 +86,16 @@ class ApiDocsConfig {
 		};
 	}
 
+	@Bean
+	OperationCustomizer noSortWhereTheOrderIsFixed() {
+		return (operation, handler) -> {
+			if (handler.hasMethodAnnotation(FixedOrder.class)) {
+				operation.getParameters().removeIf(parameter -> "sort".equals(parameter.getName()));
+			}
+			return operation;
+		};
+	}
+
 	/** The body that ApiExceptionHandler builds. */
 	private void addProblemSchema(OpenAPI api) {
 		Schema<?> problem = typed("object").description("Todos los errores tienen esta forma.")
@@ -98,9 +116,13 @@ class ApiDocsConfig {
 		var body = new Content().addMediaType(MediaType.APPLICATION_PROBLEM_JSON_VALUE,
 				new io.swagger.v3.oas.models.media.MediaType()
 					.schema(new Schema<>().$ref("#/components/schemas/" + PROBLEM)));
-		ERRORS.forEach(status -> operation.getResponses()
-			.addApiResponse(String.valueOf(status.value()),
-					new ApiResponse().description(status.getReasonPhrase()).content(body)));
+		ERRORS.entrySet()
+			.stream()
+			// A map has no order, and the page lists the answers as they were added.
+			.sorted(Map.Entry.comparingByKey())
+			.forEach(error -> operation.getResponses()
+				.addApiResponse(String.valueOf(error.getKey().value()),
+						new ApiResponse().description(error.getValue()).content(body)));
 	}
 
 	private void explainIdempotencyKey(Operation operation) {

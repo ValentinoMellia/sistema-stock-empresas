@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.PageQuery;
 
 /** The networks of other companies where the company of the session was invited or is. */
@@ -31,6 +32,7 @@ class MembershipController {
 	@Operation(summary = "Listar mis membresías",
 			description = "Invitaciones pendientes y redes en las que estoy. Quién puede: operador, supervisor o "
 				+ "administrador.")
+	@FixedOrder
 	@GetMapping
 	PagedModel<MembershipResponse> list(@AuthenticationPrincipal SignedInUser user, MemberFilter filter,
 			@Valid PageQuery page) {

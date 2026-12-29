@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.PageQuery;
 
@@ -50,6 +51,7 @@ class StockMovementController {
 	@Operation(summary = "Ver los movimientos",
 			description = "Del más nuevo al más viejo: qué cambió, quién y cuándo. Quién puede: operador, "
 				+ "supervisor o administrador.")
+	@FixedOrder
 	@GetMapping("/movements")
 	PagedModel<MovementResponse> history(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Valid PageQuery page) {

@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.PageQuery;
 
 @Tag(name = "Productos", description = "Los productos de mi empresa, con su precio y publicación.")
@@ -85,6 +86,7 @@ class ProductController {
 
 	@Operation(summary = "Ver el historial de precios",
 			description = "Del más nuevo al más viejo. Quién puede: operador, supervisor o administrador.")
+	@FixedOrder
 	@GetMapping("/{id}/price-changes")
 	PagedModel<PriceChangeResponse> priceChanges(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Valid PageQuery page) {
