@@ -1,0 +1,10 @@
+/* A list with a box in each row to write how many. */
+td app-field {
+  width: 104px;
+  margin-block: 4px;
+}
+
+/* With something wrong it takes the whole row, so the message can be read. */
+.answer app-field {
+  width: 200px;
+}

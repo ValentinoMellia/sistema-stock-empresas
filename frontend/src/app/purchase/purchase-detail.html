@@ -1,0 +1,218 @@
+<a appBack routerLink="/purchases" queryParamsHandling="preserve">Pedidos</a>
+@if (missing()) {
+  <app-page-state kind="not-found" />
+} @else if (purchase.error()) {
+  <app-page-state kind="error" (retry)="purchase.reload()" />
+} @else if (!purchase.hasValue()) {
+  <app-page-state kind="loading" />
+} @else {
+  @let item = purchase.value();
+  @let bought = item.side === 'BOUGHT';
+  <div class="top">
+    <div>
+      <h1>Pedido {{ item.id }} {{ bought ? 'a ' + item.supplier : 'de ' + item.buyer }}</h1>
+      <p>
+        <app-chip [tone]="state().tone">{{ state().label }}</app-chip>
+      </p>
+    </div>
+    @if (item.shipment; as shipment) {
+      <a appButton="secondary" [routerLink]="['/shipments', shipment.id]">Ver envío</a>
+    }
+    @if (item.actions.includes('hold')) {
+      <!-- Not below: in a phone, three buttons would hide half of the purchase. -->
+      <div class="others">
+        @if (item.actions.includes('cancel')) {
+          <button appButton="secondary" danger type="button" (click)="act.ask('cancel')">
+            Cancelar pedido
+          </button>
+        }
+        <button appButton="secondary" type="button" (click)="act.ask('hold')">Pausar pedido</button>
+      </div>
+    }
+  </div>
+  @if (act.notice(); as notice) {
+    <app-banner appTakeFocus tone="ok" [heading]="notice" />
+  }
+  @if (act.warning(); as warning) {
+    <app-banner appTakeFocus tone="warn" [heading]="warning" />
+  }
+  @if (bought && item.status === 'ADJUSTED') {
+    <app-banner tone="warn" [heading]="item.supplier + ' no puede mandarte todo.'">
+      <p>
+        Mirá qué te mandan. Si te sirve, confirmalo y el total queda en {{ money(item.total) }}.
+      </p>
+    </app-banner>
+  }
+  @if (bought && item.status === 'ON_HOLD') {
+    <app-banner tone="warn" [heading]="item.supplier + ' pausó tu pedido.'">
+      @if (whyOnHold(); as reason) {
+        <p>«{{ reason }}»</p>
+      }
+      <p>Corregilo y mandalo de nuevo, o cancelalo. Lo tienen que volver a aceptar.</p>
+    </app-banner>
+  }
+
+  @if (item.actions.includes('accept')) {
+    <app-answer-purchase
+      [purchase]="item"
+      [act]="act"
+      [(written)]="written"
+      (answered)="answered($event)"
+    >
+      <app-timeline [steps]="steps()" />
+    </app-answer-purchase>
+  } @else {
+    <div class="split">
+      @if (item.actions.includes('dispatch')) {
+        <table appDataTable>
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col" class="number">En stock</th>
+              <th scope="col" class="number">Sale ahora</th>
+              <th scope="col" class="number">Te quedan</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of leaving(); track line.id) {
+              <tr>
+                <td class="title">{{ line.name }}</td>
+                <td class="number" data-label="en stock">{{ line.stock | number }}</td>
+                <td class="number aside" data-label="salen">{{ line.quantity | number }}</td>
+                <td class="number" data-label="te quedan">
+                  {{ (line.stock ?? 0) - line.quantity | number }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else if (adjusted()) {
+        <table appDataTable>
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col" class="number">{{ bought ? 'Pediste' : 'Te pidieron' }}</th>
+              <th scope="col" class="number">{{ bought ? 'Te mandan' : 'Mandás' }}</th>
+              <th scope="col" class="number">Precio</th>
+              <th scope="col" class="number">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of item.lines; track line.id) {
+              @let accepted = line.acceptedQuantity ?? 0;
+              <tr>
+                <td class="title">{{ line.name }}</td>
+                <td class="number" [attr.data-label]="bought ? 'pediste' : 'te pidieron'">
+                  {{ line.requestedQuantity | number }}
+                </td>
+                <td class="number aside" [attr.data-label]="bought ? 'te mandan' : 'mandás'">
+                  {{ accepted | number }}
+                </td>
+                <td class="number">{{ money(line.unitPrice) }}</td>
+                <td class="number" data-label="subtotal">{{ money(line.unitPrice * accepted) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <app-priced-lines [lines]="lines()" />
+      }
+      <app-timeline [steps]="steps()" />
+    </div>
+    <p class="total">Total: {{ money(item.total) }}</p>
+  }
+
+  @switch (act.dialog()) {
+    @case ('confirm') {
+      <app-action-dialog
+        heading="¿Confirmar el cambio?"
+        button="Confirmar el cambio"
+        [run]="confirmChange"
+        (done)="act.done('Confirmaste el cambio. Ahora lo tienen que despachar.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
+      >
+        <p>El pedido queda aceptado con las cantidades nuevas, por {{ money(item.total) }}.</p>
+      </app-action-dialog>
+    }
+    @case ('cancel') {
+      <app-action-dialog
+        [heading]="'¿Cancelar el pedido ' + item.id + '?'"
+        button="Cancelar pedido"
+        reason="Motivo"
+        [run]="cancel"
+        (done)="act.done('Cancelaste el pedido.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
+      >
+        <p>Las dos empresas van a ver el motivo. Si había mercadería reservada, se libera.</p>
+      </app-action-dialog>
+    }
+    @case ('reject') {
+      <app-action-dialog
+        [heading]="'¿Rechazar el pedido ' + item.id + '?'"
+        button="Rechazar pedido"
+        reason="Motivo"
+        [run]="reject"
+        (done)="act.done('Rechazaste el pedido.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
+      >
+        <p>{{ item.buyer }} va a ver el motivo.</p>
+      </app-action-dialog>
+    }
+    @case ('hold') {
+      <app-action-dialog
+        [heading]="'¿Pausar el pedido ' + item.id + '?'"
+        button="Pausar pedido"
+        reason="Motivo (opcional)"
+        optional
+        [run]="hold"
+        (done)="act.done('Pausaste el pedido. ' + item.buyer + ' lo tiene que corregir.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
+      >
+        <p>
+          La mercadería reservada vuelve a estar disponible. {{ item.buyer }} lo va a corregir y vas
+          a tener que aceptarlo de nuevo.
+        </p>
+      </app-action-dialog>
+    }
+    @case ('dispatch') {
+      <app-action-dialog
+        [heading]="'¿Despachar ' + units() + '?'"
+        button="Despachar"
+        [run]="dispatch"
+        (done)="dispatched()"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
+      >
+        <p>
+          Se descuentan de tu stock y quedan en camino. Un pedido despachado no se puede cancelar.
+        </p>
+      </app-action-dialog>
+    }
+  }
+
+  @if (item.actions.includes('dispatch')) {
+    <app-action-bar note="Lo aceptado ya está reservado. Sale tal cual.">
+      <button appButton type="button" (click)="act.ask('dispatch')">Despachar</button>
+    </app-action-bar>
+  } @else if (item.actions.length && !item.actions.includes('accept')) {
+    <app-action-bar [note]="note()">
+      @if (item.actions.includes('cancel')) {
+        <button appButton="secondary" danger type="button" (click)="act.ask('cancel')">
+          Cancelar pedido
+        </button>
+      }
+      @if (item.actions.includes('lines')) {
+        <a appButton routerLink="edit">
+          {{ item.status === 'ON_HOLD' ? 'Corregir y mandar' : 'Modificar pedido' }}
+        </a>
+      }
+      @if (item.actions.includes('confirm-adjustment')) {
+        <button appButton type="button" (click)="act.ask('confirm')">Confirmar el cambio</button>
+      }
+    </app-action-bar>
+  }
+}

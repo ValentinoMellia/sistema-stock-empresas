@@ -1,0 +1,424 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Role, Session } from '../core/session';
+import { ProductDetail } from './product-detail';
+import { Product } from './product.model';
+
+const COLA: Product = {
+  id: 7,
+  code: 'G-225',
+  name: 'Gaseosa cola',
+  barcode: '7791234500062',
+  stock: 300,
+  reserved: 10,
+  available: 290,
+  price: 1500,
+  published: true,
+  version: 4,
+};
+const MOVEMENT = {
+  id: 1,
+  type: 'CORRECTION',
+  quantity: -2,
+  resultingStock: 300,
+  reason: 'rotura',
+  user: 'Nora Díaz',
+  createdAt: '2026-01-10T12:00:00Z',
+};
+const PRICE = {
+  id: 1,
+  oldPrice: 1350,
+  newPrice: 1500,
+  user: 'Diego Paz',
+  createdAt: '2026-01-10T12:00:00Z',
+};
+const CREATED = { status: 201, statusText: 'Created' };
+const CONFLICT = { status: 409, statusText: 'Conflict' };
+const page = (content: object[]) => ({
+  content,
+  page: { number: 0, size: 20, totalElements: content.length, totalPages: 1 },
+});
+
+async function openProduct(
+  product: Partial<Product> = {},
+  { role = 'SUPERVISOR' as Role, sells = true } = {},
+) {
+  // jsdom does not have it. The rest of the dialog of the browser was tried by hand.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([{ path: 'stock/:id', component: ProductDetail }], withComponentInputBinding()),
+    ],
+  });
+  const server = TestBed.inject(HttpTestingController);
+  const signedIn = TestBed.inject(Session).signIn('nora@example.com', 'a made-up password');
+  server
+    .expectOne('/api/v1/session')
+    .flush({ name: 'Nora', role, company: 'Norte', sellsToCompanies: sells });
+  await signedIn;
+
+  const harness = await RouterTestingHarness.create();
+  document.body.append(harness.fixture.nativeElement);
+  await TestBed.inject(Router).navigateByUrl('/stock/7');
+  harness.detectChanges();
+  const element = () => harness.routeNativeElement!;
+  const answerHistory = () => {
+    server
+      .match(
+        (request) => request.url === '/api/v1/products/7/movements' && request.method === 'GET',
+      )
+      .forEach((request) => request.flush(page([MOVEMENT])));
+    server
+      .match((request) => request.url === '/api/v1/products/7/price-changes')
+      .forEach((request) => request.flush(page([PRICE])));
+  };
+  server.expectOne('/api/v1/products/7').flush({ ...COLA, ...product });
+  await vi.waitFor(() => {
+    harness.detectChanges();
+    answerHistory();
+    expect(element().querySelectorAll('tbody tr').length).toBe(2);
+  });
+  const stable = () => harness.fixture.whenStable();
+  await stable();
+  const buttons = () => [...element().querySelectorAll<HTMLElement>('button, a')];
+  const box = (label: string) => {
+    const tag = [...element().querySelectorAll('label')].find((l) =>
+      l.textContent?.trim().startsWith(label),
+    );
+    return element().querySelector<HTMLInputElement>(`#${tag?.htmlFor}`)!;
+  };
+  return {
+    server,
+    element,
+    stable,
+    box,
+    has: (text: string) => buttons().some((b) => b.textContent?.trim() === text),
+    dialog: () => element().querySelector('dialog'),
+    /** The one of the dialog, when both have the same name. */
+    press: async (text: string) => {
+      const found = buttons().filter((b) => b.textContent?.trim() === text);
+      (found.find((b) => b.closest('dialog')) ?? found[0]).click();
+      harness.detectChanges();
+    },
+    write: (label: string, text: string) => {
+      box(label).value = text;
+      box(label).dispatchEvent(new Event('input'));
+      box(label).dispatchEvent(new Event('blur'));
+      harness.detectChanges();
+    },
+    /** After a change, the screen asks again for everything. */
+    refresh: async (changed: Partial<Product>) => {
+      await vi.waitFor(() => {
+        harness.detectChanges();
+        server
+          .expectOne({ method: 'GET', url: '/api/v1/products/7' })
+          .flush({ ...COLA, ...changed });
+      });
+      await vi.waitFor(() => {
+        harness.detectChanges();
+        answerHistory();
+        expect(harness.fixture.isStable()).toBe(true);
+      });
+    },
+  };
+}
+
+describe('ProductDetail', () => {
+  it('shows the product, its movements and its old prices', async () => {
+    const { element } = await openProduct();
+
+    const text = element().textContent;
+    ['Gaseosa cola', 'G-225', '300', '290', '$ 1.500', 'Publicado'].forEach((part) =>
+      expect(text).toContain(part),
+    );
+    expect(text).toContain('Corrección: rotura');
+    expect(text).toContain('Nora Díaz');
+    expect(text).toContain('$ 1.350');
+  });
+
+  it.each([
+    ['OPERATOR', false],
+    ['SUPERVISOR', true],
+    ['ADMIN', true],
+  ] as const)('offers a %s to correct the stock: %s', async (role, offered) => {
+    const { has } = await openProduct({}, { role });
+
+    expect(has('Corregir stock')).toBe(offered);
+    expect(has('Registrar entrada')).toBe(true);
+  });
+
+  it('does not speak of selling to a company that does not', async () => {
+    const { element, has } = await openProduct({ published: false }, { sells: false });
+
+    expect(has('Publicar')).toBe(false);
+    expect(element().querySelector('dl')?.textContent).not.toContain('Reservado');
+  });
+
+  it('can stop offering a product although the company no longer sells', async () => {
+    const { has } = await openProduct({ published: true }, { sells: false });
+
+    expect(has('Dejar de ofrecer')).toBe(true);
+  });
+
+  it('adds what came in, and says it', async () => {
+    const { element, server, press, write, dialog, refresh } = await openProduct();
+    await press('Registrar entrada');
+    write('Cantidad', '24');
+    expect(dialog()?.textContent).toContain('Van a quedar 324.');
+    await press('Sumar 24');
+
+    const request = server.expectOne({ method: 'POST', url: '/api/v1/products/7/movements' });
+    expect(request.request.body).toEqual({ type: 'INBOUND', quantity: 24, reason: null });
+    expect(request.request.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    request.flush(MOVEMENT, CREATED);
+    await refresh({ stock: 324, available: 314 });
+
+    expect(dialog()).toBeNull();
+    expect(element().querySelector('[role=status]')?.textContent).toContain('Sumaste 24');
+    expect(element().querySelector('dl')?.textContent).toContain('324');
+  });
+
+  it('repeats the same key for the same request, and changes it with the quantity', async () => {
+    const { server, press, write, dialog, stable } = await openProduct();
+    const send = async (button: string) => {
+      await press(button);
+      const request = server.expectOne({ method: 'POST', url: '/api/v1/products/7/movements' });
+      request.flush({ code: 'UNEXPECTED_ERROR' }, { status: 500, statusText: 'Error' });
+      await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')).toBeTruthy());
+      await stable();
+      return request.request.headers.get('Idempotency-Key');
+    };
+    await press('Registrar entrada');
+    write('Cantidad', '24');
+    const first = await send('Sumar 24');
+    const second = await send('Sumar 24');
+    write('Cantidad', '30');
+    const third = await send('Sumar 30');
+
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
+  it('does not add more than a million at once', async () => {
+    const { server, press, write, box } = await openProduct();
+    await press('Registrar entrada');
+    write('Cantidad', '1000001');
+    await press('Sumar');
+
+    expect(box('Cantidad').closest('app-field')?.textContent).toContain('1.000.000');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/movements' });
+  });
+
+  it.each(['291', '0', '-1', '1,5', ''])('does not take out %s units of 290', async (quantity) => {
+    const { server, press, write, box, stable } = await openProduct();
+    await press('Registrar salida');
+    write('Cantidad', quantity);
+    box('Cantidad').form!.requestSubmit();
+    await stable();
+
+    expect(box('Cantidad').getAttribute('aria-invalid')).toBe('true');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/movements' });
+  });
+
+  it('asks to count again when the stock changed meanwhile', async () => {
+    const { server, press, write, box, dialog, refresh, stable } = await openProduct();
+    await press('Corregir stock');
+    write('¿Cuántas hay', '298');
+    write('Motivo', 'Dos botellas rotas');
+    expect(dialog()?.textContent).toContain('Vas a descontar 2 unidades.');
+    await press('Corregir stock');
+
+    const request = server.expectOne({ method: 'POST', url: '/api/v1/products/7/corrections' });
+    expect(request.request.body).toEqual({
+      newStock: 298,
+      seenStock: 300,
+      reason: 'Dos botellas rotas',
+      version: 4,
+    });
+    request.flush({ code: 'STOCK_CHANGED', data: { stock: 294 } }, CONFLICT);
+    await refresh({ stock: 294, available: 284, version: 5 });
+    await stable();
+
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain('294');
+    // The old count is no longer good, and the second click of a double one sends nothing.
+    expect(box('¿Cuántas hay').value).toBe('');
+    expect(box('Motivo').value).toBe('Dos botellas rotas');
+    await press('Corregir stock');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
+  });
+
+  it('does not correct below what is reserved, nor without a reason', async () => {
+    const { server, press, write, box, stable } = await openProduct();
+    await press('Corregir stock');
+    write('¿Cuántas hay', '9');
+    await press('Corregir stock');
+    await stable();
+
+    expect(box('¿Cuántas hay').closest('app-field')?.textContent).toContain('reservadas');
+    expect(box('Motivo').getAttribute('aria-invalid')).toBe('true');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/corrections' });
+  });
+
+  it('changes the price', async () => {
+    const { server, press, write, dialog, refresh } = await openProduct();
+    await press('Cambiar precio');
+    write('Precio nuevo', '1.650,50');
+    await press('Guardar precio');
+
+    const request = server.expectOne({ method: 'PUT', url: '/api/v1/products/7/price' });
+    expect(request.request.body).toEqual({ price: 1650.5, version: 4 });
+    request.flush({ ...COLA, price: 1650.5, version: 5 });
+    await refresh({ price: 1650.5, version: 5 });
+
+    expect(dialog()).toBeNull();
+  });
+
+  it.each(['0', 'abc', '', '1500'])('does not accept %s as the new price', async (price) => {
+    const { server, press, write, box, stable } = await openProduct();
+    await press('Cambiar precio');
+    write('Precio nuevo', price);
+    await press('Guardar precio');
+    await stable();
+
+    expect(box('Precio nuevo').getAttribute('aria-invalid')).toBe('true');
+    server.expectNone({ method: 'PUT', url: '/api/v1/products/7/price' });
+  });
+
+  it('does not replace the price of another person without showing it first', async () => {
+    const { server, press, write, box, dialog, has, refresh, stable } = await openProduct();
+    await press('Cambiar precio');
+    write('Precio nuevo', '1650');
+    await press('Guardar precio');
+    server
+      .expectOne({ method: 'PUT', url: '/api/v1/products/7/price' })
+      .flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    await refresh({ price: 1700, version: 5 });
+    await stable();
+
+    expect(dialog()?.querySelector('[role=alert]')?.textContent).toContain('$ 1.700');
+    expect(box('Precio nuevo').value).toBe('1650');
+    expect(has('Guardar precio')).toBe(false);
+
+    await press('Entendido');
+    await press('Guardar precio');
+    expect(
+      server.expectOne({ method: 'PUT', url: '/api/v1/products/7/price' }).request.body,
+    ).toEqual({ price: 1650, version: 5 });
+  });
+
+  it.each([
+    [true, 'Dejar de ofrecer', false],
+    [false, 'Publicar', true],
+  ])('changes whether it is offered: from %s with %s', async (published, button, sent) => {
+    const { server, press, dialog, refresh } = await openProduct({ published });
+    await press(button);
+    await press(button);
+
+    const request = server.expectOne({ method: 'PUT', url: '/api/v1/products/7/publication' });
+    expect(request.request.body).toEqual({ published: sent, version: 4 });
+    request.flush({ ...COLA, published: sent, version: 5 });
+    await refresh({ published: sent, version: 5 });
+
+    expect(dialog()).toBeNull();
+  });
+
+  it('asks for the price before offering a product without one', async () => {
+    const { press, dialog } = await openProduct({ published: false, price: null });
+    await press('Publicar');
+
+    expect(dialog()?.querySelector('h2')?.textContent).toContain('Poner precio');
+    expect(dialog()?.textContent).toContain('Sin precio no se puede publicar');
+  });
+
+  it('cannot be closed while it saves: the person would think it was cancelled', async () => {
+    const { server, press, write, dialog, refresh } = await openProduct();
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    await press('Descontar 6');
+    const request = server.expectOne({ method: 'POST', url: '/api/v1/products/7/movements' });
+
+    const escape = new Event('cancel', { cancelable: true });
+    dialog()!.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    await press('Cancelar');
+    expect(dialog()?.open).toBe(true);
+    // The second click of a double one.
+    await press('Descontar 6');
+    server.expectNone({ method: 'POST', url: '/api/v1/products/7/movements' });
+
+    request.flush(MOVEMENT, CREATED);
+    await refresh({ stock: 294, available: 284 });
+    expect(dialog()).toBeNull();
+  });
+
+  it('looks again at the product when closing after an answer that was lost', async () => {
+    const { element, server, press, write, dialog, refresh, stable } = await openProduct();
+    await press('Registrar salida');
+    write('Cantidad', '6');
+    await press('Descontar 6');
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/movements' })
+      .error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')).toBeTruthy());
+    await stable();
+
+    await press('Cancelar');
+    await refresh({ stock: 294, available: 284 });
+    expect(element().querySelector('dl')?.textContent).toContain('294');
+  });
+
+  it('says how much there is when the server has less than the screen', async () => {
+    const { server, press, write, box, refresh, stable } = await openProduct();
+    await press('Registrar salida');
+    write('Cantidad', '100');
+    await press('Descontar 100');
+    server
+      .expectOne({ method: 'POST', url: '/api/v1/products/7/movements' })
+      .flush({ code: 'NOT_ENOUGH_STOCK' }, CONFLICT);
+    await refresh({ stock: 20, available: 10 });
+    await stable();
+
+    expect(box('Cantidad').closest('app-field')?.textContent).toContain('10 unidades');
+  });
+
+  it('shows the change of another person before publishing', async () => {
+    const { server, press, dialog, has, refresh, stable } = await openProduct({ published: false });
+    await press('Publicar');
+    await press('Publicar');
+    server
+      .expectOne({ method: 'PUT', url: '/api/v1/products/7/publication' })
+      .flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    await refresh({ published: false, price: 1700, version: 5 });
+    await stable();
+
+    expect(dialog()?.textContent).toContain('$ 1.700');
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
+    await press('Entendido');
+    await stable();
+    expect(document.activeElement?.textContent?.trim()).toBe('Publicar');
+    await press('Publicar');
+    expect(
+      server.expectOne({ method: 'PUT', url: '/api/v1/products/7/publication' }).request.body,
+    ).toEqual({ published: true, version: 5 });
+    expect(has('Entendido')).toBe(false);
+  });
+
+  it('explains a price that cannot be read, also in a product without one', async () => {
+    const { press, write, box } = await openProduct({ price: null });
+    await press('Cambiar precio');
+    write('Precio nuevo', 'abc');
+
+    expect(box('Precio nuevo').closest('app-field')?.textContent).toContain('1.650,50');
+  });
+});

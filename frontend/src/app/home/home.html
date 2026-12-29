@@ -1,0 +1,59 @@
+@if (failed()) {
+  <h1>Inicio</h1>
+  <app-page-state kind="error" (retry)="retry()" />
+} @else if (!ready()) {
+  <h1>Inicio</h1>
+  <app-page-state kind="loading" />
+} @else {
+  <h1>{{ heading() }}</h1>
+  @for (group of groups(); track group.heading) {
+    @if (group.heading) {
+      <h2>{{ group.heading }}</h2>
+    }
+    <table appDataTable>
+      <thead>
+        <tr>
+          <th scope="col">Qué hay que hacer</th>
+          <th scope="col">Con quién</th>
+          <th scope="col">Cuál</th>
+          <th scope="col">Detalle</th>
+          <th scope="col"><span class="only-read">Ir</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (list of group.lists; track list.task) {
+          @for (row of list.rows; track row.id) {
+            <tr>
+              <td class="title">{{ list.task.what }}</td>
+              <td>{{ row.otherCompany }}</td>
+              <td>{{ nameOf(list.task, row) }}</td>
+              <td>{{ detailOf(list.task, row) }}</td>
+              <td class="aside">
+                <a
+                  [routerLink]="addressOf(list.task, row)"
+                  [attr.aria-label]="
+                    list.task.action + ', ' + nameOf(list.task, row) + ' de ' + row.otherCompany
+                  "
+                  >{{ list.task.action }}</a
+                >
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+    @for (list of group.lists; track list.task) {
+      @if (list.total > list.rows.length) {
+        <a [routerLink]="'/' + list.task.list" [queryParams]="filterOf(list.task)">
+          {{ list.task.what }}: ver los {{ list.total }}
+        </a>
+      }
+    }
+  }
+  <app-action-bar>
+    @if (sells) {
+      <a appButton="secondary" routerLink="/shipments/new">Envío sin pedido</a>
+    }
+    <a appButton routerLink="/companies">Hacer un pedido</a>
+  </app-action-bar>
+}

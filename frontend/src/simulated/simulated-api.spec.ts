@@ -1,0 +1,339 @@
+import {
+  HttpClient,
+  HttpErrorResponse,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { firstValueFrom } from 'rxjs';
+import { forgetEverything, network, simulatedApi } from './simulated-api';
+
+/** The screens are tried against this, so it has to refuse what the real server would refuse. */
+describe('simulatedApi', () => {
+  let http: HttpClient;
+
+  beforeEach(() => {
+    network.wait = 0;
+    forgetEverything();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(withInterceptors([simulatedApi]))],
+    });
+    http = TestBed.inject(HttpClient);
+  });
+
+  const ask = <T = unknown>(method: string, path: string, body?: object, key?: string) =>
+    firstValueFrom(
+      http.request<T>(method, `/api/v1${path}`, {
+        body,
+        headers: key ? { 'Idempotency-Key': key } : {},
+      }),
+    );
+  const signIn = (email: string) =>
+    ask<{ name: string }>('POST', '/session', { email, password: 'a made-up password' });
+  const refused = async (question: Promise<unknown>) => {
+    const error: HttpErrorResponse = await question.then(
+      () => {
+        throw new Error('It was accepted');
+      },
+      (refusal) => refusal,
+    );
+    return [error.status, error.error.code];
+  };
+
+  it('registers a company that enters only after confirming', async () => {
+    const person = { name: 'Pepe', email: 'pepe@example.com', phone: '3515550134', password: 'x' };
+    const company = { name: 'Don Pepe', cuit: '20123456786', type: 'RETAILER' };
+    await ask('POST', '/registrations', { company, person });
+
+    expect(await refused(signIn(person.email))).toEqual([403, 'EMAIL_NOT_CONFIRMED']);
+    const { email, password } = person;
+    const confirm = (code: string) =>
+      ask('POST', '/email-confirmations', { email, password, code });
+    expect(await refused(confirm('000000'))).toEqual([401, 'INVALID_CODE']);
+    await confirm('123456');
+    expect(await signIn(email)).toEqual({
+      ...{
+        name: 'Pepe',
+        role: 'ADMIN',
+        company: 'Don Pepe',
+        sellsToCompanies: false,
+        twoFactor: false,
+      },
+    });
+  });
+
+  it('lets a company register again while nobody confirmed it', async () => {
+    const person = { name: 'Pepe', email: 'pepe@example.com', phone: '3515550134', password: 'x' };
+    const company = { name: 'Don Pepe', cuit: '20123456786', type: 'RETAILER' };
+    await ask('POST', '/registrations', { company, person });
+
+    await ask('POST', '/registrations', { company, person });
+    expect(
+      await refused(
+        ask('POST', '/registrations', { company: { ...company, cuit: '30710000022' }, person }),
+      ),
+    ).toEqual([409, 'CUIT_TAKEN']);
+  });
+
+  it('keeps each company in its own products', async () => {
+    expect(await refused(ask('GET', '/products'))).toEqual([401, 'SESSION_REQUIRED']);
+    await signIn('admin@kiosco.example');
+
+    expect(await refused(ask('GET', '/products/10'))).toEqual([404, 'NOT_FOUND']);
+    expect(await ask('GET', '/products/20')).toMatchObject({ name: 'Coca grande', available: 14 });
+  });
+
+  it('never keeps a password', async () => {
+    const password = 'a made-up password';
+    const person = { name: 'Pepe', email: 'pepe@example.com', phone: '3515550134', password };
+    const company = { name: 'Don Pepe', cuit: '20123456786', type: 'RETAILER' };
+    await ask('POST', '/registrations', { company, person });
+    await ask('POST', '/email-confirmations', { email: person.email, password, code: '123456' });
+    await ask('POST', '/invitations/accept', { token: 'demo', ...person });
+    await signIn(person.email);
+
+    const kept = JSON.stringify({ ...localStorage });
+    expect(kept).toContain('pepe@example.com');
+    expect(kept).not.toContain(password);
+  });
+
+  it('takes out the stock once for each key, and never what is reserved', async () => {
+    await signIn('operador@distribuidora.example');
+    const sell = (quantity: number, key?: string) =>
+      ask('POST', '/products/10/movements', { type: 'OUTBOUND', quantity, reason: null }, key);
+
+    await sell(6, 'a');
+    await sell(6, 'a');
+    expect(await ask('GET', '/products/10')).toMatchObject({ stock: 294, available: 284 });
+    expect(await refused(sell(7, 'a'))).toEqual([422, 'KEY_REUSED']);
+    expect(await refused(sell(6))).toEqual([400, 'VALIDATION_ERROR']);
+    expect(await refused(sell(285, 'b'))).toEqual([409, 'NOT_ENOUGH_STOCK']);
+  });
+
+  it('lets only some correct the stock, and only the one they saw', async () => {
+    const correct = (seenStock: number, newStock: number, key: string) => {
+      const body = { newStock, seenStock, reason: 'conteo', version: 0 };
+      return ask('POST', '/products/10/corrections', body, key);
+    };
+    await signIn('operador@distribuidora.example');
+    expect(await refused(correct(300, 298, 'a'))).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn('supervisor@distribuidora.example');
+    expect(await refused(correct(299, 298, 'b'))).toEqual([409, 'STOCK_CHANGED']);
+    expect(await refused(correct(300, 9, 'c'))).toEqual([409, 'BELOW_RESERVED']);
+    await correct(300, 298, 'd');
+    expect(await ask('GET', '/products/10/movements')).toMatchObject({
+      content: [{ type: 'CORRECTION', quantity: -2, resultingStock: 298 }, {}, {}, {}],
+    });
+  });
+
+  it('does not offer a product without a price, nor from a company that does not sell', async () => {
+    const publish = (id: number) =>
+      ask('PUT', `/products/${id}/publication`, { published: true, version: 0 });
+    await signIn('operador@distribuidora.example');
+    expect(await refused(publish(12))).toEqual([409, 'PRICE_REQUIRED']);
+
+    await signIn('admin@kiosco.example');
+    expect(await refused(publish(20))).toEqual([403, 'COMPANY_DOES_NOT_SELL']);
+  });
+
+  it('never creates nor loses stock between two companies', async () => {
+    const stockOf = async (id: number) =>
+      (await ask<{ stock: number }>('GET', `/products/${id}`)).stock;
+    await signIn('operador@distribuidora.example');
+    const [seller, buyer] = ['operador@distribuidora.example', 'admin@kiosco.example'];
+    const before = await stockOf(10);
+    const body = { destinationId: 2, lines: [{ productId: 10, quantity: 10 }] };
+    const { id, lines } = await ask<{ id: number; lines: { id: number }[] }>(
+      ...(['POST', '/shipments', body, 'x'] as const),
+    );
+    expect(await stockOf(10)).toBe(before - 10);
+    const accept = () => ask('POST', `/shipments/${id}/accept-difference`, { version: 1 });
+    expect(await refused(accept())).toEqual([409, 'VERSION_CONFLICT']);
+
+    await signIn(buyer);
+    const mine = await stockOf(20);
+    const counted = [{ lineId: lines[0].id, quantity: 8, reason: 'DAMAGED' }];
+    await ask('POST', `/shipments/${id}/count`, { version: 0, lines: counted });
+    expect(await stockOf(20)).toBe(mine);
+    expect(await refused(accept())).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn(seller);
+    await accept();
+    expect(await stockOf(10)).toBe(before - 8);
+    await signIn(buyer);
+    expect(await stockOf(20)).toBe(mine + 8);
+
+    await signIn('admin@almacen.example');
+    expect(await refused(ask('GET', `/shipments/${id}`))).toEqual([404, 'NOT_FOUND']);
+  });
+
+  it('reserves, releases and takes out the stock of a purchase', async () => {
+    const [seller, buyer] = ['operador@distribuidora.example', 'admin@kiosco.example'];
+    const as = async <T = { id: number; version: number; actions: string[] }>(
+      email: string,
+      ...question: Parameters<typeof ask>
+    ) => {
+      await signIn(email);
+      return ask<T>(...question);
+    };
+    const stock = () => as<{ stock: number; available: number }>(seller, 'GET', '/products/10');
+    const start = await stock();
+    const lines = [{ productId: 10, quantity: 20, seenPrice: 1500 }];
+    const wanted = { supplierId: 1, lines };
+    const sent = await as(buyer, 'POST', '/purchases', wanted, 'one');
+    expect((await as(buyer, 'POST', '/purchases', wanted, 'one')).id).toBe(sent.id);
+    const address = `/purchases/${sent.id}`;
+    expect(await stock()).toEqual(start);
+    const linesFor = async (email: string) =>
+      (await as<{ lines: object[] }>(email, 'GET', address)).lines;
+    expect(await linesFor(seller)).toMatchObject([{ available: start.available }]);
+    expect(await linesFor(buyer)).toMatchObject([{ stock: null, available: null }]);
+
+    const cheap = { ...wanted, lines: [{ ...lines[0], seenPrice: 1 }] };
+    expect(await refused(as(buyer, 'POST', '/purchases', cheap, 'two'))).toEqual([
+      ...[409, 'PRICE_CHANGED'],
+    ]);
+    const hidden = { ...wanted, lines: [{ ...lines[0], productId: 12 }] };
+    expect(await refused(as(buyer, 'POST', '/purchases', hidden, 'three'))).toEqual([
+      ...[409, 'PRODUCT_UNAVAILABLE'],
+    ]);
+    const accept = (email: string, version: number) =>
+      as(email, 'POST', `${address}/accept`, { version });
+    expect(await refused(accept(buyer, 0))).toEqual([403, 'COMPANY_DOES_NOT_SELL']);
+    expect(await refused(as('admin@almacen.example', 'GET', address))).toEqual([404, 'NOT_FOUND']);
+
+    await accept(seller, 0);
+    expect(await stock()).toMatchObject({
+      ...{ stock: start.stock, available: start.available - 20 },
+    });
+    await as(seller, 'POST', `${address}/hold`, { version: 1 });
+    expect(await stock()).toMatchObject({ available: start.available });
+    const change = { version: 2, lines: [{ ...lines[0], quantity: 15 }] };
+    expect((await as(buyer, 'PUT', `${address}/lines`, change)).actions).toEqual([
+      ...['lines', 'cancel'],
+    ]);
+    const adjust = (quantity: number) => {
+      const body = { version: 3, lines: [{ productId: 10, quantity }] };
+      return as(seller, 'POST', `${address}/adjust`, body);
+    };
+    expect(await refused(adjust(0))).toEqual([400, 'VALIDATION_ERROR']);
+    await adjust(12);
+    expect(await stock()).toMatchObject({ available: start.available - 12 });
+    await as(buyer, 'POST', `${address}/confirm-adjustment`, { version: 4 });
+    await as(seller, 'POST', `${address}/dispatch`, undefined, 'four');
+    expect(await stock()).toMatchObject({
+      ...{ stock: start.stock - 12, available: start.available - 12 },
+    });
+    const cancel = { version: 6, reason: 'Ya no' };
+    expect(await refused(as(buyer, 'POST', `${address}/cancel`, cancel))).toEqual([
+      ...[409, 'INVALID_STATUS'],
+    ]);
+  });
+
+  it('keeps one administrator, and the team closed to the rest', async () => {
+    await signIn('operador@distribuidora.example');
+    expect(await refused(ask('GET', '/users'))).toEqual([403, 'NOT_ALLOWED']);
+    await signIn('supervisor@distribuidora.example');
+    expect(await refused(ask('GET', '/invitations'))).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn('admin@distribuidora.example');
+    expect(await refused(ask('PUT', '/users/1/role', { role: 'OPERATOR' }))).toEqual([
+      ...[409, 'LAST_ADMIN'],
+    ]);
+    expect(await refused(ask('POST', '/users/1/deactivate'))).toEqual([409, 'LAST_ADMIN']);
+    // Somebody of another company.
+    expect(await refused(ask('POST', '/users/5/deactivate'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(ask('PUT', '/users/3/role', { role: 'PLATFORM_ADMIN' }))).toEqual([
+      ...[400, 'VALIDATION_ERROR'],
+    ]);
+    await ask('PUT', '/users/3/role', { role: 'ADMIN' });
+    await ask('POST', '/users/1/deactivate');
+    expect(await refused(ask('GET', '/users'))).toEqual([401, 'SESSION_REQUIRED']);
+  });
+
+  it('does not stop selling with purchases without finishing', async () => {
+    await signIn('admin@distribuidora.example');
+    const body = { type: 'DISTRIBUTOR', sellsToCompanies: false, delivers: true };
+
+    expect(await refused(ask('PUT', '/company/settings', body))).toEqual([409, 'OPEN_PURCHASES']);
+  });
+
+  it('stops a company, and only the platform can', async () => {
+    await signIn('admin@distribuidora.example');
+    const stop = (reason: string) => ask('POST', '/platform/companies/2/suspend', { reason });
+    expect(await refused(stop('Datos falsos'))).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn('plataforma@example.com');
+    expect(await refused(stop(' '))).toEqual([400, 'VALIDATION_ERROR']);
+    await stop('Datos falsos');
+    expect(await refused(stop('Otra vez'))).toEqual([409, 'INVALID_STATUS']);
+    expect(await refused(ask('GET', '/purchases'))).toEqual([403, 'NOT_ALLOWED']);
+    expect(await refused(signIn('admin@kiosco.example'))).toEqual([403, 'COMPANY_SUSPENDED']);
+  });
+
+  it('does not tell in the list of invitations who already has an account', async () => {
+    await signIn('admin@distribuidora.example');
+    await ask('POST', '/invitations', { email: 'admin@kiosco.example', role: 'OPERATOR' });
+
+    const { content } = await ask<{ content: object[] }>('GET', '/invitations');
+    expect(content).toEqual([expect.objectContaining({ email: 'admin@kiosco.example' })]);
+  });
+
+  it('tells the changes only to who joined, and never of what is not published', async () => {
+    const news = async (email: string) => {
+      await signIn(email);
+      const { content } = await ask<{ content: { product: string; isNew: boolean }[] }>(
+        ...(['GET', '/news'] as const),
+      );
+      return content;
+    };
+    await signIn('admin@distribuidora.example');
+    const { version } = await ask<{ version: number }>('GET', '/products/12');
+    await ask('PUT', '/products/12/price', { price: 900, version });
+
+    const seen = await news('admin@kiosco.example');
+    expect(seen.map(({ product }) => product)).not.toContain('Fiambre por kilo');
+    // Invited to that one, but they did not accept yet.
+    expect(seen.map(({ product }) => product)).not.toContain('Yerba 1 kg');
+    await ask('POST', '/memberships/61/accept');
+    expect((await news('admin@kiosco.example')).map(({ product }) => product)).toContain(
+      'Yerba 1 kg',
+    );
+    expect(await refused(ask('POST', '/memberships/61/accept'))).toEqual([409, 'INVALID_STATUS']);
+    await signIn('admin@almacen.example');
+    expect(await refused(ask('POST', '/memberships/61/accept'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(ask('POST', '/network', { name: 'Red' }))).toEqual([
+      ...[403, 'COMPANY_DOES_NOT_SELL'],
+    ]);
+  });
+
+  it('shows the activity of the company to who can see it, and only theirs', async () => {
+    interface Row {
+      type: string;
+      user: string | null;
+      otherCompany: string | null;
+    }
+    const activity = async (params: Record<string, string> = {}) =>
+      (await firstValueFrom(http.get<{ content: Row[] }>('/api/v1/activity', { params }))).content;
+    await signIn('operador@distribuidora.example');
+    expect(await refused(activity())).toEqual([403, 'NOT_ALLOWED']);
+
+    await signIn('supervisor@distribuidora.example');
+    const rows = await activity();
+    const others = rows.filter(({ otherCompany }) => otherCompany);
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.every(({ user }) => user === null)).toBe(true);
+    const mine = await activity({ userId: '2' });
+    expect(new Set(mine.map(({ user }) => user))).toEqual(new Set(['Martín Ficticio']));
+    // Somebody of another company is not a filter.
+    expect(await activity({ userId: '5' })).toEqual([]);
+    const long = { from: '2026-01-01T00:00:00Z', to: '2026-06-01T00:00:00Z' };
+    expect(await refused(activity(long))).toEqual([400, 'VALIDATION_ERROR']);
+
+    await signIn('admin@kiosco.example');
+    const theirs = await activity();
+    expect(theirs.map(({ otherCompany }) => otherCompany)).toContain('Distribuidora del Centro');
+    expect(theirs.map(({ otherCompany }) => otherCompany)).not.toContain('Almacén Don Pepe');
+  });
+});

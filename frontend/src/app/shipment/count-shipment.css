@@ -1,0 +1,23 @@
+.from {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.see {
+  align-self: start;
+}
+
+h1:focus {
+  outline: none;
+}
+
+.answer {
+  width: 240px;
+  padding-block: 4px;
+}
+
+@media (max-width: 767px) {
+  .answer:empty {
+    display: none;
+  }
+}

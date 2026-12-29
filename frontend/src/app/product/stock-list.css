@@ -1,0 +1,37 @@
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 200px 200px;
+  gap: 12px;
+}
+
+.title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: inherit;
+}
+
+.clear {
+  align-self: start;
+}
+
+@media (max-width: 767px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .filters app-search-box {
+    grid-column: 1 / -1;
+  }
+
+  /* The whole row can be touched. */
+  .title a {
+    min-height: 0;
+  }
+
+  .title a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+}

@@ -1,0 +1,120 @@
+<div class="top">
+  <h1>Mi empresa</h1>
+  <button appButton type="button" (click)="ask({ kind: 'invite' })">Invitar empleado</button>
+</div>
+@if (sells()) {
+  <app-tabs label="Mi empresa" [tabs]="tabs" />
+}
+@if (notice(); as notice) {
+  <app-banner appTakeFocus tone="ok" [heading]="notice" />
+}
+@if (error(); as error) {
+  <app-banner tone="bad" [heading]="error" />
+}
+<h2>Empleados</h2>
+@if (users.error()) {
+  <app-page-state kind="error" (retry)="readAgain()" />
+} @else if (people(); as list) {
+  <table appDataTable [attr.aria-busy]="users.isLoading()">
+    <thead>
+      <tr>
+        <th scope="col">Nombre</th>
+        <th scope="col">Mail</th>
+        <th scope="col">Rol</th>
+        <th scope="col">Estado</th>
+        <th scope="col"><span class="only-read">Cambiar</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (member of list.content; track member.id) {
+        <tr>
+          <td class="title">{{ member.name }}</td>
+          <td>{{ member.email }}</td>
+          <td>{{ roleNames[member.role] }}</td>
+          <td>
+            <app-chip [tone]="member.active ? 'ok' : 'plain'">{{
+              member.active ? 'Activo' : 'Desactivado'
+            }}</app-chip>
+          </td>
+          <td class="aside">
+            @if (member.active) {
+              <button
+                type="button"
+                [attr.aria-label]="'Cambiar rol o desactivar a ' + member.name"
+                (click)="ask({ kind: 'role', member })"
+              >
+                Cambiar
+              </button>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  <app-pager [page]="list.page" />
+} @else {
+  <app-page-state kind="loading" />
+}
+@if (invited.error()) {
+  <h2>Invitaciones sin aceptar</h2>
+  <app-page-state kind="error" (retry)="readAgain()" />
+} @else if (waiting(); as list) {
+  @if (list.page.totalElements) {
+    <h2>Invitaciones sin aceptar</h2>
+    <table appDataTable [attr.aria-busy]="invited.isLoading()">
+      <thead>
+        <tr>
+          <th scope="col">Mail</th>
+          <th scope="col">Rol</th>
+          <th scope="col">Vence</th>
+          <th scope="col"><span class="only-read">Invitar de nuevo</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (invitation of list.content; track invitation.email) {
+          <tr>
+            <td class="title">{{ invitation.email }}</td>
+            <td>{{ roleNames[invitation.role] }}</td>
+            <td data-label="Vence">{{ whenText(invitation.expiresAt) }}</td>
+            <td class="aside">
+              <button
+                type="button"
+                [disabled]="!!inviting()"
+                [attr.aria-label]="'Invitar de nuevo a ' + invitation.email"
+                (click)="inviteAgain(invitation)"
+              >
+                {{ inviting() === invitation.email ? 'Mandando…' : 'Reenviar' }}
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <app-pager [page]="list.page" param="invitations" />
+  }
+}
+@if (dialog(); as open) {
+  @switch (open.kind) {
+    @case ('invite') {
+      <app-invite [run]="invite" (closed)="closed($event)" />
+    }
+    @case ('role') {
+      <app-change-role
+        [member]="open.member"
+        [run]="changeRole"
+        (deactivate)="askToDeactivate(open.member)"
+        (closed)="closed($event)"
+      />
+    }
+    @case ('deactivate') {
+      <app-action-dialog
+        [heading]="'¿Desactivar a ' + open.member.name + '?'"
+        button="Desactivar"
+        [run]="deactivate"
+        (closed)="closed($event)"
+      >
+        <p>No va a poder entrar, y se le cierra la sesión. Lo que hizo sigue en los registros.</p>
+      </app-action-dialog>
+    }
+  }
+}

@@ -1,0 +1,69 @@
+/* The screens of an account: a white box in the middle, without a menu. */
+:host {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 16px;
+  background: var(--backdrop);
+}
+
+main,
+form {
+  display: grid;
+  gap: 14px;
+}
+
+main {
+  width: min(440px, 100%);
+  padding: 32px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+main > a:not([appButton]) {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+main.wide {
+  width: min(760px, 100%);
+}
+
+p {
+  color: var(--muted);
+}
+
+h2 {
+  margin-top: 8px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 14px 16px;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 767px) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
+
+  .buttons {
+    display: grid;
+  }
+
+  main {
+    padding: 24px 20px;
+  }
+}
