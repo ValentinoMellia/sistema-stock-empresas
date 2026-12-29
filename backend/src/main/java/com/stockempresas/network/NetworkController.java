@@ -36,7 +36,6 @@ class NetworkController {
 		this.networks = networks;
 	}
 
-	/** A company without a network gets a 404. */
 	@Operation(summary = "Ver mi red",
 			description = "Da 404 si la empresa todavía no tiene una. Quién puede: operador, supervisor o "
 				+ "administrador.")

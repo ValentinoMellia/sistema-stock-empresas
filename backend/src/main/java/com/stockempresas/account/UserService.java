@@ -31,7 +31,7 @@ class UserService {
 		this.companies = companies;
 	}
 
-	/** Also the inactive ones. Only for a supervisor or an administrator. */
+	/** Also the inactive ones. */
 	@PreAuthorize("hasRole('SUPERVISOR')")
 	@Transactional(readOnly = true)
 	Page<AppUser> list(SignedInUser user, PageQuery page) {

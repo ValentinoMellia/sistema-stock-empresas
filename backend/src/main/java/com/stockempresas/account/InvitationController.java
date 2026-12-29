@@ -32,7 +32,8 @@ class InvitationController {
 	}
 
 	@Operation(summary = "Listar invitaciones",
-			description = "Mail, rol y vencimiento de cada una. Quién puede: administrador.")
+			description = "Las que todavía no se usaron, también las vencidas: mail, rol y vencimiento. Quién "
+				+ "puede: administrador.")
 	@GetMapping
 	PagedModel<InvitationResponse> list(@AuthenticationPrincipal SignedInUser user, @Valid PageQuery page) {
 		return new PagedModel<>(invitations.list(user, page).map(InvitationResponse::of));

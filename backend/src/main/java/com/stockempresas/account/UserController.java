@@ -49,9 +49,10 @@ class UserController {
 		return UserResponse.of(users.changeRole(user, id, request.newRole()));
 	}
 
-	/** The person is not deleted: what they did keeps their name. */
+	/** The person is not deleted: what they did keeps their name. The last active administrator: 409 LAST_ADMIN. */
 	@Operation(summary = "Dar de baja",
-			description = "La persona deja de poder entrar y su sesión deja de servir. Quién puede: administrador.")
+			description = "La persona deja de poder entrar y su sesión deja de servir. Si es el último "
+				+ "administrador activo: 409 LAST_ADMIN. Quién puede: administrador.")
 	@PostMapping("/{id}/deactivate")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void deactivate(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id) {

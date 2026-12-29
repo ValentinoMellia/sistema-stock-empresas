@@ -21,7 +21,8 @@ import com.stockempresas.shared.TooManyRequestsException;
 
 /**
  * Sign in and two factor. A wrong password, an unknown email and a deactivated person answer the same, so
- * nobody can find out who has an account.
+ * the answer does not tell who has an account. The wait after too many failures is the exception: an email
+ * with an account gets a 429 and an unknown one stays a 401. It is a known limit.
  */
 @Service
 class AuthService {
