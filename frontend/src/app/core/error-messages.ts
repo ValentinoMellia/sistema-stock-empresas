@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { apiErrorOf } from './api-error.model';
+import { apiErrorOf, minutesToWait } from './api-error.model';
 
 export const GENERAL_MESSAGE = 'No pudimos completar la operación. Probá de nuevo.';
 
@@ -56,6 +56,11 @@ export function errorMessage(error: unknown): string {
     return (error as HttpErrorResponse).status === 409
       ? 'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.'
       : 'Tu empresa está suspendida.';
+  }
+  // "A moment" would not be true: a limit can ask for almost an hour.
+  const minutes = code === 'TOO_MANY_REQUESTS' ? (minutesToWait(error) ?? 0) : 0;
+  if (minutes > 1) {
+    return `Probá de nuevo en ${minutes} minutos.`;
   }
   return MESSAGES.get(code ?? '') ?? GENERAL_MESSAGE;
 }
