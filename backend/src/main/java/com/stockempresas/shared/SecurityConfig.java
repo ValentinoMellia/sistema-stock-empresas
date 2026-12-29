@@ -60,7 +60,7 @@ class SecurityConfig {
 			.requestCache(AbstractHttpConfigurer::disable)
 			.logout(AbstractHttpConfigurer::disable)
 			// Here it is already known who asks. Not a bean: Spring Boot would also register it outside the chain.
-			.addFilterAfter(new RateLimitFilter(clock, rateLimits, resolver), AnonymousAuthenticationFilter.class)
+			.addFilterAfter(new RateLimitFilter(clock, rateLimits, resolver, apiDocs), AnonymousAuthenticationFilter.class)
 			.build();
 	}
 

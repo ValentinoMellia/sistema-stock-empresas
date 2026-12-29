@@ -2,6 +2,7 @@ package com.stockempresas.shared;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,12 +41,12 @@ class RateLimitFilter extends OncePerRequestFilter {
 
 	private final HandlerExceptionResolver resolver;
 
-	RateLimitFilter(Clock clock, RateLimitProperties limits, HandlerExceptionResolver resolver) {
+	RateLimitFilter(Clock clock, RateLimitProperties limits, HandlerExceptionResolver resolver, boolean apiDocs) {
 		this.counter = new RateLimitCounter(clock);
 		this.perPerson = limits.perPerson();
 		// The same matcher as the permissions, so writing the address another way does not avoid the limit.
 		var path = PathPatternRequestMatcher.withDefaults();
-		this.addressLimits = List.of(
+		var limited = new ArrayList<>(List.of(
 				new AddressLimit("sign-in", path.matcher(HttpMethod.POST, "/api/v1/session"), limits.signIn()),
 				new AddressLimit("registration", path.matcher(HttpMethod.POST, "/api/v1/registrations"),
 						limits.registration()),
@@ -54,7 +55,15 @@ class RateLimitFilter extends OncePerRequestFilter {
 				codes(path, "/api/v1/invitations/check", limits),
 				codes(path, "/api/v1/invitations/accept", limits),
 				codes(path, "/api/v1/session/code", limits),
-				codes(path, "/api/v1/session/code/resend", limits));
+				codes(path, "/api/v1/session/code/resend", limits)));
+		if (apiDocs) {
+			// The specification is what costs: the files of the page are not counted, or opening it would
+			// use up the limit. It has the numbers of the sign in and its own count. Off, it is one more
+			// address that nobody can see.
+			limited.add(new AddressLimit("api-docs", path.matcher(HttpMethod.GET, "/v3/api-docs"), limits.signIn()));
+			limited.add(new AddressLimit("api-docs", path.matcher(HttpMethod.GET, "/v3/api-docs/**"), limits.signIn()));
+		}
+		this.addressLimits = List.copyOf(limited);
 		this.resolver = resolver;
 	}
 
