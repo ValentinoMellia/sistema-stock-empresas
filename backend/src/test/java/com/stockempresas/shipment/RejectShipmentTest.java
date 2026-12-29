@@ -137,6 +137,40 @@ class RejectShipmentTest extends AbstractApiTest {
 		assertStock(RETURNED);
 	}
 
+	// The stock is of the other company: whoever rejects learns that it was not possible, and not why.
+	@Test
+	void saysNothingAboutTheStockOfTheSenderWhenItDoesNotFit() {
+		jdbc.update("UPDATE product SET stock = 999999991 WHERE id = ?", water);
+
+		var answer = reject(body(0, REASON));
+
+		assertThat(answer.error()).isEqualTo("409 OTHER_COMPANY_LIMIT");
+		assertThat(answer.body()).containsEntry("data", null)
+			.containsEntry("detail", "No pudimos completar la operación. Hablalo con la otra empresa.")
+			.doesNotContainKey("errors");
+		assertThat(answer.response().body()).doesNotContainIgnoringCase("stock").doesNotContain("1.000.000.000");
+		assertStock("WATER|999999991,CHIPS|45,CHICA|4");
+		assertThat(returned()).isZero();
+		assertThat(rows("SELECT concat_ws('|', status, version) FROM shipment")).containsExactly("IN_TRANSIT|0");
+		assertThat(rows("SELECT type FROM shipment_event")).containsExactly("DISPATCHED");
+	}
+
+	// The database does not let this happen, so the test turns off its checks for a moment. Without the control,
+	// the shipment would end and those units would be lost without an error.
+	@Test
+	void failsInsteadOfLosingUnitsWhenAProductIsNotThere(CapturedOutput output,
+			@Autowired TransactionTemplate transaction) {
+		transaction.executeWithoutResult(status -> {
+			jdbc.execute("SET LOCAL session_replication_role = replica");
+			jdbc.update("UPDATE shipment_line SET origin_product_id = 999999 WHERE id = ?", lineOf(chips));
+		});
+
+		assertThat(reject(body(0, REASON)).error()).isEqualTo("500 UNEXPECTED_ERROR");
+
+		assertThat(output).contains("A product of shipment " + shipment + " is missing");
+		assertNothingChanged();
+	}
+
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
 			reason  | {"version":0}

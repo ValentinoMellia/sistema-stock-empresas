@@ -97,8 +97,12 @@ class Product {
 		return true;
 	}
 
+	boolean canReceive(int quantity) {
+		return quantity <= MAX_STOCK - stock;
+	}
+
 	void receive(int quantity) {
-		if (quantity > MAX_STOCK - stock) {
+		if (!canReceive(quantity)) {
 			throw new InvalidFieldException("quantity", "El stock puede llegar hasta 1.000.000.000");
 		}
 		stock += quantity;

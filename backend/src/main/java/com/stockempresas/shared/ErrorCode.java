@@ -31,6 +31,7 @@ public enum ErrorCode {
 	COMPANY_DOES_NOT_SELL(HttpStatus.FORBIDDEN, "Tu empresa no tiene activada la venta a otras."),
 	PRICE_REQUIRED(HttpStatus.CONFLICT, "Poné un precio antes de publicarlo."),
 	OTHER_COMPANY_SUSPENDED(HttpStatus.CONFLICT, "La otra empresa está suspendida."),
+	OTHER_COMPANY_LIMIT(HttpStatus.CONFLICT, "No pudimos completar la operación. Hablalo con la otra empresa."),
 	BARCODE_REQUIRED(HttpStatus.CONFLICT, "Cargale el código de barras antes de mandarlo."),
 	PRICE_CHANGED(HttpStatus.CONFLICT, "Cambió el precio de un producto."),
 	PRODUCT_UNAVAILABLE(HttpStatus.CONFLICT, "Un producto ya no está a la venta."),
