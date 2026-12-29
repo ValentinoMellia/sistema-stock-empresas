@@ -266,9 +266,77 @@ describe('EnterCode to confirm the mail', () => {
     expect(request.request.body).toEqual({ email: account.email });
     request.flush(null, { status: 202, statusText: 'Accepted' });
     await vi.waitFor(() =>
-      expect(element().querySelector('[role=status]')?.textContent).toContain('otro código'),
+      expect(element().querySelector('[role=status]')?.textContent).toContain(
+        'Si tu cuenta está esperando confirmación, te mandamos otro código y el anterior deja de servir.',
+      ),
     );
     await stable();
+  });
+
+  async function refuseResend(status: number, code: string, headers: Record<string, string> = {}) {
+    const screen = await open('/confirm-email', account);
+    screen.write('Código', '482017');
+    screen.press('Pedir otro código');
+    screen.server
+      .expectOne('/api/v1/email-confirmations/resend')
+      .flush({ code }, { status, statusText: 'Error', headers });
+    await vi.waitFor(() => expect(screen.element().querySelector('[role=alert]')).not.toBeNull());
+    await screen.stable();
+    return screen;
+  }
+
+  it.each([
+    ['1', 'Podés pedir otro código en 1 minuto.'],
+    ['60', 'Podés pedir otro código en 1 minuto.'],
+    ['61', 'Podés pedir otro código en 2 minutos.'],
+    ['3268', 'Podés pedir otro código en 55 minutos.'],
+  ])('says how long to wait for another code: %s seconds', async (seconds, message) => {
+    const { element } = await refuseResend(429, 'TOO_MANY_REQUESTS', { 'Retry-After': seconds });
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain(message);
+  });
+
+  it.each<Record<string, string>>([
+    {},
+    { 'Retry-After': '0' },
+    { 'Retry-After': '-5' },
+    { 'Retry-After': 'later' },
+  ])(
+    'keeps the usual message when the wait is unknown: %o',
+    async (headers: Record<string, string>) => {
+      const { element } = await refuseResend(429, 'TOO_MANY_REQUESTS', headers);
+
+      expect(element().querySelector('[role=alert]')?.textContent).toContain(
+        'Esperá un momento y probá de nuevo.',
+      );
+    },
+  );
+
+  it('does not speak of another code when confirming is what has to wait', async () => {
+    const { element, server, write, press, stable } = await open('/confirm-email', account);
+    write('Código', '482017');
+    press('Confirmar');
+    server
+      .expectOne('/api/v1/email-confirmations')
+      .flush(
+        { code: 'TOO_MANY_REQUESTS' },
+        { status: 429, statusText: 'Error', headers: { 'Retry-After': '120' } },
+      );
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent).toContain(
+        'Esperá un momento y probá de nuevo.',
+      ),
+    );
+    await stable();
+  });
+
+  it('keeps what was written when the mail of another code cannot leave', async () => {
+    const { element, box } = await refuseResend(503, 'MAIL_UNAVAILABLE');
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain(
+      'No pudimos mandar el mail. Probá de nuevo en unos minutos.',
+    );
+    expect(box('Código').value).toBe('482017');
   });
 
   it.each(['12345', '1234567', 'abcdef'])('does not send %s', async (code) => {
@@ -317,7 +385,9 @@ describe('SignIn with a second step', () => {
       .expectOne({ method: 'POST', url: '/api/v1/session/code/resend' })
       .flush(null, { status: 202, statusText: 'Accepted' });
     await vi.waitFor(() =>
-      expect(element().querySelector('[role=status]')?.textContent).toContain('otro código'),
+      expect(element().querySelector('[role=status]')?.textContent).toContain(
+        'Te mandamos otro código. El anterior ya no sirve.',
+      ),
     );
     await stable();
   });
