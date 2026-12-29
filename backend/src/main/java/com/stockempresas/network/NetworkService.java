@@ -107,6 +107,25 @@ class NetworkService {
 		return new NetworkMemberResponse(company.id(), company.name(), company.type(), member.status());
 	}
 
+	/**
+	 * Cancels an invitation or takes a member out. The person says what they saw: who wanted to cancel
+	 * an invitation does not take out a member that has just accepted it. Who stopped selling can still
+	 * do it.
+	 */
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	void remove(SignedInUser user, Long companyId, MemberStatus seen) {
+		if (seen != MemberStatus.INVITED && seen != MemberStatus.ACTIVE) {
+			throw new InvalidFieldException("status", "El valor no es válido.");
+		}
+		NetworkMember member = members.findForUpdate(own(user).id(), companyId)
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+		if (member.status() != seen) {
+			throw new BusinessException(ErrorCode.INVALID_STATUS);
+		}
+		members.delete(member);
+	}
+
 	/** Two invitations at once find no row, and the primary key stops the second one. */
 	private NetworkMember add(Network network, Long companyId) {
 		NetworkMember member = members.save(new NetworkMember(network.id(), companyId, clock.instant()));

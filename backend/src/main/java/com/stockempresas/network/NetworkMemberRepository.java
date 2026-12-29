@@ -19,6 +19,8 @@ interface NetworkMemberRepository extends Repository<NetworkMember, NetworkMembe
 
 	void flush();
 
+	void delete(NetworkMember member);
+
 	/** Null "status" does not filter. */
 	@Query("""
 			select m from NetworkMember m
