@@ -27,7 +27,7 @@ import { Field } from '../ui/field';
 import { focusLater } from '../ui/focus-later';
 import { ListPage, nothingIn, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
 import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
@@ -50,6 +50,7 @@ interface Refused {
     Button,
     DataTable,
     Field,
+    PageError,
     PageState,
     Pager,
     PricedLines,
@@ -167,6 +168,11 @@ export class MakePurchase {
         );
       }
     });
+  }
+
+  /** The company and its catalog are asked for together: one touch reads again what failed. */
+  protected retrySupplier(): void {
+    [this.company, this.catalog].filter((one) => one.error()).forEach((one) => one.reload());
   }
 
   protected review(): void {

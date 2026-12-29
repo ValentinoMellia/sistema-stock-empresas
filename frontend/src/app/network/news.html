@@ -50,7 +50,7 @@
   </app-banner>
 }
 @if (news.error()) {
-  <app-page-state kind="error" (retry)="news.reload()" />
+  <app-page-error [error]="news.error()" (retry)="news.reload()" />
 } @else if (list(); as list) {
   @if (list.content.length) {
     <table appDataTable [attr.aria-busy]="news.isLoading()">

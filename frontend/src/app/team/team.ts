@@ -14,7 +14,7 @@ import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
 import { ListPage, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { Tabs } from '../ui/tabs';
 import { TakeFocus } from '../ui/take-focus';
 import { ChangeRole } from './change-role';
@@ -29,7 +29,7 @@ type Dialog = { kind: 'invite' } | { kind: 'role' | 'deactivate'; member: Member
   selector: 'app-team',
   imports: [
     ...[ActionDialog, Banner, Button, ChangeRole, Chip, DataTable, Invite, PageState, Pager],
-    ...[Tabs, TakeFocus],
+    ...[PageError, Tabs, TakeFocus],
   ],
   templateUrl: './team.html',
   styleUrls: ['../ui/detail.css', '../ui/row-button.css'],

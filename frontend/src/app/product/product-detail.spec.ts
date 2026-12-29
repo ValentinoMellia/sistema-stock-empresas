@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { openScreen } from '../../testing/screen';
 import { Role, Session } from '../core/session';
 import { ProductDetail } from './product-detail';
 import { Product } from './product.model';
@@ -739,5 +740,30 @@ describe('ProductDetail', () => {
 
     expect(element().querySelector('dl')).toBeTruthy();
     expect(dialog()).toBeNull();
+  });
+});
+
+describe('A product that could not be read', () => {
+  it('reads again with one touch everything that failed', async () => {
+    const routes = [{ path: 'stock/:id', component: ProductDetail }];
+    const { asked, press, element, stable } = await openScreen(routes, '/stock/7');
+    const reading = ['', '/movements', '/price-changes'].map((end) => `/api/v1/products/7${end}`);
+    for (const url of reading) {
+      (await asked(url)).flush(
+        { code: 'TOO_MANY_REQUESTS' },
+        { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '200' } },
+      );
+    }
+    await stable();
+    expect(element().textContent).toContain('Probá de nuevo en 4 minutos.');
+
+    press('Probar de nuevo');
+    const [product, movements, prices] = await Promise.all(reading.map((url) => asked(url)));
+    product.flush(COLA);
+    movements.flush(page([MOVEMENT]));
+    prices.flush(page([PRICE]));
+    await stable();
+
+    expect(element().querySelectorAll('tbody tr').length).toBe(2);
   });
 });

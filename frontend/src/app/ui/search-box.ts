@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Subject, debounceTime, filter } from 'rxjs';
 import { Field } from './field';
+import { searchText } from './list-page';
 
 /** Searches in a list while the person types. What is searched lives in the address, as "q". */
 @Component({
@@ -32,7 +33,7 @@ export class SearchBox {
         filter((text) => text !== null),
         takeUntilDestroyed(),
       )
-      .subscribe((text) => this.search(text.trim()));
+      .subscribe((text) => this.search(searchText(text)));
     effect(() => {
       const q = this.q();
       // The search of this box coming back: writing it again would erase what was typed since.

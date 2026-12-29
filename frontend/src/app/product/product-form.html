@@ -4,7 +4,7 @@
 @if (missing()) {
   <app-page-state kind="not-found" />
 } @else if (saved.error()) {
-  <app-page-state kind="error" (retry)="saved.reload()" />
+  <app-page-error [error]="saved.error()" (retry)="saved.reload()" />
 } @else if (saved.isLoading()) {
   <app-page-state kind="loading" />
 } @else {

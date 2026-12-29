@@ -6,12 +6,12 @@ import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Field } from '../ui/field';
 import { Modal } from '../ui/modal';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 
 /** Shows every piece with made-up data, to try them by hand. It is only for development. */
 @Component({
   selector: 'app-pieces',
-  imports: [ActionBar, Banner, Button, DataTable, Field, Layout, Modal, PageState],
+  imports: [ActionBar, Banner, Button, DataTable, Field, Layout, Modal, PageError, PageState],
   templateUrl: './pieces.html',
 })
 export class Pieces {

@@ -54,7 +54,7 @@
     </app-banner>
   }
   @if (activity.error()) {
-    <app-page-state kind="error" (retry)="retry()" />
+    <app-page-error [error]="activity.error()" (retry)="retry()" />
   } @else if (list(); as list) {
     @if (list.content.length) {
       <table appDataTable [attr.aria-busy]="activity.isLoading()">

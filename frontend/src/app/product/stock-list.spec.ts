@@ -184,6 +184,20 @@ describe('StockList', () => {
     expect(element().querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('coca ');
   });
 
+  it('searches without the hidden characters that the server refuses', async () => {
+    const { asked, element, router, stable } = await openList('/stock?q=%20');
+    const all = await asked();
+    expect(all.request.params.has('q')).toBe(false);
+    all.flush(page(['Gaseosa cola']));
+    await stable();
+
+    const box = element().querySelector<HTMLInputElement>('input[type=search]')!;
+    box.value = 'co\u200dla';
+    box.dispatchEvent(new Event('input'));
+    expect((await asked()).request.params.get('q')).toBe('cola');
+    expect(router.url).toBe('/stock?q=cola');
+  });
+
   it('forgets what was being typed when the filters are cleared', async () => {
     const { asked, element, router, press, stable } = await openList('/stock?q=xyz');
     (await asked()).flush(page([]));
@@ -290,6 +304,17 @@ describe('StockList', () => {
     await stable();
 
     expect(element().querySelector('table')?.textContent).toContain('Gaseosa cola');
+  });
+
+  it('says how long to wait when there were too many requests', async () => {
+    const { asked, element, stable } = await openList();
+    (await asked()).flush(
+      { code: 'TOO_MANY_REQUESTS' },
+      { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '200' } },
+    );
+    await stable();
+
+    expect(element().textContent).toContain('Probá de nuevo en 4 minutos.');
   });
 
   it('shows a seller the price and what is published, and filters by it', async () => {

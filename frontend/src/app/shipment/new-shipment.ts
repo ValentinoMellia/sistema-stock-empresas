@@ -21,7 +21,7 @@ import { Field } from '../ui/field';
 import { focusLater } from '../ui/focus-later';
 import { ListPage, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
@@ -39,6 +39,7 @@ import { Shipment } from './shipment.model';
     DataTable,
     DecimalPipe,
     Field,
+    PageError,
     PageState,
     Pager,
     ProblemBanner,
@@ -123,7 +124,7 @@ export class NewShipment {
   constructor() {
     this.typedCompany
       .pipe(debounceTime(300), takeUntilDestroyed())
-      .subscribe((text) => this.companyText.set(text.trim()));
+      .subscribe((text) => this.companyText.set(searchText(text)));
   }
 
   protected remove(product: Product): void {

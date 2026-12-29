@@ -619,6 +619,17 @@ describe('Invitation', () => {
     expect(location.path(true)).toBe('/invitation');
   });
 
+  it('says how long to wait to look at the link', async () => {
+    const { element, check, stable } = await openInvitation();
+    check.flush(
+      { code: 'TOO_MANY_REQUESTS' },
+      { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '200' } },
+    );
+    await stable();
+
+    expect(element().textContent).toContain('Probá de nuevo en 4 minutos.');
+  });
+
   // Only spaces, or far too long: trying again would never work.
   it('explains that a link the server cannot read no longer works', async () => {
     const { element, check, stable } = await openInvitation();

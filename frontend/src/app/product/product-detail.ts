@@ -21,7 +21,7 @@ import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Pager, pageNumber } from '../ui/pager';
 import { ListPage } from '../ui/list-page';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { ChangePrice } from './change-price';
 import { ChangePublication } from './change-publication';
 import { CorrectStock } from './correct-stock';
@@ -71,6 +71,7 @@ const TYPES = new Map([
     DataTable,
     DecimalPipe,
     MoveStock,
+    PageError,
     PageState,
     Pager,
     RouterLink,
@@ -140,6 +141,13 @@ export class ProductDetail {
   protected saved(notice: string): void {
     this.notice.set(notice);
     this.changed = true;
+  }
+
+  /** The history is asked for together with the product: one touch reads again what failed. */
+  protected retry(): void {
+    [this.product, this.movements, this.prices]
+      .filter((one) => one.error())
+      .forEach((one) => one.reload());
   }
 
   private reload(): void {
