@@ -4,13 +4,14 @@ import { Component, computed, inject, input, signal, viewChild } from '@angular/
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, firstValueFrom } from 'rxjs';
-import { Shortage, shortagesOf } from '../core/api-error.model';
+import { Shortage, apiErrorOf, shortagesOf } from '../core/api-error.model';
 import { Basket, Problem } from '../core/basket';
 import { Company, companyType } from '../core/company';
 import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { Session } from '../core/session';
 import { Product } from '../product/product.model';
+import { MOST_STOCK } from '../product/quantity';
 import { ActionBar } from '../ui/action-bar';
 import { ActionDialog } from '../ui/action-dialog';
 import { Back } from '../ui/back';
@@ -26,6 +27,9 @@ import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
 import { Shipment } from './shipment.model';
+
+/** The most different products, one line each, that the server takes in one shipment. */
+const MAX_PRODUCTS = 100;
 
 /** Dispatches something that was agreed outside, such as by phone. */
 @Component({
@@ -90,7 +94,7 @@ export class NewShipment {
     () => this.list()?.content ?? [],
     ({ available }, quantity) => {
       if (quantity <= available) {
-        return '';
+        return quantity > MOST_STOCK ? 'Se pueden mandar hasta 1.000.000.' : '';
       }
       return available ? `Solo hay ${unitsText(available)}.` : 'No queda ninguna.';
     },
@@ -116,6 +120,7 @@ export class NewShipment {
   private readonly key = new RequestKey();
   private created?: number;
   private shortages: Shortage[] = [];
+  private gone = false;
   private readonly focusAfterRender = focusLater();
   private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
@@ -148,6 +153,10 @@ export class NewShipment {
       this.complain(problem);
     } else if (!this.basket.lines().length) {
       this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
+    } else if (this.basket.lines().length > MAX_PRODUCTS) {
+      this.complain({
+        text: `Un envío puede tener hasta ${MAX_PRODUCTS} productos. Sacá algunos.`,
+      });
     } else {
       this.problem.set(null);
       this.asking.set(true);
@@ -168,6 +177,12 @@ export class NewShipment {
       );
       this.created = created.id;
     } catch (error) {
+      if (apiErrorOf(error)?.code === 'NOT_FOUND') {
+        // The company is gone, so nothing was sent. The dialog closes as if it had finished:
+        // its message for this code is for other screens.
+        this.gone = true;
+        return;
+      }
       // The dialog only passes on the words of the error: what is left is kept here.
       this.shortages = shortagesOf(error);
       throw error;
@@ -191,7 +206,12 @@ export class NewShipment {
 
   protected close(uncertain: boolean): void {
     this.asking.set(false);
-    if (uncertain) {
+    if (this.gone) {
+      // Only now: the dialog names the company until it is closed.
+      this.gone = false;
+      this.changeCompany();
+      this.complain({ text: 'Esa empresa ya no está disponible. Elegí otra.' });
+    } else if (uncertain) {
       this.products.reload();
       this.complain({
         text: 'No sabemos si el envío salió. Fijate en Envíos antes de mandarlo de nuevo.',
@@ -205,6 +225,9 @@ export class NewShipment {
   }
 
   protected dispatched(): void {
+    if (this.gone) {
+      return;
+    }
     this.router.navigate(['/shipments', this.created], {
       info: {
         notice: `Despachaste ${unitsText(this.basket.units())}. Ya se descontó de tu stock.`,
