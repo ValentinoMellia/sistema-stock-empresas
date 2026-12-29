@@ -394,6 +394,20 @@ describe('SignIn with a second step', () => {
     await stable();
   });
 
+  it('asks to sign in again when it is too late for another code', async () => {
+    const { element, server, router, press, stable } = await open('/sign-in/code?returnTo=%2Fteam');
+    press('Pedir otro código');
+    server
+      .expectOne('/api/v1/session/code/resend')
+      .flush({ code: 'SESSION_REQUIRED' }, UNAUTHORIZED);
+
+    await vi.waitFor(() => expect(router.url).toBe('/sign-in?returnTo=%2Fteam'));
+    await stable();
+    expect(element().querySelector('[role=status]')?.textContent).toContain(
+      'Se venció el tiempo para escribir el código. Volvé a ingresar.',
+    );
+  });
+
   it('never leaves the web after the second step', async () => {
     const { server, router, write, press } = await open('/sign-in/code?returnTo=%2F%2Fexample.com');
     write('Código', '482017');
