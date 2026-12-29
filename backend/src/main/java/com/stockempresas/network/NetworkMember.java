@@ -36,6 +36,9 @@ class NetworkMember implements Persistable<NetworkMember.Key> {
 	/** Since when it is a member. Null while it is not. */
 	private Instant since;
 
+	/** The last notice of this network that the company has seen: a greater id is new for it. */
+	private long lastSeenId;
+
 	@Transient
 	private boolean stored;
 
@@ -48,7 +51,7 @@ class NetworkMember implements Persistable<NetworkMember.Key> {
 		this.invitedAt = now;
 	}
 
-	/** Returns false if it is already invited or a member. */
+	// What can be done from each status is only here. Each method returns false if it cannot.
 	boolean inviteAgain(Instant now) {
 		if (status == MemberStatus.INVITED || status == MemberStatus.ACTIVE) {
 			return false;
@@ -59,12 +62,49 @@ class NetworkMember implements Persistable<NetworkMember.Key> {
 		return true;
 	}
 
+	/** The notices given before accepting are not new. */
+	boolean accept(Instant now, long lastNotice) {
+		if (status != MemberStatus.INVITED) {
+			return false;
+		}
+		status = MemberStatus.ACTIVE;
+		since = now;
+		lastSeenId = lastNotice;
+		return true;
+	}
+
+	boolean reject() {
+		if (status != MemberStatus.INVITED) {
+			return false;
+		}
+		status = MemberStatus.REJECTED;
+		return true;
+	}
+
+	boolean leave() {
+		if (status != MemberStatus.ACTIVE) {
+			return false;
+		}
+		status = MemberStatus.LEFT;
+		since = null;
+		return true;
+	}
+
 	MemberStatus status() {
 		return status;
 	}
 
+	Long networkId() {
+		return id.networkId();
+	}
+
 	Long companyId() {
 		return id.companyId();
+	}
+
+	/** Null while it is not a member. */
+	Instant since() {
+		return since;
 	}
 
 	@Override

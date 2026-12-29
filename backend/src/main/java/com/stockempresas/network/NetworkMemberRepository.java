@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 
-/** Every search asks for the network, which comes from the company of the session. */
+/** Every search asks for the company of the session, or for its network. */
 interface NetworkMemberRepository extends Repository<NetworkMember, NetworkMember.Key> {
 
 	NetworkMember save(NetworkMember member);
@@ -24,7 +24,7 @@ interface NetworkMemberRepository extends Repository<NetworkMember, NetworkMembe
 
 	/**
 	 * A page and its total. The specification must come from NetworkMemberSpecifications, which
-	 * always asks for the network.
+	 * always asks for the network or for the company.
 	 */
 	Page<NetworkMember> findAll(Specification<NetworkMember> specification, Pageable pageable);
 

@@ -31,6 +31,10 @@ class Network {
 		return id;
 	}
 
+	Long companyId() {
+		return companyId;
+	}
+
 	String name() {
 		return name;
 	}
