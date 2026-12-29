@@ -179,12 +179,18 @@ class PurchaseService {
 			.toList();
 	}
 
-	/**
-	 * The purchase, once nobody else is changing it and this person can do the action. The order matters: who is not
-	 * part of it learns nothing, and only who can do the action learns that the other is suspended. The products are
-	 * locked later, always after the purchase.
-	 */
+	/** The purchase, once nobody else is changing it and this person can do the action now. */
 	private Purchase lockFor(PurchaseAction action, SignedInUser user, Long id, long seenVersion) {
+		var purchase = lockAllowed(action, user, id);
+		requireReady(action, user, purchase, seenVersion);
+		return purchase;
+	}
+
+	/**
+	 * The purchase, once nobody else is changing it, if the action belongs to this person. Who is not part of it
+	 * learns nothing. The products are locked later, always after the purchase.
+	 */
+	private Purchase lockAllowed(PurchaseAction action, SignedInUser user, Long id) {
 		var purchase = purchases.findVisibleForUpdate(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 		if (!action.isFor(purchase.sideOf(user.companyId()))) {
@@ -193,6 +199,11 @@ class PurchaseService {
 		if (action.needsSelling()) {
 			user.requireSelling();
 		}
+		return purchase;
+	}
+
+	/** Goes after lockAllowed: only who can do the action learns that the other company is suspended. */
+	private void requireReady(PurchaseAction action, SignedInUser user, Purchase purchase, long seenVersion) {
 		Long other = purchase.otherCompany(user.companyId());
 		if (directory.summariesOf(List.of(other)).get(other).suspended()) {
 			throw new BusinessException(ErrorCode.OTHER_COMPANY_SUSPENDED);
@@ -201,7 +212,6 @@ class PurchaseService {
 			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
 		}
 		purchase.status().state().require(action);
-		return purchase;
 	}
 
 	private Optional<Long> findRepeated(SignedInUser user, IdempotencyKey key) {
