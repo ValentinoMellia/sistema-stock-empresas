@@ -1,14 +1,19 @@
 package com.stockempresas.network;
 
+import java.time.Clock;
+
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.stockempresas.account.CompanyResponse;
+import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
+import com.stockempresas.shared.InvalidFieldException;
 
 /** The network is always the one of the company of the session: no operation takes its id. */
 @Service
@@ -16,8 +21,17 @@ class NetworkService {
 
 	private final NetworkRepository networks;
 
-	NetworkService(NetworkRepository networks) {
+	private final NetworkMemberRepository members;
+
+	private final CompanyService companies;
+
+	private final Clock clock;
+
+	NetworkService(NetworkRepository networks, NetworkMemberRepository members, CompanyService companies, Clock clock) {
 		this.networks = networks;
+		this.members = members;
+		this.companies = companies;
+		this.clock = clock;
 	}
 
 	@PreAuthorize("hasRole('OPERATOR')")
@@ -42,6 +56,39 @@ class NetworkService {
 			throw translated(ex, "network_company_id_key", ErrorCode.NETWORK_EXISTS);
 		}
 		return network;
+	}
+
+	/** Whoever rejected or left keeps their row, which goes back to invited. */
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	NetworkMemberResponse invite(SignedInUser user, InviteMemberRequest request) {
+		user.requireSelling();
+		Network network = own(user);
+		if (request.companyId().equals(user.companyId())) {
+			throw new InvalidFieldException("companyId", "Tiene que ser otra empresa");
+		}
+		CompanyResponse company = companies.findVisible(request.companyId());
+		NetworkMember member = members.findForUpdate(network.id(), company.id())
+			.map(known -> {
+				if (!known.inviteAgain(clock.instant())) {
+					throw new BusinessException(ErrorCode.ALREADY_INVITED);
+				}
+				return known;
+			})
+			.orElseGet(() -> add(network, company.id()));
+		return new NetworkMemberResponse(company.id(), company.name(), company.type(), member.status());
+	}
+
+	/** Two invitations at once find no row, and the primary key stops the second one. */
+	private NetworkMember add(Network network, Long companyId) {
+		NetworkMember member = members.save(new NetworkMember(network.id(), companyId, clock.instant()));
+		try {
+			members.flush();
+		}
+		catch (DataIntegrityViolationException ex) {
+			throw translated(ex, "network_member_pkey", ErrorCode.ALREADY_INVITED);
+		}
+		return member;
 	}
 
 	private Network own(SignedInUser user) {

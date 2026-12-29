@@ -34,4 +34,11 @@ class NetworkController {
 		return NetworkResponse.of(networks.create(user, request));
 	}
 
+	@PostMapping("/members")
+	@ResponseStatus(HttpStatus.CREATED)
+	NetworkMemberResponse invite(@AuthenticationPrincipal SignedInUser user,
+			@Valid @RequestBody InviteMemberRequest request) {
+		return networks.invite(user, request);
+	}
+
 }
