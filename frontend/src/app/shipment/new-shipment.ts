@@ -11,6 +11,7 @@ import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { Session } from '../core/session';
 import { Product } from '../product/product.model';
+import { MOST_STOCK } from '../product/quantity';
 import { ActionBar } from '../ui/action-bar';
 import { ActionDialog } from '../ui/action-dialog';
 import { Back } from '../ui/back';
@@ -27,9 +28,8 @@ import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
 import { Shipment } from './shipment.model';
 
-/** The most that the server takes in one shipment. */
+/** The most different products, one line each, that the server takes in one shipment. */
 const MAX_PRODUCTS = 100;
-const MAX_QUANTITY = 1_000_000;
 
 /** Dispatches something that was agreed outside, such as by phone. */
 @Component({
@@ -94,7 +94,7 @@ export class NewShipment {
     () => this.list()?.content ?? [],
     ({ available }, quantity) => {
       if (quantity <= available) {
-        return quantity > MAX_QUANTITY ? 'Se pueden mandar hasta 1.000.000.' : '';
+        return quantity > MOST_STOCK ? 'Se pueden mandar hasta 1.000.000.' : '';
       }
       return available ? `Solo hay ${unitsText(available)}.` : 'No queda ninguna.';
     },
