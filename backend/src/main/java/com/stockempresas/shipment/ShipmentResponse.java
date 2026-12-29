@@ -19,7 +19,7 @@ record ShipmentResponse(Long id, String destination, ShipmentStatus status, BigD
 	}
 
 	/** Adds the lines that have a price. Null when none has: it is not the same as costing zero. */
-	private static BigDecimal totalOf(List<ShipmentLine> lines) {
+	static BigDecimal totalOf(List<ShipmentLine> lines) {
 		return lines.stream()
 			.filter(line -> Objects.nonNull(line.unitPrice()))
 			.map(line -> line.unitPrice().multiply(BigDecimal.valueOf(line.sentQuantity())))

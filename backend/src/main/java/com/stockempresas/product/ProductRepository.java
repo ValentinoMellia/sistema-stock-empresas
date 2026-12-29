@@ -51,4 +51,15 @@ interface ProductRepository extends Repository<Product, Long> {
 	@Query("select p from Product p where p.companyId = :companyId and p.id in :ids order by p.id")
 	List<Product> findAllByIdAndCompanyIdForUpdate(Collection<Long> ids, Long companyId);
 
+	@Query("select p.barcode as barcode, p.name as name from Product p where p.companyId = :companyId and p.barcode in :barcodes")
+	List<NameRow> findNames(Long companyId, Collection<String> barcodes);
+
+	interface NameRow {
+
+		String getBarcode();
+
+		String getName();
+
+	}
+
 }
