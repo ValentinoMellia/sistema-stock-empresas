@@ -324,7 +324,7 @@ class StockCorrectionTest extends AbstractApiTest {
 		jdbc.update("UPDATE app_user SET name = 'Carla Prueba' WHERE id = ?",
 				insertUser(companyId, "carla@prueba.example", "OPERATOR"));
 		var carla = signedIn("carla@prueba.example");
-		var created = carla.send("POST", "/api/v1/products", "{\"code\":\"NEW\",\"name\":\"New\",\"initialStock\":36}");
+		var created = carla.send("POST", "/api/v1/products", "{\"code\":\"NEW\",\"name\":\"New\",\"barcode\":\"96385074\",\"initialStock\":36}");
 		Long id = ((Number) created.body().get("id")).longValue();
 		var sale = carla.sendWithHeader("Idempotency-Key", newKey(), "POST", "/api/v1/products/" + id + "/movements", SELL_SIX);
 		var correction = correct(browser, id, KEY, correction(28, 30, 0));
@@ -455,7 +455,7 @@ class StockCorrectionTest extends AbstractApiTest {
 
 	private Answer edit(int version) {
 		return browser.send("PUT", "/api/v1/products/" + productId,
-				"{\"code\":\"EDITED\",\"name\":\"Edited\",\"version\":" + version + "}");
+				"{\"code\":\"EDITED\",\"name\":\"Edited\",\"barcode\":\"96385074\",\"version\":" + version + "}");
 	}
 
 	private String path(Long product) {
