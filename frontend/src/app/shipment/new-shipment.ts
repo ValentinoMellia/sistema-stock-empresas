@@ -27,6 +27,10 @@ import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
 import { Shipment } from './shipment.model';
 
+/** The most that the server takes in one shipment. */
+const MAX_PRODUCTS = 100;
+const MAX_QUANTITY = 1_000_000;
+
 /** Dispatches something that was agreed outside, such as by phone. */
 @Component({
   selector: 'app-new-shipment',
@@ -90,7 +94,7 @@ export class NewShipment {
     () => this.list()?.content ?? [],
     ({ available }, quantity) => {
       if (quantity <= available) {
-        return '';
+        return quantity > MAX_QUANTITY ? 'Se pueden mandar hasta 1.000.000.' : '';
       }
       return available ? `Solo hay ${unitsText(available)}.` : 'No queda ninguna.';
     },
@@ -148,6 +152,10 @@ export class NewShipment {
       this.complain(problem);
     } else if (!this.basket.lines().length) {
       this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
+    } else if (this.basket.lines().length > MAX_PRODUCTS) {
+      this.complain({
+        text: `Un envío puede tener hasta ${MAX_PRODUCTS} productos. Sacá algunos.`,
+      });
     } else {
       this.problem.set(null);
       this.asking.set(true);
