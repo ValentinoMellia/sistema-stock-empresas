@@ -248,7 +248,7 @@ class NewsTest extends AbstractNetworkTest {
 		assertThat(content(kiosk.get(NEWS))).extracting(row -> row.get("isNew")).containsExactly(true, false);
 	}
 
-	// Both wait for the row and each one compares with what the other one left.
+	// The second one starts once the first is waiting: with the greater first, the lower one arrives last.
 	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
 	void keepsTheGreatestWhenTwoPeopleMarkAtOnce(boolean greaterFirst) {
@@ -260,7 +260,7 @@ class NewsTest extends AbstractNetworkTest {
 
 		var answers = overlapping("SELECT company_id FROM network_member FOR UPDATE",
 				() -> markSeen(kiosk, greaterFirst ? high : low),
-				() -> markSeen(colleague, greaterFirst ? low : high));
+				afterALockWait(() -> markSeen(colleague, greaterFirst ? low : high)));
 
 		assertThat(answers).extracting(Answer::status).containsExactly(204, 204);
 		assertThat(lastSeen(network, kioskId)).isEqualTo(high);
@@ -292,6 +292,20 @@ class NewsTest extends AbstractNetworkTest {
 
 		assertThat(markSeen(kiosk, lastNotice()).status()).isEqualTo(204);
 
+		assertThat(lastSeen(network, kioskId)).isZero();
+	}
+
+	// Both read it as a member. The one that leaves writes first: the mark finds that it has left.
+	@Test
+	void marksNothingWhenTheCompanyLeavesWhileItWaits() {
+		offer("Agua");
+		long notice = lastNotice();
+
+		var answers = overlapping("LOCK TABLE network_member IN SHARE MODE",
+				() -> kiosk.send("POST", "/api/v1/memberships/" + network + "/leave", ""),
+				afterALockWait(() -> markSeen(kiosk, notice)));
+
+		assertThat(answers).extracting(Answer::status).containsExactly(200, 204);
 		assertThat(lastSeen(network, kioskId)).isZero();
 	}
 
