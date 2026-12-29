@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.PageQuery;
+import com.stockempresas.shipment.ShipmentDispatch;
+import com.stockempresas.shipment.ShipmentResponse;
 
 @RestController
 @RequestMapping("/api/v1/purchases")
@@ -29,10 +31,14 @@ class PurchaseController {
 
 	private final PurchaseQueryService queries;
 
-	PurchaseController(PurchaseSending purchases, PurchaseService service, PurchaseQueryService queries) {
+	private final ShipmentDispatch shipments;
+
+	PurchaseController(PurchaseSending purchases, PurchaseService service, PurchaseQueryService queries,
+			ShipmentDispatch shipments) {
 		this.purchases = purchases;
 		this.service = service;
 		this.queries = queries;
+		this.shipments = shipments;
 	}
 
 	@GetMapping
@@ -87,6 +93,18 @@ class PurchaseController {
 			@Valid @RequestBody ReasonRequest request) {
 		service.cancel(user, id, request);
 		return queries.find(user, id);
+	}
+
+	/**
+	 * Answers with the shipment, as a dispatch without a purchase. The version is not part of the key: a purchase
+	 * leaves only once, whatever the screen was showing.
+	 */
+	@PostMapping("/{id}/dispatch")
+	@ResponseStatus(HttpStatus.CREATED)
+	ShipmentResponse dispatch(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@RequestHeader(IdempotencyKey.HEADER) String key, @Valid @RequestBody SeenVersionRequest request) {
+		var idempotencyKey = IdempotencyKey.of(key, "DISPATCH_PURCHASE", id, user.id());
+		return shipments.once(user, idempotencyKey, () -> service.dispatch(user, id, idempotencyKey, request));
 	}
 
 }

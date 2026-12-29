@@ -68,6 +68,27 @@ class PurchaseStateTest {
 		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).doesNotContain("confirm-adjustment");
 	}
 
+	@Test
+	void sendsOnlyWhatWasAcceptedAndOnlyFromTheSideThatSells() {
+		var state = PurchaseStatus.ACCEPTED.state();
+
+		state.require(PurchaseAction.DISPATCH);
+		assertThat(state.afterDispatch()).isEqualTo(PurchaseStatus.DISPATCHED);
+		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).containsExactly("cancel", "dispatch");
+		assertThat(state.actionsFor(PurchaseSide.SOLD, false)).containsExactly("cancel");
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).containsExactly("cancel");
+	}
+
+	@ParameterizedTest
+	@EnumSource(mode = Mode.EXCLUDE, names = "ACCEPTED")
+	void sendsNothingElse(PurchaseStatus status) {
+		var state = status.state();
+
+		assertRefused(() -> state.require(PurchaseAction.DISPATCH));
+		assertRefused(state::afterDispatch);
+		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).doesNotContain("dispatch");
+	}
+
 	// Neither of the two has to sell to others.
 	@ParameterizedTest
 	@EnumSource(names = { "SENT", "ADJUSTED", "ACCEPTED", "ON_HOLD" })

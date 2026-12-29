@@ -4,7 +4,7 @@ package com.stockempresas.purchase;
 class AcceptedState extends PurchaseState {
 
 	AcceptedState() {
-		super(PurchaseAction.CANCEL);
+		super(PurchaseAction.CANCEL, PurchaseAction.DISPATCH);
 	}
 
 	@Override
@@ -15,6 +15,11 @@ class AcceptedState extends PurchaseState {
 	@Override
 	PurchaseStatus afterCancel() {
 		return PurchaseStatus.CANCELLED;
+	}
+
+	@Override
+	PurchaseStatus afterDispatch() {
+		return PurchaseStatus.DISPATCHED;
 	}
 
 }

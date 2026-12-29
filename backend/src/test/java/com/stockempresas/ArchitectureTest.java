@@ -22,6 +22,12 @@ class ArchitectureTest {
 		.should().dependOnClassesThat(Predicates.resideInAPackage("com.stockempresas..")
 			.and(Predicates.resideOutsideOfPackage("com.stockempresas.shared..")));
 
+	/** A purchase becomes a shipment. The shipment only keeps its number, so it also works without one. */
+	@ArchTest
+	static final ArchRule shipmentsDoNotKnowThePurchases = noClasses().that()
+		.resideInAPackage("com.stockempresas.shipment..")
+		.should().dependOnClassesThat().resideInAPackage("com.stockempresas.purchase..");
+
 	/** The notices are the end of the chain: the network calls account, and no module calls it. */
 	@ArchTest
 	static final ArchRule noModuleCallsTheNetwork = noClasses().that().resideOutsideOfPackage("com.stockempresas.network..")

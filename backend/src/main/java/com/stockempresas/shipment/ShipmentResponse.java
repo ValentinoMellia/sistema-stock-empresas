@@ -5,7 +5,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
-record ShipmentResponse(Long id, String destination, ShipmentStatus status, BigDecimal total, Instant createdAt,
+/** What was sent. It is the answer of every dispatch, with or without a purchase. */
+public record ShipmentResponse(Long id, String destination, ShipmentStatus status, BigDecimal total, Instant createdAt,
 		long version, List<Line> lines) {
 
 	record Line(Long id, String name, String barcode, BigDecimal unitPrice, int sentQuantity) {
