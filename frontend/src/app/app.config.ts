@@ -7,11 +7,17 @@ import {
   LOCALE_ID,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import {
+  provideRouter,
+  withComponentInputBinding,
+  withInMemoryScrolling,
+  withViewTransitions,
+} from '@angular/router';
 import { routes } from './app.routes';
 import { SafeErrorHandler, logApiErrors } from './core/error-log';
 import { pendingApi } from './core/pending-api';
 import { leaveWhenExpired } from './core/session-expired';
+import { skipNeedlessTransition } from './core/view-transition';
 
 // Writes the numbers as here: 1.260.
 registerLocaleData(localeEsAr);
@@ -26,6 +32,10 @@ export const appConfig: ApplicationConfig = {
       routes,
       withComponentInputBinding(),
       withInMemoryScrolling({ anchorScrolling: 'enabled', scrollPositionRestoration: 'enabled' }),
+      withViewTransitions({
+        skipInitialTransition: true,
+        onViewTransitionCreated: skipNeedlessTransition,
+      }),
     ),
   ],
 };

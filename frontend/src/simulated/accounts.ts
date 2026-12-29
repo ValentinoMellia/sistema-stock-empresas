@@ -1,5 +1,5 @@
 import { Data, Person } from './data';
-import { Answer, Operation, Refusal, TEAM, nextId } from './server';
+import { Answer, Operation, Refusal, TEAM, nextId, wrong } from './server';
 
 export const CODE = '123456';
 
@@ -26,6 +26,16 @@ function checkCode(code: string): void {
   }
 }
 
+/** Any password works, except these two: there has to be a way to see what happens. */
+function checkPassword(password: string): void {
+  if (password === 'mal') {
+    throw new Refusal(401, 'BAD_CREDENTIALS');
+  }
+  if (password === 'muchas') {
+    throw new Refusal(429, 'TOO_MANY_REQUESTS', {}, 14 * 60);
+  }
+}
+
 export const ACCOUNTS: Operation[] = [
   {
     method: 'GET',
@@ -38,8 +48,8 @@ export const ACCOUNTS: Operation[] = [
     path: '/session',
     run: ({ data, body }) => {
       const person = byEmail(data, body.email);
-      // Any password works, except this one: there has to be a way to see the mistake.
-      if (!person?.active || body.password === 'mal') {
+      checkPassword(body.password);
+      if (!person?.active) {
         throw new Refusal(401, 'BAD_CREDENTIALS');
       }
       if (!person.confirmed) {
@@ -62,7 +72,7 @@ export const ACCOUNTS: Operation[] = [
     run: ({ data, body }) => {
       const person = data.people.find(({ id }) => id === data.halfSignedIn);
       if (!person) {
-        throw new Refusal(401, 'SESSION_REQUIRED');
+        throw new Refusal(401, 'INVALID_CODE');
       }
       checkCode(body.code);
       data.signedIn = person.id;
@@ -70,7 +80,16 @@ export const ACCOUNTS: Operation[] = [
       return describe(data, person);
     },
   },
-  { method: 'POST', path: '/session/code/resend', run: () => ACCEPTED },
+  {
+    method: 'POST',
+    path: '/session/code/resend',
+    run: ({ data }) => {
+      if (!data.halfSignedIn) {
+        throw new Refusal(401, 'SESSION_REQUIRED');
+      }
+      return ACCEPTED;
+    },
+  },
   {
     method: 'DELETE',
     path: '/session',
@@ -85,6 +104,12 @@ export const ACCOUNTS: Operation[] = [
     path: '/session/two-factor',
     roles: [...TEAM, 'PLATFORM_ADMIN'],
     run: ({ me, body }) => {
+      if (!body.enabled) {
+        if (!body.password) {
+          throw wrong('password', 'Escribí tu contraseña.');
+        }
+        checkPassword(body.password);
+      }
       me.twoFactor = body.enabled;
       return NO_CONTENT;
     },

@@ -13,14 +13,14 @@ import { DataTable } from '../ui/data-table';
 import { UNCERTAIN } from '../ui/list-actions';
 import { ListPage, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { TakeFocus } from '../ui/take-focus';
 import { CHANGES, CatalogChange, Membership } from './network.model';
 
 /** What the suppliers changed, in the networks this company is in. */
 @Component({
   selector: 'app-news',
-  imports: [Banner, Button, Chip, DataTable, PageState, Pager, RouterLink, TakeFocus],
+  imports: [Banner, Button, Chip, DataTable, PageError, PageState, Pager, RouterLink, TakeFocus],
   templateUrl: './news.html',
   styleUrl: '../ui/detail.css',
 })

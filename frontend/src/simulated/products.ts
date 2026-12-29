@@ -23,12 +23,19 @@ function checkVersion(product: Product, version: number): void {
   }
 }
 
+/** Old products can lack it, but nobody saves one without it. */
+function checkBarcode({ barcode }: Product): void {
+  if (!barcode?.trim()) {
+    throw wrong('barcode', 'Falta el código de barras');
+  }
+}
+
 function checkRepeated(data: Data, companyId: number, body: Product, id?: number): void {
   const others = data.products.filter((other) => other.companyId === companyId && other.id !== id);
   if (others.some(({ code }) => code === body.code.trim())) {
     throw new Refusal(409, 'CODE_TAKEN');
   }
-  if (body.barcode && others.some(({ barcode }) => barcode === body.barcode)) {
+  if (others.some(({ barcode }) => barcode === body.barcode)) {
     throw new Refusal(409, 'BARCODE_TAKEN');
   }
 }
@@ -82,6 +89,19 @@ const newestFirst = <T extends { id: number; productId: number }>(rows: T[], { i
     .sort((a, b) => b.id - a.id)
     .map(({ productId, ...row }) => row);
 
+/** All or nothing. Says what is left of each product that does not reach, as the server does. */
+export function mustReach(wanted: { product: Product; quantity: number }[]): void {
+  const products = wanted
+    .map(({ product, quantity }) => ({
+      ...{ productId: product.id, requested: quantity },
+      available: product.stock - product.reserved,
+    }))
+    .filter(({ requested, available }) => requested > available);
+  if (products.length) {
+    throw new Refusal(409, 'NOT_ENOUGH_STOCK', { data: { products } });
+  }
+}
+
 export const PRODUCTS: Operation[] = [
   {
     method: 'GET',
@@ -114,6 +134,7 @@ export const PRODUCTS: Operation[] = [
     path: '/products',
     roles: TEAM,
     run: ({ data, company, me, body }) => {
+      checkBarcode(body);
       checkRepeated(data, company.id, body);
       const stock = body.initialStock ?? 0;
       const product: Product = {
@@ -142,6 +163,7 @@ export const PRODUCTS: Operation[] = [
     run: (call) => {
       const product = find(call);
       const { data, company, body } = call;
+      checkBarcode(body);
       checkVersion(product, body.version);
       checkRepeated(data, company.id, body, product.id);
       Object.assign(product, {
@@ -212,8 +234,8 @@ export const PRODUCTS: Operation[] = [
         throw wrong('quantity', 'Tiene que ser mayor a cero');
       }
       const out = body.type === 'OUTBOUND';
-      if (out && body.quantity > product.stock - product.reserved) {
-        throw new Refusal(409, 'NOT_ENOUGH_STOCK');
+      if (out) {
+        mustReach([{ product, quantity: body.quantity }]);
       }
       const quantity = out ? -body.quantity : body.quantity;
       return new Answer(201, moveStock(data, product, body.type, quantity, me.name, body.reason));

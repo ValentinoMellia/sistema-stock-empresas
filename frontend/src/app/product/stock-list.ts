@@ -10,7 +10,7 @@ import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { ListPage, filterList, nothingIn, oneOf, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 import { Option, Select } from '../ui/select';
 import { Product } from './product.model';
@@ -40,6 +40,7 @@ const SORTS: Option[] = [
     Button,
     DataTable,
     DecimalPipe,
+    PageError,
     PageState,
     Pager,
     RouterLink,

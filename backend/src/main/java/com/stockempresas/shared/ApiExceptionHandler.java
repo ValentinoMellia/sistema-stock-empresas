@@ -5,21 +5,25 @@ import java.util.List;
 import java.util.UUID;
 
 import org.apache.tomcat.util.http.InvalidParameterException;
+import org.hibernate.TransactionException;
 import org.hibernate.exception.LockTimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
@@ -102,6 +106,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(CannotAcquireLockException.class)
 	ResponseEntity<Object> lockFailure(CannotAcquireLockException ex, WebRequest request) {
 		return send(ex, ex.getCause() instanceof LockTimeoutException ? ErrorCode.BUSY : ErrorCode.UNEXPECTED_ERROR, request);
+	}
+
+	/** The operation went over its limit (see ShipmentService): while waiting, or between two statements. */
+	@ExceptionHandler({ QueryTimeoutException.class, TransactionTimedOutException.class })
+	ResponseEntity<Object> outOfTime(Exception ex, WebRequest request) {
+		return send(ex, ErrorCode.BUSY, request);
+	}
+
+	/** The same limit, when Hibernate finds it while it writes. It has no exception of its own, only this message. */
+	@ExceptionHandler(JpaSystemException.class)
+	ResponseEntity<Object> persistenceFailure(JpaSystemException ex, WebRequest request) {
+		boolean outOfTime = ex.getCause() instanceof TransactionException cause
+				&& "Transaction timeout expired".equals(cause.getMessage());
+		return send(ex, outOfTime ? ErrorCode.BUSY : ErrorCode.UNEXPECTED_ERROR, request);
 	}
 
 	@ExceptionHandler(Exception.class)

@@ -10,11 +10,12 @@ import { Product } from './product.model';
 @Component({ template: '' })
 class Screen {}
 
+const BARCODE = '7791234500062';
 const ALFAJOR: Product = {
   id: 7,
   code: 'A-03',
   name: 'Alfajor triple',
-  barcode: null,
+  barcode: BARCODE,
   stock: 20,
   reserved: 0,
   available: 20,
@@ -66,9 +67,9 @@ async function openForm(address: string) {
   };
 }
 
-async function openEdit() {
+async function openEdit(product = ALFAJOR) {
   const form = await openForm('/stock/7/edit');
-  form.server.expectOne('/api/v1/products/7').flush(ALFAJOR);
+  form.server.expectOne('/api/v1/products/7').flush(product);
   await form.stable();
   return form;
 }
@@ -80,6 +81,8 @@ describe('ProductForm', () => {
     const { server, router, write, press } = await openForm('/stock/new');
     write('Tu código', ' 041 ');
     write('Nombre', 'Turrón 25 g');
+    write('Código de barras', BARCODE);
+    write('Código de barras', ` ${BARCODE} `);
     write('Stock inicial', '12');
     write('Precio de venta', '250,50');
     press('Guardar producto');
@@ -88,7 +91,7 @@ describe('ProductForm', () => {
     expect(request.request.body).toEqual({
       code: ' 041 ',
       name: 'Turrón 25 g',
-      barcode: null,
+      barcode: BARCODE,
       initialStock: 12,
       price: 250.5,
     });
@@ -100,10 +103,17 @@ describe('ProductForm', () => {
     });
   });
 
+  it('does not call the barcode optional', async () => {
+    const { box } = await openForm('/stock/new');
+
+    expect(box('Código de barras').labels?.[0].textContent?.trim()).toBe('Código de barras');
+  });
+
   it('turns off the button while it saves', async () => {
     const { element, server, write, press, stable } = await openForm('/stock/new');
     write('Tu código', '041');
     write('Nombre', 'Turrón 25 g');
+    write('Código de barras', BARCODE);
     press('Guardar producto');
     await vi.waitFor(() =>
       expect(element().querySelector<HTMLButtonElement>('[type=submit]')?.disabled).toBe(true),
@@ -115,10 +125,11 @@ describe('ProductForm', () => {
   });
 
   it.each([
-    ['7791234500062', ''],
+    [BARCODE, ''],
     ['7791234500063', 'El último número no coincide. Revisalo en el envase.'],
     ['123', 'Tiene que tener 8, 12, 13 o 14 números.'],
-    ['', ''],
+    ['', 'Falta el código de barras'],
+    ['   ', 'Falta el código de barras'],
   ])('checks the barcode %s before sending it', async (barcode, message) => {
     const { box, write, stable } = await openForm('/stock/new');
 
@@ -129,10 +140,53 @@ describe('ProductForm', () => {
     expect(box('Código de barras').closest('app-field')?.textContent).toContain(message);
   });
 
+  it.each(['', '   '])('does not create a product with the barcode "%s"', async (barcode) => {
+    const { box, server, write, press, stable } = await openForm('/stock/new');
+    write('Tu código', '041');
+    write('Nombre', 'Turrón 25 g');
+    write('Código de barras', barcode);
+    press('Guardar producto');
+    await stable();
+
+    expect(box('Código de barras').closest('app-field')?.textContent).toContain(
+      'Falta el código de barras',
+    );
+    expect(document.activeElement).toBe(box('Código de barras'));
+    server.expectNone('/api/v1/products');
+  });
+
+  it('asks for the barcode of an old product before saving any change', async () => {
+    const { box, server, router, write, press, stable } = await openEdit({
+      ...ALFAJOR,
+      barcode: null,
+    });
+    write('Nombre', 'Alfajor triple 70 g');
+    press('Guardar producto');
+    await stable();
+
+    expect(box('Código de barras').closest('app-field')?.textContent).toContain(
+      'Falta el código de barras',
+    );
+    server.expectNone('/api/v1/products/7');
+
+    write('Código de barras', BARCODE);
+    press('Guardar producto');
+    const request = server.expectOne({ method: 'PUT', url: '/api/v1/products/7' });
+    expect(request.request.body).toEqual({
+      code: 'A-03',
+      name: 'Alfajor triple 70 g',
+      barcode: BARCODE,
+      version: 4,
+    });
+    request.flush(ALFAJOR);
+    await vi.waitFor(() => expect(router.url).toBe('/stock/7'));
+  });
+
   it.each(['-1', '1,5', '2000000', 'diez'])('does not accept %s as stock', async (stock) => {
     const { box, server, write, press, stable } = await openForm('/stock/new');
     write('Tu código', '041');
     write('Nombre', 'Turrón 25 g');
+    write('Código de barras', BARCODE);
     write('Stock inicial', stock);
     press('Guardar producto');
     await stable();
@@ -148,6 +202,7 @@ describe('ProductForm', () => {
     const { box, server, write, press, stable } = await openForm('/stock/new');
     write('Tu código', '041');
     write('Nombre', 'Turrón 25 g');
+    write('Código de barras', BARCODE);
     press('Guardar producto');
     server.expectOne('/api/v1/products').flush({ code }, CONFLICT);
 
@@ -160,6 +215,7 @@ describe('ProductForm', () => {
     const { box, server, write, press, stable } = await openForm('/stock/new');
     write('Tu código', '041');
     write('Nombre', 'Turrón');
+    write('Código de barras', BARCODE);
     press('Guardar producto');
     server.expectOne('/api/v1/products').flush(
       {
@@ -173,6 +229,27 @@ describe('ProductForm', () => {
     await stable();
     expect(box('Nombre').closest('app-field')?.textContent).toContain(
       'Tiene un carácter que no se puede usar',
+    );
+  });
+
+  it('shows the barcode error of the server next to its field', async () => {
+    const { box, server, write, press, stable } = await openForm('/stock/new');
+    write('Tu código', '041');
+    write('Nombre', 'Turrón 25 g');
+    write('Código de barras', BARCODE);
+    press('Guardar producto');
+    server.expectOne('/api/v1/products').flush(
+      {
+        code: 'VALIDATION_ERROR',
+        errors: [{ field: 'barcode', message: 'Falta el código de barras' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(box('Código de barras')));
+    await stable();
+    expect(box('Código de barras').closest('app-field')?.textContent).toContain(
+      'Falta el código de barras',
     );
   });
 
@@ -204,7 +281,7 @@ describe('ProductForm', () => {
     expect(second.request.body).toEqual({
       code: 'A-03',
       name: 'Alfajor triple 70 g',
-      barcode: null,
+      barcode: BARCODE,
       version: 5,
     });
     second.flush(ALFAJOR);

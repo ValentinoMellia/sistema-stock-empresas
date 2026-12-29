@@ -2,7 +2,7 @@
   <a appBack routerLink="/shipments" queryParamsHandling="preserve">Envíos</a>
   <app-page-state kind="not-found" />
 } @else if (shipment.error()) {
-  <app-page-state kind="error" (retry)="shipment.reload()" />
+  <app-page-error [error]="shipment.error()" (retry)="shipment.reload()" />
 } @else if (!shipment.hasValue()) {
   <app-page-state kind="loading" />
 } @else {

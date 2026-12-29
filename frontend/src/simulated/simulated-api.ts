@@ -1,5 +1,6 @@
 import {
   HttpErrorResponse,
+  HttpHeaders,
   HttpInterceptorFn,
   HttpRequest,
   HttpResponse,
@@ -60,10 +61,12 @@ export const simulatedApi: HttpInterceptorFn = (request, next) => {
     if (!(error instanceof Refusal)) {
       throw error;
     }
-    const { status, code, extra } = error;
+    const { status, code, extra, retryAfter } = error;
     const body = { status, code, traceId: 'simulated', data: null, ...extra };
+    const headers = new HttpHeaders(retryAfter ? { 'Retry-After': `${retryAfter}` } : {});
     return throwError(
-      () => new HttpErrorResponse({ status, statusText: code, url: request.url, error: body }),
+      () =>
+        new HttpErrorResponse({ status, statusText: code, url: request.url, headers, error: body }),
     ).pipe(materialize(), delay(network.wait), dematerialize());
   }
 };

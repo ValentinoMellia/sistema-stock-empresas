@@ -6,7 +6,6 @@ import {
   TreeValidationResult,
   form,
   maxLength,
-  required,
   validate,
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
@@ -22,7 +21,12 @@ import { focusFirstError } from '../ui/forms';
 import { Modal } from '../ui/modal';
 import { ProductDialog } from './product-dialog';
 import { wholeNumber } from '../core/basket';
-import { MOST_STOCK } from './quantity';
+
+/**
+ * As much as the API takes. The limit of a million is for one movement and for the initial stock:
+ * adding them, a product goes past it.
+ */
+const MOST_COUNTED = 1_000_000_000;
 
 /** Sets the stock to what someone counted. Only for supervisors and administrators. */
 @Component({
@@ -84,9 +88,10 @@ export class CorrectStock extends ProductDialog {
   protected readonly correctionForm = form(
     signal({ newStock: '', reason: '' }),
     (correction) => {
-      required(correction.newStock, { message: 'Escribí cuántas hay.' });
       validate(correction.newStock, ({ value }) => {
-        const message = value().trim() && this.problem(wholeNumber(value()));
+        const message = value().trim()
+          ? this.problem(wholeNumber(value()))
+          : 'Escribí cuántas hay.';
         return message ? { kind: 'stock', message } : undefined;
       });
       validate(correction.reason, ({ value }) =>
@@ -117,7 +122,7 @@ export class CorrectStock extends ProductDialog {
     if (newStock === stock) {
       return 'Es lo mismo que dice el sistema.';
     }
-    return newStock > Math.max(MOST_STOCK, stock) ? 'Puede ser hasta 1.000.000.' : '';
+    return newStock > MOST_COUNTED ? 'Puede ser hasta 1.000.000.000.' : '';
   }
 
   private async save(): Promise<TreeValidationResult> {
@@ -140,6 +145,18 @@ export class CorrectStock extends ProductDialog {
         await this.countAgain(seenStock, error);
         return undefined;
       }
+      if (apiErrorOf(error)?.code === 'BELOW_RESERVED') {
+        const latest = await this.refresh();
+        if (latest && latest.stock !== seenStock) {
+          this.askToCountAgain();
+          return undefined;
+        }
+        // With what is reserved now, the box says it by itself, with the number.
+        if (latest && body.newStock < latest.reserved) {
+          this.correctionForm.newStock().focusBoundControl();
+          return undefined;
+        }
+      }
       const errors = serverErrors(this.correctionForm, error, { BELOW_RESERVED: 'newStock' });
       this.error.set(errors.length ? '' : this.explain(error));
       return errors;
@@ -158,6 +175,10 @@ export class CorrectStock extends ProductDialog {
       this.error.set(errorMessage(error));
       return;
     }
+    this.askToCountAgain();
+  }
+
+  private askToCountAgain(): void {
     this.changed.set(true);
     this.correctionForm.newStock().value.set('');
     this.correctionForm.newStock().reset();

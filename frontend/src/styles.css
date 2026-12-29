@@ -27,7 +27,7 @@
   --side-ink: #e8e4e4;
   --side-muted: #bdb6b6;
   --backdrop: #3a3636;
-  --veil: rgb(31 29 29 / 65%);
+  --veil: rgb(31 29 29 / 45%);
 
   --ok-bg: #dff5e6;
   --ok-ink: #14532d;
@@ -91,6 +91,13 @@ select {
 :focus-visible {
   outline: 3px solid var(--info-ink);
   outline-offset: 2px;
+}
+
+/* Changing the screen fades it. The browser already does the fade: here it is only made shorter. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 150ms;
 }
 
 /* The screens fill the frame themselves: their parts follow the layout of its main. */

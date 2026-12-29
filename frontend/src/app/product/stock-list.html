@@ -21,7 +21,7 @@
 <!-- Always there: a screen reader only announces what changes inside it. -->
 <p class="only-read" role="status">{{ nothing() }}</p>
 @if (products.error()) {
-  <app-page-state kind="error" (retry)="products.reload()" />
+  <app-page-error [error]="products.error()" (retry)="products.reload()" />
 } @else if (list(); as list) {
   @if (list.content.length) {
     <table appDataTable [attr.aria-busy]="products.isLoading()">
@@ -44,14 +44,17 @@
       <tbody>
         @for (product of list.content; track product.id) {
           <tr>
-            <td>{{ product.code }}</td>
+            <!-- A code of up to 40 characters that cannot be split would widen the page. -->
+            <td [class]="product.code.length > 16 ? 'free' : 'keep'">{{ product.code }}</td>
             <td class="title">
               <a [routerLink]="[product.id]" queryParamsHandling="preserve">
                 {{ product.name }}
               </a>
             </td>
             @if (!sells()) {
-              <td>{{ product.barcode ?? 'Sin código de barras' }}</td>
+              <td [class.keep]="product.barcode">
+                {{ product.barcode ?? 'Sin código de barras' }}
+              </td>
             }
             <td class="number">
               {{ product.price === null ? 'Sin precio' : money(product.price) }}
