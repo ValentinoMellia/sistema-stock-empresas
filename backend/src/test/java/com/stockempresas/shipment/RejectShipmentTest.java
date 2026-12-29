@@ -6,13 +6,20 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stockempresas.AbstractApiTest;
 import com.stockempresas.Browser;
@@ -55,6 +62,12 @@ class RejectShipmentTest extends AbstractApiTest {
 		chips = insertProduct(companyId, "CHIPS", "Papas fritas", CHIPS, 50);
 		insertProduct(kiosk, "CHICA", "Agua chica", WATER, 4);
 		shipment = dispatch(item(water, 10), item(chips, 5));
+	}
+
+	@AfterEach
+	void stopCreatingFailures() {
+		jdbc.execute("DROP FUNCTION IF EXISTS test_failure() CASCADE");
+		jdbc.execute("DROP SEQUENCE IF EXISTS test_probe");
 	}
 
 	@Test
@@ -202,6 +215,128 @@ class RejectShipmentTest extends AbstractApiTest {
 
 		assertThat(reject(body(0, REASON)).error()).isEqualTo("409 INVALID_STATUS");
 		assertThat(stored()).isEqualTo(before);
+	}
+
+	// The probe is a sequence because a rollback does not undo it: it keeps what the transaction saw.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			INSERT ON stock_movement | NEW.quantity = 5 | SELECT count(*) FROM stock_movement WHERE type = 'SHIPMENT_RETURNED' | 1
+			INSERT ON shipment_event | true             | SELECT sum(stock) FROM product WHERE code IN ('WATER', 'CHIPS')     | 150
+			UPDATE ON shipment       | true             | SELECT count(*) FROM shipment_event WHERE type = 'REJECTED'         | 1
+			""")
+	void givesNothingBackWhenAStepFails(String when, String condition, String seen, int expected) {
+		jdbc.execute("CREATE SEQUENCE test_probe");
+		jdbc.execute("""
+				CREATE FUNCTION test_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+				IF %s THEN PERFORM setval('test_probe', (%s)); RAISE EXCEPTION 'test failure'; END IF;
+				RETURN NEW; END $$""".formatted(condition, seen));
+		jdbc.execute("CREATE TRIGGER test_failure BEFORE " + when + " FOR EACH ROW EXECUTE FUNCTION test_failure()");
+
+		assertThat(reject(body(0, REASON)).error()).isEqualTo("500 UNEXPECTED_ERROR");
+
+		assertThat(rows("SELECT last_value::text FROM test_probe")).containsExactly("" + expected);
+		assertNothingChanged();
+		jdbc.execute("DROP FUNCTION test_failure() CASCADE");
+		assertThat(reject(body(0, REASON)).status()).isEqualTo(200);
+		assertStock(RETURNED);
+	}
+
+	@Test
+	void doesOneThingWhenSomeoneCountsAndSomeoneRejectsAtOnce() {
+		insertUser(kiosk, "ana@prueba.example", "OPERATOR");
+		var ana = signedIn("ana@prueba.example");
+		String everything = "{\"version\":0,\"lines\":[{\"lineId\":%d,\"quantity\":10},{\"lineId\":%d,\"quantity\":5}]}"
+			.formatted(lineOf(water), lineOf(chips));
+
+		var answers = overlapping("SELECT id FROM shipment FOR UPDATE",
+				() -> ana.send("POST", "/api/v1/shipments/" + shipment + "/count", everything),
+				() -> reject(body(0, REASON)));
+
+		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(200, 409);
+		assertThat(answers).filteredOn(answer -> answer.status() == 409).extracting(Answer::error)
+			.containsExactly("409 VERSION_CONFLICT");
+		boolean counted = answers.getFirst().status() == 200;
+		assertStock(counted ? "WATER|90,CHIPS|45,CHICA|14,AUTO-0001|5" : RETURNED);
+		assertThat(returned()).isEqualTo(counted ? 0 : 2);
+		assertThat(rows("SELECT concat_ws('|', status, version) FROM shipment"))
+			.containsExactly(counted ? "RECEIVED|1" : "REJECTED|1");
+		assertThat(rows("SELECT count(*)::text FROM shipment_event")).containsExactly("2");
+	}
+
+	@Test
+	void givesBackOnceWhenTwoPeopleRejectAtOnce() {
+		insertUser(kiosk, "ana@prueba.example", "OPERATOR");
+		var ana = signedIn("ana@prueba.example");
+
+		var answers = overlapping("SELECT id FROM shipment FOR UPDATE", () -> reject(body(0, REASON)),
+				() -> reject(ana, shipment, body(0, REASON)));
+
+		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(200, 409);
+		assertThat(answers).filteredOn(answer -> answer.status() == 409).extracting(Answer::error)
+			.containsExactly("409 VERSION_CONFLICT");
+		assertStock(RETURNED);
+		assertThat(returned()).isEqualTo(2);
+		assertThat(rows("SELECT count(*)::text FROM shipment_event WHERE type = 'REJECTED'")).containsExactly("1");
+	}
+
+	// Both wait for the water, and neither loses the change of the other.
+	@Test
+	void givesBackWhileTheSenderSellsTheSameProduct() {
+		var answers = overlapping("SELECT id FROM product WHERE id = " + water + " FOR UPDATE",
+				() -> reject(body(0, REASON)),
+				() -> browser.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
+						"/api/v1/products/" + water + "/movements", "{\"type\":\"OUTBOUND\",\"quantity\":30}"));
+
+		assertThat(answers).extracting(Answer::status).containsExactly(200, 201);
+		assertStock("WATER|70,CHIPS|50,CHICA|4");
+	}
+
+	// The water has the lowest id, but it is after the chips on disk, because of the last update.
+	@Test
+	void locksTheProductsByIdWhateverTheirPlace(@Autowired TransactionTemplate transaction) {
+		jdbc.update("UPDATE product SET price = 1 WHERE id = ?", water);
+
+		var answer = transaction.execute(status -> {
+			jdbc.queryForList("SELECT id FROM product WHERE id = ? FOR UPDATE", water);
+			var running = CompletableFuture.supplyAsync(() -> reject(body(0, REASON)));
+			waitUntilBlocked(1);
+			assertThat(rows("SELECT code FROM product WHERE id = " + chips + " FOR UPDATE SKIP LOCKED"))
+				.containsExactly("CHIPS");
+			return running;
+		}).join();
+
+		assertThat(answer.status()).isEqualTo(200);
+		assertStock(RETURNED);
+	}
+
+	@Test
+	void searchesTheSameForTwoAndForFiftyLines(CapturedOutput output, @Autowired LoggingSystem logging) {
+		String[] items = new String[50];
+		for (int number = 0; number < 50; number++) {
+			items[number] = item(insertProduct(companyId, "P-" + number, "Producto", "77900000" + (1000 + number), 5), 1);
+		}
+		Long large = dispatch(items);
+
+		logging.setLogLevel("org.hibernate.SQL", LogLevel.DEBUG);
+		try {
+			int start = output.toString().length();
+			assertThat(reject(body(0, REASON)).status()).isEqualTo(200);
+			int middle = output.toString().length();
+			assertThat(reject(pedro, large, body(0, REASON)).status()).isEqualTo(200);
+
+			long two = searches(output.toString().substring(start, middle));
+			assertThat(two).isPositive();
+			assertThat(searches(output.toString().substring(middle))).isEqualTo(two);
+		}
+		finally {
+			logging.setLogLevel("org.hibernate.SQL", null);
+		}
+		assertThat(returned()).isEqualTo(52);
+	}
+
+	private long searches(String log) {
+		return log.lines().filter(line -> line.contains("org.hibernate.SQL") && line.contains(": select ")
+				&& !line.contains("nextval")).count();
 	}
 
 	private Long dispatch(String... items) {
