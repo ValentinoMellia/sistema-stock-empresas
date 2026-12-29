@@ -16,6 +16,9 @@ import jakarta.persistence.SequenceGenerator;
 @Entity
 class AppUser {
 
+	/** Without confirming, an account keeps the CUIT this long. Then another company can take it. */
+	private static final Duration UNCONFIRMED_LIFETIME = Duration.ofHours(24);
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "app_user_seq")
 	@SequenceGenerator(name = "app_user_seq", sequenceName = "app_user_seq", allocationSize = 50)
@@ -38,17 +41,23 @@ class AppUser {
 
 	private Instant emailConfirmedAt;
 
+	/** Signing in also asks for a code. The database only allows it with the email confirmed. */
+	private boolean twoFactor;
+
 	private int failedAttempts;
 
 	private Instant lockedUntil;
 
 	private boolean active;
 
+	private Instant createdAt;
+
 	protected AppUser() {
 	}
 
 	/** Active, but it cannot sign in until the email is confirmed. */
-	AppUser(Company company, String name, String email, String phone, String passwordHash, Role role) {
+	AppUser(Company company, String name, String email, String phone, String passwordHash, Role role,
+			Instant now) {
 		this.company = company;
 		this.name = name;
 		this.email = email;
@@ -56,6 +65,7 @@ class AppUser {
 		this.passwordHash = passwordHash;
 		this.role = role;
 		this.active = true;
+		this.createdAt = now;
 	}
 
 	Long id() {
@@ -66,12 +76,36 @@ class AppUser {
 		return company;
 	}
 
+	boolean worksAt(Long companyId) {
+		return company != null && company.id().equals(companyId);
+	}
+
+	String name() {
+		return name;
+	}
+
+	String email() {
+		return email;
+	}
+
 	String passwordHash() {
 		return passwordHash;
 	}
 
+	Role role() {
+		return role;
+	}
+
 	boolean active() {
 		return active;
+	}
+
+	void changeRole(Role newRole) {
+		role = newRole;
+	}
+
+	void deactivate() {
+		active = false;
 	}
 
 	boolean canKeepWorking() {
@@ -82,8 +116,25 @@ class AppUser {
 		return emailConfirmedAt != null;
 	}
 
+	/** Another registration can replace it, and it can ask for more codes. */
+	boolean waitsForConfirmation() {
+		return !emailConfirmed() && !companySuspended();
+	}
+
+	boolean expiredAt(Instant now) {
+		return waitsForConfirmation() && !now.isBefore(createdAt.plus(UNCONFIRMED_LIFETIME));
+	}
+
 	void confirmEmail(Instant now) {
 		emailConfirmedAt = now;
+	}
+
+	boolean twoFactor() {
+		return twoFactor;
+	}
+
+	void turnTwoFactor(boolean enabled) {
+		twoFactor = enabled;
 	}
 
 	boolean companySuspended() {
@@ -107,8 +158,9 @@ class AppUser {
 	}
 
 	SignedInUser toSignedInUser() {
-		return company == null ? new SignedInUser(id, name, role, null, null, false)
-				: new SignedInUser(id, name, role, company.id(), company.name(), company.sellsToCompanies());
+		return company == null ? new SignedInUser(id, name, role, null, null, false, twoFactor)
+				: new SignedInUser(id, name, role, company.id(), company.name(), company.sellsToCompanies(),
+						twoFactor);
 	}
 
 }

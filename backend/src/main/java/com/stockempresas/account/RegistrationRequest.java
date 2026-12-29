@@ -42,21 +42,13 @@ record RegistrationRequest(
 	}
 
 	/** The password is stored as it was written, also with spaces at the ends. */
-	record NewPerson(
-			@NotBlank(message = "Falta el nombre") @Size(max = 120, message = "Puede tener hasta 120 caracteres")
-			@PlainText String name,
-			@NotBlank(message = "Falta el mail") @PlainEmail String email,
-			@NotNull(message = "Falta el teléfono")
-			@Pattern(regexp = "[+0-9][0-9]{7,19}",
-					message = "Tiene que tener de 8 a 20 caracteres: números y, si querés, un + adelante") String phone,
-			@NotBlank(message = "Falta la contraseña") @Size(min = 12, message = "Tiene que tener 12 caracteres o más")
-			@FitsInBcrypt String password) {
+	record NewPerson(@PersonName @PlainText String name, @NotBlank(message = "Falta el mail") @PlainEmail String email,
+			@PersonPhone String phone, @NewPassword String password) {
 
-		/** The table only stores emails in lowercase. */
 		NewPerson {
-			name = name == null ? null : name.strip();
-			email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
-			phone = phone == null || phone.isBlank() ? null : phone.strip();
+			name = cleanName(name);
+			email = cleanEmail(email);
+			phone = cleanPhone(phone);
 		}
 
 		/** Spring MVC writes the request in its debug log. */
@@ -64,6 +56,66 @@ record RegistrationRequest(
 		public String toString() {
 			return "NewPerson[hidden]";
 		}
+
+	}
+
+	static String cleanName(String name) {
+		return name == null ? null : name.strip();
+	}
+
+	/** The table only stores emails in lowercase. */
+	static String cleanEmail(String email) {
+		return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
+	}
+
+	static String cleanPhone(String phone) {
+		return phone == null || phone.isBlank() ? null : phone.strip();
+	}
+
+	// The rules of a person, also for whoever accepts an invitation. Each one answers with the messages of its parts.
+
+	/** Goes together with PlainText, which cannot be part of another annotation. */
+	@NotBlank(message = "Falta el nombre")
+	@Size(max = 120, message = "Puede tener hasta 120 caracteres")
+	@Constraint(validatedBy = {})
+	@Retention(RUNTIME)
+	@interface PersonName {
+
+		String message() default "";
+
+		Class<?>[] groups() default {};
+
+		Class<? extends Payload>[] payload() default {};
+
+	}
+
+	@NotNull(message = "Falta el teléfono")
+	@Pattern(regexp = "[+0-9][0-9]{7,19}",
+			message = "Tiene que tener de 8 a 20 caracteres: números y, si querés, un + adelante")
+	@Constraint(validatedBy = {})
+	@Retention(RUNTIME)
+	@interface PersonPhone {
+
+		String message() default "";
+
+		Class<?>[] groups() default {};
+
+		Class<? extends Payload>[] payload() default {};
+
+	}
+
+	@NotBlank(message = "Falta la contraseña")
+	@Size(min = 12, message = "Tiene que tener 12 caracteres o más")
+	@FitsInBcrypt
+	@Constraint(validatedBy = {})
+	@Retention(RUNTIME)
+	@interface NewPassword {
+
+		String message() default "";
+
+		Class<?>[] groups() default {};
+
+		Class<? extends Payload>[] payload() default {};
 
 	}
 

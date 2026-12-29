@@ -14,19 +14,19 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * One code of six digits per person, for one use. They live in memory: after a restart people ask for
+ * One code of six digits per person and purpose, for one use. They live in memory: after a restart people ask for
  * another one. The methods are synchronized, so two requests cannot use the same code.
  */
 @Component
 class VerificationCodes {
 
-	private static final Duration LIFETIME = Duration.ofMinutes(5);
+	static final Duration LIFETIME = Duration.ofMinutes(5);
 
 	private static final int ATTEMPTS = 5;
 
 	private final SecureRandom random = new SecureRandom();
 
-	private final Map<Long, IssuedCode> codes = new HashMap<>();
+	private final Map<Key, IssuedCode> codes = new HashMap<>();
 
 	private final Clock clock;
 
@@ -34,33 +34,34 @@ class VerificationCodes {
 		this.clock = clock;
 	}
 
-	/** Replaces the previous code of the person. */
-	synchronized String create(Long userId) {
+	/** Replaces the previous code of the person for the same purpose. */
+	synchronized String create(Purpose purpose, Long userId) {
 		Instant now = clock.instant();
 		// Nobody comes back for most of the expired ones: without this the map would only grow.
 		codes.values().removeIf(code -> code.expiredAt(now));
 		String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
-		codes.put(userId, new IssuedCode(hash(code), now.plus(LIFETIME), 0));
+		codes.put(new Key(purpose, userId), new IssuedCode(hash(code), now.plus(LIFETIME), 0));
 		return code;
 	}
 
 	/** True only once, for the right code in time. A wrong one spends an attempt. */
-	synchronized boolean use(Long userId, String code) {
-		IssuedCode issued = codes.get(userId);
+	synchronized boolean use(Purpose purpose, Long userId, String code) {
+		IssuedCode issued = codes.get(new Key(purpose, userId));
 		if (issued == null || issued.expiredAt(clock.instant())) {
 			return false;
 		}
 		if (!MessageDigest.isEqual(issued.hash(), hash(code))) {
-			spendAttempt(userId);
+			spendAttempt(purpose, userId);
 			return false;
 		}
-		codes.remove(userId);
+		codes.remove(new Key(purpose, userId));
 		return true;
 	}
 
 	/** After the last attempt the code is gone, also for its owner. */
-	synchronized void spendAttempt(Long userId) {
-		codes.computeIfPresent(userId, (id, code) -> code.failures() + 1 == ATTEMPTS ? null : code.withOneMoreFailure());
+	synchronized void spendAttempt(Purpose purpose, Long userId) {
+		codes.computeIfPresent(new Key(purpose, userId),
+				(key, code) -> code.failures() + 1 == ATTEMPTS ? null : code.withOneMoreFailure());
 	}
 
 	private static byte[] hash(String code) {
@@ -70,6 +71,16 @@ class VerificationCodes {
 		catch (NoSuchAlgorithmException ex) {
 			throw new IllegalStateException(ex);
 		}
+	}
+
+	/** A code works only for what it was asked for: confirming the email does not serve to sign in. */
+	enum Purpose {
+
+		CONFIRM_EMAIL, SIGN_IN
+
+	}
+
+	private record Key(Purpose purpose, Long userId) {
 	}
 
 	private record IssuedCode(byte[] hash, Instant expiresAt, int failures) {
