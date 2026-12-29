@@ -166,7 +166,7 @@ describe('Home', () => {
     expect(has('Probar de nuevo')).toBe(false);
   });
 
-  it.each([500, 429, 0])('does not take a %i of the purchases as empty', async (status) => {
+  it.each([500, 429, 403, 0])('does not take a %i of the purchases as empty', async (status) => {
     const lists: Record<string, object> = { ...NO_PURCHASES, [BUYING[1]]: { fails: status } };
     const { text, has, press, answerAll } = await openHome(false, lists);
     expect(has('Probar de nuevo')).toBe(true);
@@ -179,12 +179,14 @@ describe('Home', () => {
   });
 
   it.each([404, 500])('does not take a %i of the shipments as empty', async (status) => {
-    const { text, has } = await openHome(false, {
-      ...NO_PURCHASES,
-      [BUYING[0]]: { fails: status },
-    });
-
+    const lists: Record<string, object> = { ...NO_PURCHASES, [BUYING[0]]: { fails: status } };
+    const { text, has, press, answerAll } = await openHome(false, lists);
     expect(has('Probar de nuevo')).toBe(true);
     expect(text()).not.toContain('No tenés nada pendiente');
+
+    lists[BUYING[0]] = pageOf([shipment(57)]);
+    press('Probar de nuevo');
+    await answerAll();
+    expect(text()).toContain('Tenés 1 cosa para hacer');
   });
 });
