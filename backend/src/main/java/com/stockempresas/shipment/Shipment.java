@@ -59,6 +59,19 @@ class Shipment {
 		this.createdAt = createdAt;
 	}
 
+	/** What it is for one of its two companies. */
+	ShipmentSide sideOf(Long companyId) {
+		return originId.equals(companyId) ? ShipmentSide.SENT : ShipmentSide.RECEIVED;
+	}
+
+	Long otherCompany(Long companyId) {
+		return originId.equals(companyId) ? destinationId : originId;
+	}
+
+	void moveTo(ShipmentStatus next) {
+		status = next;
+	}
+
 	Long id() {
 		return id;
 	}

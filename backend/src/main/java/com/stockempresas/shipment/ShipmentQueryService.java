@@ -57,11 +57,11 @@ class ShipmentQueryService {
 		List<Long> named = filter.q().isEmpty() ? List.of() : directory.idsByName(filter.q());
 		Page<Shipment> found = shipments.findAll(ShipmentSpecifications.matching(user.companyId(), filter, named),
 				PAGES.create(page));
-		var names = directory.summariesOf(found.map(shipment -> otherCompany(user, shipment)).toSet());
+		var names = directory.summariesOf(found.map(shipment -> shipment.otherCompany(user.companyId())).toSet());
 		var sent = lines.findByShipmentIdInOrderById(found.map(Shipment::id).toList())
 			.stream()
 			.collect(Collectors.groupingBy(ShipmentLine::shipmentId));
-		return found.map(shipment -> ShipmentSummary.of(shipment, names.get(otherCompany(user, shipment)).name(),
+		return found.map(shipment -> ShipmentSummary.of(shipment, names.get(shipment.otherCompany(user.companyId())).name(),
 				ShipmentResponse.totalOf(sent.getOrDefault(shipment.id(), List.of()))));
 	}
 
@@ -71,7 +71,7 @@ class ShipmentQueryService {
 	ShipmentDetail find(SignedInUser user, Long id) {
 		Shipment shipment = shipments.findVisible(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-		var side = shipment.originId().equals(user.companyId()) ? ShipmentSide.SENT : ShipmentSide.RECEIVED;
+		var side = shipment.sideOf(user.companyId());
 		var sent = lines.findByShipmentIdOrderById(shipment.id());
 		var steps = events.findByShipmentIdOrderById(shipment.id());
 		var companies = directory.summariesOf(List.of(shipment.originId(), shipment.destinationId()));
@@ -79,21 +79,18 @@ class ShipmentQueryService {
 		Map<String, String> ownNames = side == ShipmentSide.RECEIVED
 				? products.namesByBarcode(shipment.destinationId(), sent.stream().map(ShipmentLine::barcode).toList())
 				: Map.of();
+		// Nothing can be done with a suspended company until it comes back.
+		boolean suspended = companies.get(shipment.otherCompany(user.companyId())).suspended();
 		return new ShipmentDetail(shipment.id(), side, companies.get(shipment.originId()).name(),
 				companies.get(shipment.destinationId()).name(), shipment.status(), null, ShipmentResponse.totalOf(sent),
 				shipment.createdAt(), shipment.version(),
-				// Counting, rejecting and resolving do not exist yet.
-				List.of(),
+				suspended ? List.of() : shipment.status().state().actionsFor(side),
 				sent.stream()
 					// An empty Map.of does not take a null key.
 					.map(line -> ShipmentDetail.Line.of(line,
 							line.barcode() == null ? null : ownNames.get(line.barcode())))
 					.toList(),
 				steps.stream().map(event -> ShipmentDetail.Event.of(event, users.get(event.userId()))).toList());
-	}
-
-	private Long otherCompany(SignedInUser user, Shipment shipment) {
-		return shipment.originId().equals(user.companyId()) ? shipment.destinationId() : shipment.originId();
 	}
 
 }

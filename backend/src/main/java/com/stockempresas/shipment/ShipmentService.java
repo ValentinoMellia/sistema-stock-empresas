@@ -12,7 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.stockempresas.account.CompanyDirectory;
 import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.product.ReceivedItem;
 import com.stockempresas.product.StockService;
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.InvalidFieldException;
 
@@ -81,6 +84,53 @@ class ShipmentService {
 	Optional<ShipmentResponse> repeated(SignedInUser user, IdempotencyKey key) {
 		user.requireSelling();
 		return findRepeated(user, key);
+	}
+
+	/**
+	 * What the receiver counted. If it matches, the units enter in its stock. If not, only the count is saved:
+	 * the units wait for the sender to answer.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void count(SignedInUser user, Long id, CountRequest request) {
+		var shipment = lockFor(ShipmentAction.COUNT, user, id, request.version());
+		var sent = lines.findByShipmentIdOrderById(shipment.id());
+		var counted = request.countOf(sent);
+		sent.forEach(line -> line.count(counted.get(line.id()).quantity(), counted.get(line.id()).reason()));
+		boolean matches = sent.stream().allMatch(line -> line.differenceReason() == null);
+		if (matches) {
+			var entered = stock.receive(user, shipment.id(), sent.stream()
+				.map(line -> new ReceivedItem(line.id(), line.name(), line.barcode(), line.receivedQuantity()))
+				.toList());
+			sent.forEach(line -> line.enterIn(entered.get(line.id())));
+		}
+		shipment.moveTo(shipment.status().state().afterCount(matches));
+		events.save(new ShipmentEvent(shipment.id(),
+				matches ? ShipmentEventType.RECEIVED : ShipmentEventType.COUNTED_WITH_DIFFERENCES, user.id(), clock.instant(),
+				sent.stream()
+					.map(line -> new ShipmentCount(line.id(), shipment.id(), line.receivedQuantity(), line.differenceReason()))
+					.toList()));
+	}
+
+	/**
+	 * The shipment, once nobody else is changing it and this person can do the action. The order matters: who
+	 * is not part of it learns nothing, and only who can do the action learns that the other is suspended.
+	 */
+	private Shipment lockFor(ShipmentAction action, SignedInUser user, Long id, long seenVersion) {
+		var shipment = shipments.findVisibleForUpdate(id, user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+		if (shipment.sideOf(user.companyId()) != action.side()) {
+			throw new BusinessException(ErrorCode.NOT_ALLOWED);
+		}
+		Long other = shipment.otherCompany(user.companyId());
+		if (directory.summariesOf(List.of(other)).get(other).suspended()) {
+			throw new BusinessException(ErrorCode.OTHER_COMPANY_SUSPENDED);
+		}
+		if (shipment.version() != seenVersion) {
+			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
+		}
+		shipment.status().state().require(action);
+		return shipment;
 	}
 
 	private void requireValid(SignedInUser user, DispatchRequest request) {
