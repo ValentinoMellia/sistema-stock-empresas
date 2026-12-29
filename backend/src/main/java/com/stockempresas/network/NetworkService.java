@@ -1,7 +1,9 @@
 package com.stockempresas.network;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -19,6 +21,7 @@ import com.stockempresas.account.CompanyDirectory.CompanySummary;
 import com.stockempresas.account.CompanyResponse;
 import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.product.CatalogNews;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.InvalidFieldException;
@@ -45,14 +48,17 @@ class NetworkService {
 
 	private final CompanyDirectory directory;
 
+	private final CatalogNews news;
+
 	private final Clock clock;
 
 	NetworkService(NetworkRepository networks, NetworkMemberRepository members, CompanyService companies,
-			CompanyDirectory directory, Clock clock) {
+			CompanyDirectory directory, CatalogNews news, Clock clock) {
 		this.networks = networks;
 		this.members = members;
 		this.companies = companies;
 		this.directory = directory;
+		this.news = news;
 		this.clock = clock;
 	}
 
@@ -146,6 +152,41 @@ class NetworkService {
 			.collect(Collectors.toMap(Network::id, Function.identity()));
 		var owners = directory.summariesOf(found.values().stream().map(Network::companyId).toList());
 		return rows.map(member -> membership(member, found.get(member.networkId()), owners));
+	}
+
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	MembershipResponse accept(SignedInUser user, Long networkId) {
+		return answer(user, networkId,
+				(member, network) -> member.accept(clock.instant(), news.lastIdOf(network.companyId())));
+	}
+
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	MembershipResponse reject(SignedInUser user, Long networkId) {
+		return answer(user, networkId, (member, network) -> member.reject());
+	}
+
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional
+	MembershipResponse leave(SignedInUser user, Long networkId) {
+		return answer(user, networkId, (member, network) -> member.leave());
+	}
+
+	/**
+	 * What the invited company does with its row. It locks it before looking at its status, as remove
+	 * does: a cancellation at the same time finds the new status, or leaves no row to find. A network
+	 * that does not exist and one that did not invite the company are the same 404.
+	 */
+	private MembershipResponse answer(SignedInUser user, Long networkId,
+			BiPredicate<NetworkMember, Network> action) {
+		NetworkMember member = members.findForUpdate(networkId, user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+		Network network = networks.findByIdIn(List.of(networkId)).getFirst();
+		if (!action.test(member, network)) {
+			throw new BusinessException(ErrorCode.INVALID_STATUS);
+		}
+		return membership(member, network, directory.summariesOf(List.of(network.companyId())));
 	}
 
 	/** Two invitations at once find no row, and the primary key stops the second one. */

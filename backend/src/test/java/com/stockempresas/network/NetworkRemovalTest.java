@@ -16,7 +16,7 @@ import com.stockempresas.Browser.Answer;
 /** Each test starts with a company that has its network, and a kiosk in it or about to be. */
 class NetworkRemovalTest extends AbstractNetworkTest {
 
-	/** What accepting does: only an invitation can be accepted. There is no operation for it yet. */
+	/** What accepting does, as one statement that can keep the lock of the row. */
 	private static final String ACCEPT = "UPDATE network_member SET status = 'ACTIVE', since = now() WHERE status = 'INVITED'";
 
 	private Long kiosk;

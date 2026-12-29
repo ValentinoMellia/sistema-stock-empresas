@@ -2,6 +2,7 @@ package com.stockempresas.product;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** Only saves and searches: an old notice is never changed. */
@@ -11,5 +12,8 @@ interface CatalogChangeRepository extends Repository<CatalogChange, Long> {
 
 	Page<CatalogChange> findByProductIdAndCompanyIdAndType(Long productId, Long companyId, CatalogChangeType type,
 			Pageable pageable);
+
+	@Query("select coalesce(max(c.id), 0) from CatalogChange c where c.companyId = :companyId")
+	long lastIdOf(Long companyId);
 
 }
