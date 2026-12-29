@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.stockempresas.account.VerificationCodes.Purpose;
 import com.stockempresas.mail.Mailer;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
@@ -77,7 +78,7 @@ class RegistrationService {
 		if (registered.isPresent()) {
 			// Not inside the transaction: the database can still refuse it when it ends.
 			log.info("Company registered. userId={}", registered.get());
-			channel.send(email, codes.create(registered.get()));
+			channel.send(email, codes.create(Purpose.CONFIRM_EMAIL, registered.get()));
 		}
 		else {
 			// Fixed text: with a name in it, anyone could use it to write to other people.
@@ -96,7 +97,7 @@ class RegistrationService {
 			log.info("Code not sent again: nothing to confirm");
 			return;
 		}
-		channel.send(request.email(), codes.create(waiting.get().id()));
+		channel.send(request.email(), codes.create(Purpose.CONFIRM_EMAIL, waiting.get().id()));
 		log.info("Code sent again. userId={}", waiting.get().id());
 	}
 
@@ -119,10 +120,10 @@ class RegistrationService {
 	/** A wrong password spends an attempt: whoever has the code must not try many of them. */
 	private boolean useCode(Long userId, String code, boolean rightPassword) {
 		if (!rightPassword) {
-			codes.spendAttempt(userId);
+			codes.spendAttempt(Purpose.CONFIRM_EMAIL, userId);
 			return false;
 		}
-		return codes.use(userId, code);
+		return codes.use(Purpose.CONFIRM_EMAIL, userId, code);
 	}
 
 	/** False if another registration replaced this one meanwhile: the new one has another id. */

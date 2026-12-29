@@ -83,7 +83,7 @@ class InvitationTest extends AbstractRegistrationTest {
 		assertThat(jdbc.queryForMap("SELECT name, phone, active, two_factor FROM app_user WHERE email = ?", PEDRO))
 			.isEqualTo(Map.of("name", "Pedro Prueba", "phone", "+5493510000000", "active", true, "two_factor", false));
 		assertThat(visitor.signIn(PEDRO, NEW_PASSWORD).body()).isEqualTo(Map.of("name", "Pedro Prueba", "role", role,
-				"company", "Distribuidora de prueba", "sellsToCompanies", true));
+				"company", "Distribuidora de prueba", "sellsToCompanies", true, "twoFactor", false));
 	}
 
 	@Test
