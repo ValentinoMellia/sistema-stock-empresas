@@ -115,6 +115,17 @@ class ViewShipmentsTest extends AbstractApiTest {
 	}
 
 	@Test
+	void takesASearchOfUpTo160Characters() {
+		assertThat(content(list(q("a".repeat(160))))).isEmpty();
+
+		var answer = list(q("a".repeat(161)));
+
+		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+		assertThat((List<?>) answer.body().get("errors")).extracting(error -> (String) ((Map<?, ?>) error).get("field"))
+			.containsExactly("q");
+	}
+
+	@Test
 	void showsNothingToAThirdCompany() {
 		Long sent = insertShipment(companyId, kiosk, "IN_TRANSIT", clock.instant());
 		insertUser(store, "marta@prueba.example", "ADMIN");
