@@ -104,14 +104,18 @@ public abstract class AbstractApiTest {
 		var answers = transaction.execute(status -> {
 			jdbc.execute(sql);
 			var running = Stream.of(requests).map(CompletableFuture::supplyAsync).toList();
-			long limit = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-			while (waitingForALock() < requests.length) {
-				assertThat(System.nanoTime()).as("every request reaches the lock").isLessThan(limit);
-				Thread.onSpinWait();
-			}
+			waitUntilBlocked(requests.length);
 			return running;
 		});
 		return answers.stream().map(CompletableFuture::join).toList();
+	}
+
+	protected final void waitUntilBlocked(int requests) {
+		long limit = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+		while (waitingForALock() < requests) {
+			assertThat(System.nanoTime()).as("every request reaches the lock").isLessThan(limit);
+			Thread.onSpinWait();
+		}
 	}
 
 	private int waitingForALock() {

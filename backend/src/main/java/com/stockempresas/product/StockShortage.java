@@ -6,10 +6,15 @@ import java.util.List;
 record StockShortage(List<Line> products) {
 
 	static StockShortage of(Product product, int requested) {
-		return new StockShortage(List.of(new Line(product.id(), requested, product.available())));
+		return new StockShortage(List.of(Line.of(product, requested)));
 	}
 
 	record Line(Long productId, int requested, int available) {
+
+		static Line of(Product product, int requested) {
+			return new Line(product.id(), requested, product.available());
+		}
+
 	}
 
 }
