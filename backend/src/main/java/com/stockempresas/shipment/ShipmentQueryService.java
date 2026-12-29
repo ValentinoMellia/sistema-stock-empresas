@@ -82,8 +82,8 @@ class ShipmentQueryService {
 		// Nothing can be done with a suspended company until it comes back.
 		boolean suspended = companies.get(shipment.otherCompany(user.companyId())).suspended();
 		return new ShipmentDetail(shipment.id(), side, companies.get(shipment.originId()).name(),
-				companies.get(shipment.destinationId()).name(), shipment.status(), null, ShipmentResponse.totalOf(shipment, sent),
-				shipment.createdAt(), shipment.version(),
+				companies.get(shipment.destinationId()).name(), shipment.status(), shipment.purchaseId(),
+				ShipmentResponse.totalOf(shipment, sent), shipment.createdAt(), shipment.version(),
 				suspended ? List.of() : shipment.status().state().actionsFor(side),
 				sent.stream()
 					// An empty Map.of does not take a null key.

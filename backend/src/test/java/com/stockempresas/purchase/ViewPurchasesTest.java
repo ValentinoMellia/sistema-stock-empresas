@@ -244,22 +244,28 @@ class ViewPurchasesTest extends AbstractPurchaseTest {
 		}
 
 		assertThat(queries(browser, path, "content", 50)).isEqualTo(one);
+		assertThat(list(browser.get(path).body(), "content")).extracting(row -> row.get("shipmentStatus"))
+			.containsOnly("IN_TRANSIT");
 	}
 
 	// The supplier is the one that asks for more: it also sees the stock.
 	@Test
 	void asksTheDatabaseTheSameForOneAndForFiftyLines() {
-		Long id = insertPurchase(kiosk, companyId, "SENT", clock.instant());
+		Long id = insertPurchase(kiosk, companyId, "DISPATCHED", clock.instant());
 		insertLine(id, soda, 1, null);
 		insertEvent(id, pedroId);
+		Long shipment = insertShipment(id, kiosk);
+		insertShipmentEvent(shipment, pedroId);
 		long one = queries(browser, PURCHASES + "/" + id, "lines", 1);
 
 		for (int number = 2; number <= 50; number++) {
 			insertLine(id, insertProduct(companyId, "P-" + number, "Producto", null, 1, "1.00", true), 1, null);
 			insertEvent(id, insertUser(kiosk, "persona" + number + "@prueba.example", "OPERATOR"));
+			insertShipmentEvent(shipment, insertUser(kiosk, "otra" + number + "@prueba.example", "OPERATOR"));
 		}
 
 		assertThat(queries(browser, PURCHASES + "/" + id, "lines", 50)).isEqualTo(one);
+		assertThat(list(detail(browser, id), "events")).hasSize(100);
 	}
 
 	@Test
@@ -314,7 +320,20 @@ class ViewPurchasesTest extends AbstractPurchaseTest {
 
 	private void insertPurchaseOfACompany(int number) {
 		Long company = insertCompany("Mayorista " + number, "3000000" + (1000 + number));
-		insertLine(insertPurchase(company, companyId, "SENT", clock.instant()), soda, 1, null);
+		Long purchase = insertPurchase(company, companyId, "DISPATCHED", clock.instant());
+		insertLine(purchase, soda, 1, null);
+		insertShipment(purchase, company);
+	}
+
+	private Long insertShipment(Long purchase, Long buyer) {
+		return jdbc.queryForObject("""
+				INSERT INTO shipment (origin_id, destination_id, status, purchase_id, request_key, request_hash)
+				VALUES (?, ?, 'IN_TRANSIT', ?, ?, repeat('0', 64)) RETURNING id
+				""", Long.class, companyId, buyer, purchase, UUID.randomUUID());
+	}
+
+	private void insertShipmentEvent(Long shipment, Long user) {
+		jdbc.update("INSERT INTO shipment_event (shipment_id, type, user_id) VALUES (?, 'DISPATCHED', ?)", shipment, user);
 	}
 
 	private Long insertPurchase(Long buyer, Long supplier, String status, Instant createdAt) {

@@ -7,8 +7,9 @@ import java.time.Instant;
 record PurchaseSummary(Long id, String otherCompany, PurchaseStatus status, String shipmentStatus, BigDecimal total,
 		Instant createdAt) {
 
-	static PurchaseSummary of(Purchase purchase, String otherCompany, BigDecimal total) {
-		return new PurchaseSummary(purchase.id(), otherCompany, purchase.status(), null, total, purchase.createdAt());
+	static PurchaseSummary of(Purchase purchase, String otherCompany, String shipmentStatus, BigDecimal total) {
+		return new PurchaseSummary(purchase.id(), otherCompany, purchase.status(), shipmentStatus, total,
+				purchase.createdAt());
 	}
 
 }

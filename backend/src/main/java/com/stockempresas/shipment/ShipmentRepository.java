@@ -1,5 +1,7 @@
 package com.stockempresas.shipment;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +34,9 @@ interface ShipmentRepository extends Repository<Shipment, Long> {
 	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
 	@Query("select s from Shipment s where s.id = :id and (s.originId = :companyId or s.destinationId = :companyId)")
 	Optional<Shipment> findVisibleForUpdate(Long id, Long companyId);
+
+	/** The shipments of many purchases, in one query. Each purchase has one at most. */
+	List<Shipment> findByPurchaseIdIn(Collection<Long> purchaseIds);
 
 	/** The key belongs to the company that sends. */
 	Optional<Shipment> findByOriginIdAndRequestKey(Long originId, UUID requestKey);
