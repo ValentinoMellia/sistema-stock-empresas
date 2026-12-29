@@ -353,7 +353,7 @@ class ProductTest extends AbstractApiTest {
 		assertThat(rows()).containsExactly("G-225|Cola|44|0|1|" + companyId);
 	}
 
-	// No operation changes the stock of an existing product yet, so the entity is changed by hand.
+	// Changed by hand to cover the reserved units too: no operation changes them yet.
 	@Test
 	void doesNotChangeTheVersionWhenOnlyTheStockChanges(@Autowired EntityManager entities,
 			@Autowired TransactionTemplate transaction) {

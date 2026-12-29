@@ -11,12 +11,19 @@ import jakarta.persistence.Version;
 
 import org.hibernate.annotations.OptimisticLock;
 
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
+import com.stockempresas.shared.InvalidFieldException;
+
 /**
  * What a company sells or keeps, with its own code and name. The version protects what people
  * edit: a sale changes the stock without making an open edition fail.
  */
 @Entity
 class Product {
+
+	/** Far from the largest number the column can hold. */
+	private static final int MAX_STOCK = 1_000_000_000;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "product_seq")
@@ -62,6 +69,21 @@ class Product {
 		this.code = code;
 		this.name = name;
 		this.barcode = barcode;
+	}
+
+	void receive(int quantity) {
+		if (quantity > MAX_STOCK - stock) {
+			throw new InvalidFieldException("quantity", "El stock puede llegar hasta 1.000.000.000");
+		}
+		stock += quantity;
+	}
+
+	void sell(int quantity) {
+		if (quantity > available()) {
+			throw new BusinessException(ErrorCode.NOT_ENOUGH_STOCK, ErrorCode.NOT_ENOUGH_STOCK.detail(),
+					StockShortage.of(this, quantity));
+		}
+		stock -= quantity;
 	}
 
 	/** What can still be sold: the reserved units belong to accepted purchases. */

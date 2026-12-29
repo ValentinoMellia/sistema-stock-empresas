@@ -3,12 +3,14 @@ package com.stockempresas.product;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 
 /** Every search asks for the company, so a product of another one is never found. */
@@ -26,8 +28,12 @@ interface ProductRepository extends Repository<Product, Long> {
 
 	Optional<Product> findByIdAndCompanyId(Long id, Long companyId);
 
-	/** Waits for whoever is changing the product, and reads it as they left it. */
+	/**
+	 * Waits for whoever is changing the product, and reads it as they left it. Up to 3 seconds: a
+	 * row that is never released would keep every connection waiting. Then the answer is BUSY.
+	 */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
 	@Query("select p from Product p where p.id = :id and p.companyId = :companyId")
 	Optional<Product> findByIdAndCompanyIdForUpdate(Long id, Long companyId);
 
