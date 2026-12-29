@@ -203,9 +203,10 @@ describe('MyNetwork', () => {
     press('Mandar invitación');
     // Suspended between the search and the invitation.
     (await asked(MEMBERS, 'POST')).flush({ code: 'NOT_FOUND' }, MISSING);
-    await stable();
 
-    expect(dialog()!.textContent).toContain('Esa empresa ya no está disponible.');
+    await vi.waitFor(() =>
+      expect(dialog()!.textContent).toContain('Esa empresa ya no está disponible.'),
+    );
     expect(text()).not.toContain('No lo encontramos.');
   });
 
