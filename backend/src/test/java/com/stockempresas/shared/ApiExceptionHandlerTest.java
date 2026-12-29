@@ -5,21 +5,28 @@ import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
+import org.hibernate.exception.LockAcquisitionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,8 +36,10 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(controllers = ApiExceptionHandlerTest.FailingController.class)
@@ -70,12 +79,75 @@ class ApiExceptionHandlerTest {
 		assertThat(body).containsEntry("errors", List.of()).containsEntry("detail", "Hay datos para corregir.");
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', textBlock = """
+			id;              /test/products/zzz
+			Idempotency-Key; /test/operations
+			""")
+	void namesAParameterOrAHeaderThatCannotBeConverted(String field, String uri, CapturedOutput output) {
+		var result = mvc.get().uri(uri).header("Idempotency-Key", "zzz").exchange();
+
+		var body = assertProblem(result, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+		assertThat(body.get("errors")).isEqualTo(List.of(Map.of("field", field, "message", "El valor no es válido.")));
+		assertThat(body.toString()).doesNotContain("java", "UUID");
+		assertThat(output).doesNotContain("zzz");
+	}
+
+	@Test
+	void namesAMissingHeader() {
+		var body = assertProblem(get("/test/operations"), HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+
+		assertThat(body.get("errors")).isEqualTo(List.of(Map.of("field", "Idempotency-Key", "message", "Falta este dato.")));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "\"zzz\"", "1.5", "99999999999", "{}", "[]" })
+	void namesAFieldOfTheJsonThatCannotBeConverted(String price) {
+		var body = assertProblem(post("{\"name\":\"A\",\"price\":" + price + "}"), HttpStatus.BAD_REQUEST,
+				"VALIDATION_ERROR");
+
+		assertThat(body.get("errors")).isEqualTo(List.of(Map.of("field", "price", "message", "El valor no es válido.")));
+		assertThat(body.toString()).doesNotContain("java", "zzz");
+	}
+
+	// The name is the one Bean Validation gives: the last case has the right type and a wrong value.
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', textBlock = """
+			number;            {"number":"zzz"}
+			company.type;      {"company":{"type":"zzz"}}
+			company.type;      {"company":{"type":{"zzz":1}}}
+			lines[1].quantity; {"lines":[{"quantity":1},{"quantity":"zzz"}]}
+			lines[1];          {"lines":[{"quantity":1},"zzz"]}
+			lines[1].quantity; {"lines":[{"quantity":1},{"quantity":-98765}]}
+			""")
+	void namesTheWholePathOfAWrongField(String field, String json) {
+		var body = assertProblem(post("/test/orders", json), HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
+
+		assertThat(body.get("errors")).asInstanceOf(LIST).extracting(error -> ((Map<?, ?>) error).get("field"))
+			.isEqualTo(List.of(field));
+		assertThat(body.toString()).doesNotContain("zzz", "-98765", "java");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "[]", "5", "" })
+	void namesNoFieldWhenTheWholeJsonIsWrong(String json) {
+		assertThat(assertProblem(post(json), HttpStatus.BAD_REQUEST, "VALIDATION_ERROR")).containsEntry("errors", List.of());
+	}
+
 	@Test
 	void hidesAnUnexpectedFailureAndLogsItWithTheSameTraceId(CapturedOutput output) {
 		var body = assertProblem(get("/test/unexpected"), HttpStatus.INTERNAL_SERVER_ERROR, "UNEXPECTED_ERROR");
 
 		assertThat(body.toString()).doesNotContain("secret-sql-text", "IllegalStateException");
 		assertThat(output).contains("secret-sql-text", (String) body.get("traceId"));
+	}
+
+	// Two operations that wait for each other are our mistake, not a busy product.
+	@Test
+	void logsALockFailureThatIsNotAWait(CapturedOutput output) {
+		assertProblem(get("/test/deadlock"), HttpStatus.INTERNAL_SERVER_ERROR, "UNEXPECTED_ERROR");
+
+		assertThat(output).contains("deadlock-text");
 	}
 
 	@Test
@@ -144,7 +216,11 @@ class ApiExceptionHandlerTest {
 	}
 
 	private MvcTestResult post(String json) {
-		return mvc.post().uri("/test/products").with(csrf())
+		return post("/test/products", json);
+	}
+
+	private MvcTestResult post(String uri, String json) {
+		return mvc.post().uri(uri).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content(json).exchange();
 	}
 
@@ -170,6 +246,11 @@ class ApiExceptionHandlerTest {
 			throw new IllegalStateException("secret-sql-text");
 		}
 
+		@GetMapping("/test/deadlock")
+		void deadlock() {
+			throw new CannotAcquireLockException("deadlock-text", new LockAcquisitionException("", new SQLException()));
+		}
+
 		@GetMapping("/test/denied")
 		void denied() {
 			throw new AccessDeniedException("internal reason");
@@ -189,8 +270,29 @@ class ApiExceptionHandlerTest {
 		void search(@Valid Filter filter) {
 		}
 
+		@GetMapping("/test/products/{id}")
+		void find(@PathVariable Long id) {
+		}
+
+		@GetMapping("/test/operations")
+		void operate(@RequestHeader("Idempotency-Key") UUID key) {
+		}
+
 		@PostMapping("/test/products")
 		void create(@Valid @RequestBody Product product) {
+		}
+
+		@PostMapping("/test/orders")
+		void order(@Valid @RequestBody Order order) {
+		}
+
+		record Order(Integer number, Company company, List<@Valid Line> lines) {
+		}
+
+		record Company(Status type) {
+		}
+
+		record Line(@Positive(message = "Tiene que ser mayor a cero") int quantity) {
 		}
 
 		record Filter(int page, Status status) {

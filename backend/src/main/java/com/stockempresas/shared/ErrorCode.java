@@ -19,6 +19,13 @@ public enum ErrorCode {
 	VERSION_CONFLICT(HttpStatus.CONFLICT, "Otra persona lo modificó. Mirá cómo quedó."),
 	CODE_TAKEN(HttpStatus.CONFLICT, "Ya tenés un producto con ese código."),
 	BARCODE_TAKEN(HttpStatus.CONFLICT, "Ya tenés un producto con ese código de barras."),
+	NOT_ENOUGH_STOCK(HttpStatus.CONFLICT, "No alcanza el stock disponible."),
+	KEY_REUSED(HttpStatus.UNPROCESSABLE_CONTENT, "No pudimos completar la operación."),
+	STOCK_CHANGED(HttpStatus.CONFLICT, "El stock cambió. Mirá cuánto hay ahora."),
+	BELOW_RESERVED(HttpStatus.CONFLICT, "No puede quedar menos de lo que está reservado."),
+	COMPANY_DOES_NOT_SELL(HttpStatus.FORBIDDEN, "Tu empresa no tiene activada la venta a otras."),
+	PRICE_REQUIRED(HttpStatus.CONFLICT, "Poné un precio antes de publicarlo."),
+	BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Otra operación está usando el producto. Probá de nuevo."),
 	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "Esperá un momento y probá de nuevo."),
 	UNEXPECTED_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "No pudimos completar la operación. Probá de nuevo.");
 

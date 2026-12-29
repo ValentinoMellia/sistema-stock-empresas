@@ -1,7 +1,10 @@
 package com.stockempresas.account;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -31,6 +34,8 @@ class RegistrationService {
 
 	private final VerificationCodes codes;
 
+	private final MailRequestLimit limit;
+
 	private final CodeChannel channel;
 
 	private final Mailer mailer;
@@ -41,12 +46,14 @@ class RegistrationService {
 	private final String hashForUnknownEmails;
 
 	RegistrationService(CompanyRepository companies, AppUserRepository users, PasswordEncoder passwords,
-			TransactionTemplate transaction, VerificationCodes codes, CodeChannel channel, Mailer mailer, Clock clock) {
+			TransactionTemplate transaction, VerificationCodes codes, MailRequestLimit limit, CodeChannel channel,
+			Mailer mailer, Clock clock) {
 		this.companies = companies;
 		this.users = users;
 		this.passwords = passwords;
 		this.transaction = transaction;
 		this.codes = codes;
+		this.limit = limit;
 		this.channel = channel;
 		this.mailer = mailer;
 		this.clock = clock;
@@ -55,20 +62,42 @@ class RegistrationService {
 
 	/** The mail goes after the commit: if it fails, the account stays and registering again works. */
 	void register(RegistrationRequest request) {
+		String email = request.person().email();
+		Instant counted = limit.take(email);
 		String passwordHash = passwords.encode(request.person().password());
-		Optional<Long> registered = store(request, passwordHash);
+		Optional<Long> registered;
+		try {
+			registered = store(request, passwordHash);
+		}
+		catch (BusinessException cuitTaken) {
+			// It sent no mail, so whoever corrects the CUIT does not have to wait.
+			limit.giveBack(email, counted);
+			throw cuitTaken;
+		}
 		if (registered.isPresent()) {
 			// Not inside the transaction: the database can still refuse it when it ends.
 			log.info("Company registered. userId={}", registered.get());
-			channel.send(request.person().email(), codes.create(registered.get()));
+			channel.send(email, codes.create(registered.get()));
 		}
 		else {
 			// Fixed text: with a name in it, anyone could use it to write to other people.
-			mailer.send(request.person().email(), "Ya tenés una cuenta", """
+			mailer.send(email, "Ya tenés una cuenta", """
 					Alguien quiso registrar una empresa con este mail, que ya tiene una cuenta.
 					Si fuiste vos, ingresá con tu contraseña de siempre. Si no, no hace falta que hagas nada.
 					""");
 		}
+	}
+
+	/** Answers the same when there is nothing to confirm: no account, already confirmed, or a suspended company. */
+	void resend(ResendCodeRequest request) {
+		limit.take(request.email());
+		Optional<AppUser> waiting = users.findWithCompanyByEmail(request.email()).filter(AppUser::waitsForConfirmation);
+		if (waiting.isEmpty()) {
+			log.info("Code not sent again: nothing to confirm");
+			return;
+		}
+		channel.send(request.email(), codes.create(waiting.get().id()));
+		log.info("Code sent again. userId={}", waiting.get().id());
 	}
 
 	/**
@@ -127,28 +156,36 @@ class RegistrationService {
 		var company = request.company();
 		var person = request.person();
 		users.waitForOtherRegistrationsOf(person.email());
-		Optional<AppUser> sameEmail = users.findByEmailForUpdate(person.email());
-		Optional<AppUser> replaceable = sameEmail.filter(user -> !user.emailConfirmed() && !user.companySuspended());
+		Instant now = clock.instant();
+		List<AppUser> found = users.findByEmailOrCuitForUpdate(person.email(), company.cuit());
+		Optional<AppUser> sameEmail = found.stream().filter(user -> user.email().equals(person.email())).findFirst();
+		Optional<AppUser> replaceable = sameEmail.filter(AppUser::waitsForConfirmation);
 
 		// Decided before looking at the email: a used CUIT answers the same for every email.
-		Optional<Long> cuitOwner = companies.findByCuit(company.cuit()).map(Company::id);
-		if (cuitOwner.isPresent() && !cuitOwner.equals(replaceable.map(user -> user.company().id()))) {
+		// Read after waiting for the locks: if someone else took the CUIT meanwhile, its people were not found above.
+		Optional<Company> cuitOwner = companies.findByCuit(company.cuit());
+		List<AppUser> ownerPeople = cuitOwner.map(owner -> found.stream().filter(user -> user.worksAt(owner.id())).toList())
+			.orElse(List.of());
+		boolean ownerCanBeReplaced = !ownerPeople.isEmpty()
+				&& ownerPeople.stream().allMatch(user -> user.expiredAt(now) || replaceable.filter(user::equals).isPresent());
+		if (cuitOwner.isPresent() && !ownerCanBeReplaced) {
 			throw new BusinessException(ErrorCode.CUIT_TAKEN);
 		}
 		if (sameEmail.isPresent() && replaceable.isEmpty()) {
 			log.info("Registration with the email of an account that stays. userId={}", sameEmail.get().id());
 			return Optional.empty();
 		}
-		replaceable.ifPresent(this::delete);
+		// Often the same account, when someone registers again with the same data.
+		delete(Stream.concat(replaceable.stream(), ownerPeople.stream()).distinct().toList());
 
 		AppUser admin = users.save(new AppUser(companies.save(new Company(company.name(), company.cuit(), company.type())),
-				person.name(), person.email(), person.phone(), passwordHash, Role.ADMIN));
+				person.name(), person.email(), person.phone(), passwordHash, Role.ADMIN, now));
 		return Optional.of(admin.id());
 	}
 
-	private void delete(AppUser unconfirmed) {
-		users.delete(unconfirmed);
-		companies.delete(unconfirmed.company());
+	private void delete(List<AppUser> unconfirmed) {
+		unconfirmed.forEach(users::delete);
+		unconfirmed.forEach(user -> companies.delete(user.company()));
 		// By itself Hibernate inserts before deleting, and the CUIT or the email would be repeated.
 		users.flush();
 	}
