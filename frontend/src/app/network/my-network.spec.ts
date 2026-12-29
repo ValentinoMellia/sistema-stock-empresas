@@ -223,4 +223,26 @@ describe('MyNetwork', () => {
     expect(text()).toContain('No sabemos si se hizo. Mirá cómo quedó.');
     expect(text()).not.toContain('Invitado');
   });
+
+  it('does not say that nothing was saved when a lost invitation finds the server busy', async () => {
+    const { press, write, asked, dialog, stable } = await openNetwork();
+    press('Invitar a la red');
+    write('CUIT', '20-12345678-6');
+    (await asked(COMPANIES)).flush(pageOf([PLAZA]));
+    await stable();
+    press('Mandar invitación');
+    (await asked(MEMBERS, 'POST')).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(dialog()!.textContent).toContain('No pudimos completar'));
+
+    press('Mandar invitación');
+    (await asked(MEMBERS, 'POST')).flush(
+      { code: 'BUSY' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await vi.waitFor(() => expect(dialog()!.querySelector('[role=alert]')).not.toBeNull());
+
+    // BUSY only speaks for this attempt: the first one may have been saved.
+    expect(dialog()!.textContent).toContain('No pudimos completar la operación. Probá de nuevo.');
+    expect(dialog()!.textContent).not.toContain('no se guardó nada');
+  });
 });
