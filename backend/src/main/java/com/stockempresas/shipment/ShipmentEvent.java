@@ -50,6 +50,12 @@ class ShipmentEvent {
 		this.createdAt = createdAt;
 	}
 
+	/** For the steps that say why. */
+	ShipmentEvent(Long shipmentId, ShipmentEventType type, Long userId, String reason, Instant createdAt) {
+		this(shipmentId, type, userId, createdAt);
+		this.reason = reason;
+	}
+
 	ShipmentEvent(Long shipmentId, ShipmentEventType type, Long userId, Instant createdAt, List<ShipmentCount> counts) {
 		this(shipmentId, type, userId, createdAt);
 		this.counts = counts;

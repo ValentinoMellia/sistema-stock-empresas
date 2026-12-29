@@ -4,12 +4,17 @@ package com.stockempresas.shipment;
 class InTransitState extends ShipmentState {
 
 	InTransitState() {
-		super(ShipmentAction.COUNT);
+		super(ShipmentAction.COUNT, ShipmentAction.REJECT);
 	}
 
 	@Override
 	ShipmentStatus afterCount(boolean matches) {
 		return matches ? ShipmentStatus.RECEIVED : ShipmentStatus.WITH_DIFFERENCES;
+	}
+
+	@Override
+	ShipmentStatus afterReject() {
+		return ShipmentStatus.REJECTED;
 	}
 
 }

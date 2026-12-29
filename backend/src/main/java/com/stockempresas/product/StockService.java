@@ -150,6 +150,24 @@ public class StockService {
 		return matched.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().id()));
 	}
 
+	/**
+	 * Puts back the units of a shipment that its receiver did not take. The company that gets them is the one that
+	 * sent, not the one of the person, so it comes apart. A product takes them back even if today it could not be
+	 * sent. As dispatch, it never opens its own transaction.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void giveBack(SignedInUser user, Long senderId, Long shipmentId, List<DispatchItem> items) {
+		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
+		for (var product : products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), senderId)) {
+			int quantity = quantities.get(product.id());
+			product.receive(quantity);
+			movements.save(StockMovement.ofShipment(shipmentId, product, MovementType.SHIPMENT_RETURNED, quantity,
+					user.id(), now()));
+		}
+		movements.flush();
+	}
+
 	/** The kiosk matches what it receives by barcode: without one, each shipment would create another product. */
 	private void requireBarcode(List<Product> locked) {
 		var missing = locked.stream().filter(product -> product.barcode() == null).map(Product::id).toList();

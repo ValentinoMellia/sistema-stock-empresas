@@ -228,7 +228,7 @@ class ViewShipmentsTest extends AbstractApiTest {
 						"createdAt", clock.instant().toString())));
 		assertThat(mine).isEqualTo(expected);
 		expected.put("side", "RECEIVED");
-		expected.put("actions", List.of("count"));
+		expected.put("actions", List.of("count", "reject"));
 		expected.put("lines", List.of(line(line, "Gaseosa", "Coca grande", "2000000000015", 1500.0, 10)));
 		assertThat(received).isEqualTo(expected);
 		assertThat(stored()).isEqualTo(before);
@@ -303,12 +303,12 @@ class ViewShipmentsTest extends AbstractApiTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "IN_TRANSIT, count", "WITH_DIFFERENCES,", "RECEIVED,", "REJECTED,", "CANCELLED," })
-	void offersToCountOnlyToTheReceiverAndOnItsWay(String status, String action) {
+	@CsvSource({ "IN_TRANSIT, count reject", "WITH_DIFFERENCES,", "RECEIVED,", "REJECTED,", "CANCELLED," })
+	void offersActionsOnlyToTheReceiverAndOnItsWay(String status, String actions) {
 		Long id = insertShipment(companyId, kiosk, status, clock.instant());
 		var pedro = signedIn("pedro@prueba.example");
 
-		assertThat(detail(pedro, id)).containsEntry("actions", action == null ? List.of() : List.of(action));
+		assertThat(detail(pedro, id)).containsEntry("actions", actions == null ? List.of() : List.of(actions.split(" ")));
 		assertThat(detail(browser, id)).containsEntry("actions", List.of());
 
 		suspend(companyId);

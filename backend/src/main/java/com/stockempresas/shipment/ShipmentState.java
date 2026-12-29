@@ -35,6 +35,11 @@ abstract class ShipmentState {
 		throw refused();
 	}
 
+	/** Where the shipment goes once its receiver does not take it. */
+	ShipmentStatus afterReject() {
+		throw refused();
+	}
+
 	private BusinessException refused() {
 		return new BusinessException(ErrorCode.INVALID_STATUS);
 	}
