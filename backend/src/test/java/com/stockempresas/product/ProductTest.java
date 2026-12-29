@@ -111,10 +111,10 @@ class ProductTest extends AbstractApiTest {
 
 	@Test
 	void keepsCodesThatOnlyDifferInTheirCapitalsAsDifferentCodes() {
-		assertThat(create("{\"code\":\"gas\",\"name\":\"Chica\"}").status()).isEqualTo(201);
-		assertThat(create("{\"code\":\"GAS\",\"name\":\"Grande\"}").status()).isEqualTo(201);
+		assertThat(create("{\"code\":\"gas\",\"name\":\"Chica\",\"barcode\":\"4006381333931\"}").status()).isEqualTo(201);
+		assertThat(create("{\"code\":\"GAS\",\"name\":\"Grande\",\"barcode\":\"5901234123457\"}").status()).isEqualTo(201);
 
-		assertThat(create("{\"code\":\"GAS\",\"name\":\"Otra\"}").error()).isEqualTo("409 CODE_TAKEN");
+		assertThat(create("{\"code\":\"GAS\",\"name\":\"Otra\",\"barcode\":\"96385074\"}").error()).isEqualTo("409 CODE_TAKEN");
 		assertThat(jdbc.queryForList("SELECT code FROM product ORDER BY id", String.class)).containsExactly("gas", "GAS");
 	}
 
@@ -122,14 +122,14 @@ class ProductTest extends AbstractApiTest {
 	@Test
 	void namesTheCodeWhenTheCodeAndTheBarcodeAreBothRepeated() {
 		create("{\"code\":\"G-225\",\"name\":\"Cola\",\"barcode\":\"4006381333931\"}");
-		var other = create("{\"code\":\"B\",\"name\":\"B\"}");
+		var other = create("{\"code\":\"B\",\"name\":\"B\",\"barcode\":\"96385074\"}");
 
 		assertThat(create("{\"code\":\"G-225\",\"name\":\"Otra\",\"barcode\":\"4006381333931\"}").error())
 			.isEqualTo("409 CODE_TAKEN");
 		assertThat(edit(other, "{\"code\":\"G-225\",\"name\":\"B\",\"barcode\":\"4006381333931\",\"version\":0}").error())
 			.isEqualTo("409 CODE_TAKEN");
 		assertThat(jdbc.queryForList("SELECT concat_ws('|', code, name, barcode) FROM product ORDER BY id", String.class))
-			.containsExactly("G-225|Cola|4006381333931", "B|B");
+			.containsExactly("G-225|Cola|4006381333931", "B|B|96385074");
 	}
 
 	// Both have already arrived when the first one saves: asking before saving would let the two through.
