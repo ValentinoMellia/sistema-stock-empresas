@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -203,19 +202,6 @@ class MembershipTest extends AbstractNetworkTest {
 
 	private Answer cancel() {
 		return browser.send("DELETE", MEMBERS + "/" + kioskId + "?status=INVITED", "");
-	}
-
-	/** For the second request of overlapping: it starts once the first one is already waiting. */
-	private Supplier<Answer> afterALockWait(Supplier<Answer> request) {
-		return () -> {
-			long limit = System.nanoTime() + 20_000_000_000L;
-			while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
-					Integer.class) == 0) {
-				assertThat(System.nanoTime()).isLessThan(limit);
-				Thread.onSpinWait();
-			}
-			return request.get();
-		};
 	}
 
 	/** A new product with its price, which leaves one notice. Returns the id of that notice. */

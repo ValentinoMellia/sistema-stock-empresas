@@ -137,16 +137,10 @@ class NetworkRemovalTest extends AbstractNetworkTest {
 		var accepted = new AtomicInteger(-1);
 
 		var answers = overlapping("LOCK TABLE network_member IN SHARE MODE", () -> remove(browser, kiosk, "INVITED"),
-				() -> {
-					long limit = System.nanoTime() + 20_000_000_000L;
-					while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
-							Integer.class) == 0) {
-						assertThat(System.nanoTime()).isLessThan(limit);
-						Thread.onSpinWait();
-					}
+				afterALockWait(() -> {
 					accepted.set(jdbc.update(ACCEPT));
 					return browser.get(NETWORK);
-				});
+				}));
 
 		assertThat(answers.getFirst().status()).isEqualTo(204);
 		assertThat(accepted).hasValue(0);
