@@ -303,7 +303,7 @@ describe('StockList', () => {
     });
     await stable();
 
-    expect(element().querySelector('tbody')?.textContent).toContain('$ 800');
+    expect(element().querySelector('tbody')?.textContent).toContain('$\u00a0800');
     expect(element().querySelector('tbody')?.textContent).toContain('Publicado');
   });
 });

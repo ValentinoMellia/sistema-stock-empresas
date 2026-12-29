@@ -69,7 +69,9 @@ class MailDeliveryTest {
 
 	private void send(String recipient, String subject, String text) {
 		Mailers.against(MAILPIT.getMappedPort(1025))
-			.withPropertyValues("spring.mail.host=" + MAILPIT.getHost())
+			// On a busy machine a mail accepted after 2 seconds would be sent again, and these tests count the mails.
+			.withPropertyValues("spring.mail.host=" + MAILPIT.getHost(),
+					"spring.mail.properties.mail.smtp.timeout=30000")
 			.run(context -> context.getBean(Mailer.class).send(recipient, subject, text));
 	}
 

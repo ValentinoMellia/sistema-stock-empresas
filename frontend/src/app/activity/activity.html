@@ -70,7 +70,7 @@
         <tbody>
           @for (done of list.content; track done.type + done.id) {
             <tr>
-              <td>{{ when(done.createdAt) }}</td>
+              <td class="keep">{{ when(done.createdAt) }}</td>
               <td>{{ whoOf(done) }}</td>
               <td>
                 <app-chip>{{ types[done.type].one }}</app-chip>

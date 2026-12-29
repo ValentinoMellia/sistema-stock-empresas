@@ -65,7 +65,7 @@
         <tbody>
           @for (product of list.content; track product.id) {
             <tr>
-              <td>{{ product.code }}</td>
+              <td [class]="product.code.length > 16 ? 'free' : 'keep'">{{ product.code }}</td>
               <td class="title">{{ product.name }}</td>
               <td class="number" data-label="disponible">{{ product.available | number }}</td>
               <td class="number">
