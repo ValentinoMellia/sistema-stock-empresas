@@ -137,6 +137,18 @@ describe('simulatedApi', () => {
     expect(await refused(sell(285, 'b'))).toEqual([409, 'NOT_ENOUGH_STOCK']);
   });
 
+  it('says what is left of each product that does not reach', async () => {
+    await signIn('operador@distribuidora.example');
+    const body = { destinationId: 3, lines: [{ productId: 10, quantity: 291 }] };
+
+    await expect(ask('POST', '/shipments', body, 'a')).rejects.toMatchObject({
+      error: {
+        code: 'NOT_ENOUGH_STOCK',
+        data: { products: [{ productId: 10, requested: 291, available: 290 }] },
+      },
+    });
+  });
+
   it('lets only some correct the stock, and only the one they saw', async () => {
     const correct = (seenStock: number, newStock: number, key: string) => {
       const body = { newStock, seenStock, reason: 'conteo', version: 0 };

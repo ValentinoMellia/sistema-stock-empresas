@@ -31,6 +31,8 @@ class Company {
 
 	private boolean sellsToCompanies;
 
+	private boolean delivers;
+
 	private Instant suspendedAt;
 
 	private String suspensionReason;
@@ -51,6 +53,14 @@ class Company {
 
 	String name() {
 		return name;
+	}
+
+	CompanyType type() {
+		return type;
+	}
+
+	boolean delivers() {
+		return delivers;
 	}
 
 	boolean sellsToCompanies() {

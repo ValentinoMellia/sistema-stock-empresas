@@ -42,6 +42,12 @@ const SENT = {
 };
 const PURCHASE = '/api/v1/purchases/128';
 
+const NOT_FOUND = { status: 404, statusText: 'Not Found' };
+const pastTheEnd = {
+  content: [],
+  page: { number: 98, size: 20, totalElements: 3, totalPages: 1 },
+};
+
 describe('Choosing who to buy from', () => {
   it('only lists the companies that sell', async () => {
     const { asked, text, press, router, stable } = await openScreen(ROUTES, '/companies', KIOSK);
@@ -54,6 +60,58 @@ describe('Choosing who to buy from', () => {
 
     press('Distribuidora Norte');
     await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
+  });
+
+  it.each([
+    ['30-71234567-1', '30712345671'],
+    ['30 71234567 1', '30712345671'],
+    ['Norte - Sur 2', 'Norte - Sur 2'],
+    ['1234-5678', '1234-5678'],
+  ])('searches "%s" as "%s"', async (written, sent) => {
+    const address = `/companies?q=${encodeURIComponent(written)}`;
+    const { asked, box } = await openScreen(ROUTES, address, KIOSK);
+    const companies = await asked('/api/v1/companies');
+
+    expect(paramsOf(companies)).toEqual({ q: sent, sells: 'true', page: '0' });
+    expect(box('Buscar por nombre o CUIT').value).toBe(written);
+  });
+
+  it('offers the first page, and not a search, after the last one', async () => {
+    const { asked, text, has, press, router } = await openScreen(
+      ROUTES,
+      '/companies?page=99',
+      KIOSK,
+    );
+    (await asked('/api/v1/companies')).flush(pastTheEnd);
+    await vi.waitFor(() => expect(text()).toContain('No queda nada en esta página.'));
+    expect(text()).not.toContain('No encontramos');
+    expect(has('Limpiar búsqueda')).toBe(false);
+
+    press('Ver la primera página');
+    await vi.waitFor(() => expect(router.url).toBe('/companies'));
+    (await asked('/api/v1/companies')).flush(pageOf([NORTH]));
+    await vi.waitFor(() => expect(text()).toContain(NORTH.name));
+    expect(document.activeElement?.textContent?.trim()).toBe('1 a 1 de 1');
+  });
+
+  it.each([
+    ['/companies', '/companies'],
+    ['/companies?q=norte&page=2', '/companies?q=norte&page=2'],
+  ])('goes back from the catalog to %s as it was', async (address, back) => {
+    const { asked, press, write, router, stable } = await openScreen(ROUTES, address, KIOSK);
+    (await asked('/api/v1/companies')).flush(pageOf([NORTH]));
+    await stable();
+    press('Distribuidora Norte');
+    (await asked('/api/v1/companies/1')).flush(NORTH);
+    const catalog = await asked('/api/v1/companies/1/catalog');
+    expect(paramsOf(catalog)).toEqual({ sort: 'name,asc', page: '0' });
+    catalog.flush(pageOf([SODA]));
+    await stable();
+    write('Buscar por nombre o código de barras', 'cola');
+    await vi.waitFor(() => expect(router.url).toContain('q=cola'));
+
+    press('Empresas');
+    await vi.waitFor(() => expect(router.url).toBe(back));
   });
 });
 
@@ -158,6 +216,53 @@ describe('Making a purchase', () => {
 
     press('Limpiar búsqueda');
     await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
+  });
+
+  it('offers the first page of the catalog, and not a search, after the last one', async () => {
+    const { asked, text, press, router } = await openScreen(ROUTES, '/companies/1?page=99', KIOSK);
+    (await asked('/api/v1/companies/1')).flush(NORTH);
+    (await asked('/api/v1/companies/1/catalog')).flush(pastTheEnd);
+    await vi.waitFor(() => expect(text()).toContain('No queda nada en esta página.'));
+    expect(text()).not.toContain('No encontramos');
+    expect(text()).not.toContain('todavía no publicó');
+
+    press('Ver la primera página');
+    await vi.waitFor(() => expect(router.url).toBe('/companies/1'));
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SODA]));
+    await vi.waitFor(() => expect(text()).toContain(SODA.name));
+    expect(document.activeElement?.textContent?.trim()).toBe('1 a 1 de 1');
+  });
+
+  it('says that the supplier is not there when the search cannot find it', async () => {
+    const { write, asked, text, has } = await openCatalog();
+    write('Buscar por nombre', 'cola');
+    (await asked('/api/v1/companies/1/catalog')).flush({ code: 'NOT_FOUND' }, NOT_FOUND);
+
+    await vi.waitFor(() => expect(text()).toContain('No encontramos lo que buscás.'));
+    expect(has('Probar de nuevo')).toBe(false);
+    expect(has('Revisar pedido')).toBe(false);
+  });
+
+  it('still goes back to the list as it was after reviewing', async () => {
+    const { write, press, element, router, stable } = await openCatalog(
+      '/companies/1?listQ=norte&listPage=2',
+    );
+    write('Cantidad de Alfajor triple', '24');
+    press('Revisar pedido');
+    await vi.waitFor(() => expect(element().querySelector('app-priced-lines')).toBeTruthy());
+    press('Seguir eligiendo');
+    await stable();
+    press('Empresas');
+    await vi.waitFor(() => expect(router.url).toBe('/companies?q=norte&page=2'));
+  });
+
+  it('lets the keyboard reach the lines, which can scroll sideways', async () => {
+    const { element } = await openReview();
+    const lines = element().querySelector<HTMLElement>('app-priced-lines')!;
+    lines.focus();
+    expect(document.activeElement).toBe(lines);
+    expect(lines.getAttribute('role')).toBe('region');
+    expect(lines.getAttribute('aria-label')).toBe('Productos');
   });
 
   it('keeps what was chosen when going back to the catalog', async () => {
@@ -341,15 +446,23 @@ describe('Making a purchase', () => {
   it('explains why it cannot be changed when the supplier is no longer there', async () => {
     const { asked, text } = await openScreen(ROUTES, '/purchases/128/edit', KIOSK);
     (await asked(PURCHASE)).flush(SENT);
-    (await asked('/api/v1/companies/1')).flush(
-      { code: 'NOT_FOUND' },
-      { status: 404, statusText: 'Not Found' },
-    );
+    (await asked('/api/v1/companies/1')).flush({ code: 'NOT_FOUND' }, NOT_FOUND);
     (await asked('/api/v1/companies/1/catalog')).flush(pageOf([]));
 
     await vi.waitFor(() =>
       expect(text()).toContain('Distribuidora Norte no está recibiendo pedidos'),
     );
+  });
+
+  it('explains it too when only the search finds that the supplier left', async () => {
+    const { write, asked, text, has } = await openCatalog('/purchases/128/edit');
+    write('Buscar por nombre', 'cola');
+    (await asked('/api/v1/companies/1/catalog')).flush({ code: 'NOT_FOUND' }, NOT_FOUND);
+
+    await vi.waitFor(() =>
+      expect(text()).toContain('Distribuidora Norte no está recibiendo pedidos'),
+    );
+    expect(has('Revisar pedido')).toBe(false);
   });
 
   it('is not changed when the server does not offer it', async () => {

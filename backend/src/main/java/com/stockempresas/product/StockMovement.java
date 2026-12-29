@@ -1,6 +1,7 @@
 package com.stockempresas.product;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -9,6 +10,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import com.stockempresas.shared.IdempotencyKey;
 
 /** One row of the stock history. Nothing here changes it, and the database forbids it too. */
 @Entity
@@ -30,6 +36,15 @@ class StockMovement {
 
 	private int resultingStock;
 
+	/** Null when nobody wrote one. */
+	private String reason;
+
+	/** Null in the initial stock: it is not registered with a key. */
+	private UUID requestKey;
+
+	@JdbcTypeCode(SqlTypes.CHAR)
+	private String requestHash;
+
 	private Long userId;
 
 	private Instant createdAt;
@@ -46,6 +61,46 @@ class StockMovement {
 		this.resultingStock = product.stock();
 		this.userId = userId;
 		this.createdAt = createdAt;
+	}
+
+	StockMovement(Product product, MovementType type, int quantity, String reason, IdempotencyKey key, Long userId,
+			Instant createdAt) {
+		this(product, type, quantity, userId, createdAt);
+		this.reason = reason;
+		this.requestKey = key.value();
+		this.requestHash = key.hash();
+	}
+
+	Long id() {
+		return id;
+	}
+
+	MovementType type() {
+		return type;
+	}
+
+	int quantity() {
+		return quantity;
+	}
+
+	int resultingStock() {
+		return resultingStock;
+	}
+
+	String reason() {
+		return reason;
+	}
+
+	String requestHash() {
+		return requestHash;
+	}
+
+	Long userId() {
+		return userId;
+	}
+
+	Instant createdAt() {
+		return createdAt;
 	}
 
 }
