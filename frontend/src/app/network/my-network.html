@@ -99,6 +99,7 @@
     "
     [button]="invited ? 'Cancelar invitación' : 'Sacar de la red'"
     [run]="takeOut"
+    (outdated)="act.warning.set($event)"
     (closed)="act.closed($event)"
   >
     <p>

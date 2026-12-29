@@ -175,4 +175,22 @@ describe('MyNetwork', () => {
 
     expect(text()).toContain('Almacén Rosa ya no está invitada a tu red.');
   });
+
+  it('warns that it changed, and takes nobody out', async () => {
+    const { press, asked, text, dialog, element, stable } = await openNetwork();
+    press('Cancelar la invitación de Almacén Rosa');
+    press('Cancelar invitación');
+    // They accepted a moment before.
+    (await asked(`${MEMBERS}/3`, 'DELETE')).flush({ code: 'INVALID_STATUS' }, CONFLICT);
+    (await asked(MEMBERS)).flush(pageOf([LIST[0], member(3, 'Almacén Rosa', 'ACTIVE')]));
+    await stable();
+
+    expect(dialog()).toBeNull();
+    const warning = element().querySelector('[role=alert]')!;
+    expect(warning.textContent).toContain('Esto ya cambió de estado. Mirá cómo quedó.');
+    expect(document.activeElement).toBe(warning.closest('app-banner'));
+    expect(text()).not.toContain('ya no está');
+    expect(text()).not.toContain('No sabemos si se hizo');
+    expect(element().querySelector('[aria-label="Sacar a Almacén Rosa"]')).not.toBeNull();
+  });
 });
