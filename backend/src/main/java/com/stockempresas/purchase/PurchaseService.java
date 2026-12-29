@@ -109,7 +109,7 @@ class PurchaseService {
 	/** The supplier does not take the purchase, and says why. */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(timeout = MAX_SECONDS)
-	void reject(SignedInUser user, Long id, RejectRequest request) {
+	void reject(SignedInUser user, Long id, ReasonRequest request) {
 		var purchase = lockFor(PurchaseAction.REJECT, user, id, request.version());
 		move(user, purchase, purchase.status().state().afterReject());
 		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.REJECTED, user.id(), request.reason(),
@@ -162,7 +162,7 @@ class PurchaseService {
 	private Purchase lockFor(PurchaseAction action, SignedInUser user, Long id, long seenVersion) {
 		var purchase = purchases.findVisibleForUpdate(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-		if (purchase.sideOf(user.companyId()) != action.side()) {
+		if (!action.isFor(purchase.sideOf(user.companyId()))) {
 			throw new BusinessException(ErrorCode.NOT_ALLOWED);
 		}
 		if (action.needsSelling()) {

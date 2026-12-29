@@ -22,7 +22,7 @@ abstract class PurchaseState {
 	/** The actions that a company can do now, for the screen to show their buttons. */
 	final List<String> actionsFor(PurchaseSide side, boolean sells) {
 		return accepted.stream()
-			.filter(action -> action.side() == side && (sells || !action.needsSelling()))
+			.filter(action -> action.isFor(side) && (sells || !action.needsSelling()))
 			.map(PurchaseAction::code)
 			.sorted()
 			.toList();

@@ -63,7 +63,7 @@ class PurchaseController {
 
 	@PostMapping("/{id}/reject")
 	PurchaseDetail reject(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
-			@Valid @RequestBody RejectRequest request) {
+			@Valid @RequestBody ReasonRequest request) {
 		service.reject(user, id, request);
 		return queries.find(user, id);
 	}

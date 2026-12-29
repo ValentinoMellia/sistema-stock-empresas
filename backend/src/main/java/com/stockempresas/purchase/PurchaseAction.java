@@ -1,24 +1,26 @@
 package com.stockempresas.purchase;
 
+import java.util.Set;
+
 /**
- * What a company can do with a purchase. Which of the two does it never changes, whatever the status is. Some also
- * ask the company to sell to others today.
+ * What a company can do with a purchase. Who does it, one of the two or both, never changes, whatever the status
+ * is. Some also ask the company to sell to others today.
  */
 enum PurchaseAction {
 
-	ACCEPT("accept", PurchaseSide.SOLD, true), REJECT("reject", PurchaseSide.SOLD, true),
-	ADJUST("adjust", PurchaseSide.SOLD, true), CONFIRM_ADJUSTMENT("confirm-adjustment", PurchaseSide.BOUGHT, false);
+	ACCEPT("accept", true, PurchaseSide.SOLD), REJECT("reject", true, PurchaseSide.SOLD),
+	ADJUST("adjust", true, PurchaseSide.SOLD), CONFIRM_ADJUSTMENT("confirm-adjustment", false, PurchaseSide.BOUGHT);
 
 	private final String code;
 
-	private final PurchaseSide side;
-
 	private final boolean needsSelling;
 
-	PurchaseAction(String code, PurchaseSide side, boolean needsSelling) {
+	private final Set<PurchaseSide> sides;
+
+	PurchaseAction(String code, boolean needsSelling, PurchaseSide... sides) {
 		this.code = code;
-		this.side = side;
 		this.needsSelling = needsSelling;
+		this.sides = Set.of(sides);
 	}
 
 	/** The name that the screen knows. */
@@ -26,8 +28,8 @@ enum PurchaseAction {
 		return code;
 	}
 
-	PurchaseSide side() {
-		return side;
+	boolean isFor(PurchaseSide side) {
+		return sides.contains(side);
 	}
 
 	boolean needsSelling() {
