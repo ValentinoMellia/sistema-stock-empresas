@@ -71,8 +71,8 @@ class UserService {
 	 * or the company may have been suspended.
 	 */
 	private AppUser findToChange(SignedInUser user, Long id) {
-		Company company = companies.findByIdForUpdate(user.companyId());
-		if (company.suspended() || !users.isActiveAdministrator(user.id(), user.companyId())) {
+		companies.findByIdForUpdate(user.companyId());
+		if (!users.isActiveAdministrator(user.id(), user.companyId())) {
 			throw new BusinessException(ErrorCode.NOT_ALLOWED);
 		}
 		return users.findByIdAndCompanyIdForUpdate(id, user.companyId())

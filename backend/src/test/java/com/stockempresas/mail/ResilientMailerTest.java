@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
@@ -61,6 +62,19 @@ class ResilientMailerTest {
 		});
 		assertThat(server.connections()).isEqualTo(3);
 		assertThat(server.delivered()).isEqualTo(1);
+	}
+
+	// The server took the mail, but its answer came after the 2 seconds of mail.smtp.timeout. Nobody can tell that
+	// from a lost mail, and a repeated one is better than none.
+	@ParameterizedTest
+	@CsvSource({ "500, 1", "2500, 2" })
+	void sendsTheMailAgainWhenTheAcceptanceArrivesTooLate(int milliseconds, int copies) {
+		server.delayNextAcceptance(Duration.ofMillis(milliseconds));
+
+		withMailer(mailer -> send(mailer, RECIPIENT));
+
+		assertThat(server.connections()).isEqualTo(copies);
+		assertThat(server.delivered()).isEqualTo(copies);
 	}
 
 	@Test

@@ -38,6 +38,12 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 			order by u.id""")
 	List<AppUser> findByEmailOrCuitForUpdate(String email, String cuit);
 
+	/** Up to 3 seconds: whoever asks already holds a company. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("select u from AppUser u where u.email = :email")
+	Optional<AppUser> findByEmailForUpdate(String email);
+
 	/**
 	 * Locks the row until the transaction ends, so simultaneous attempts are counted one by one.
 	 * The company is not joined: with an outer join Hibernate would read first and lock in a second query.
@@ -62,10 +68,14 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 	@Query("select u from AppUser u where u.id = :id and u.company.id = :companyId")
 	Optional<AppUser> findByIdAndCompanyIdForUpdate(Long id, Long companyId);
 
-	/** Only answers yes or no: reading the person would keep a copy without a lock (see above). */
+	/**
+	 * And of a company that is not suspended. Only answers yes or no: reading the person would keep a copy
+	 * without a lock (see above).
+	 */
 	@Query("""
 			select count(u) > 0 from AppUser u
-			where u.id = :id and u.company.id = :companyId and u.role = Role.ADMIN and u.active = true""")
+			where u.id = :id and u.company.id = :companyId and u.role = Role.ADMIN and u.active = true
+			and u.company.suspendedAt is null""")
 	boolean isActiveAdministrator(Long id, Long companyId);
 
 	/** Without confirming the email nobody signs in, so that administrator does not count. */
