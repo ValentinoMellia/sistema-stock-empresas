@@ -193,4 +193,33 @@ describe('MyNetwork', () => {
     expect(text()).not.toContain('No sabemos si se hizo');
     expect(element().querySelector('[aria-label="Sacar a Almacén Rosa"]')).not.toBeNull();
   });
+
+  it('says that the company cannot be invited any more', async () => {
+    const { press, write, asked, text, dialog, stable } = await openNetwork();
+    press('Invitar a la red');
+    write('CUIT', '20-12345678-6');
+    (await asked(COMPANIES)).flush(pageOf([PLAZA]));
+    await stable();
+    press('Mandar invitación');
+    // Suspended between the search and the invitation.
+    (await asked(MEMBERS, 'POST')).flush({ code: 'NOT_FOUND' }, MISSING);
+    await stable();
+
+    expect(dialog()!.textContent).toContain('Esa empresa ya no está disponible.');
+    expect(text()).not.toContain('No lo encontramos.');
+  });
+
+  it('says that nobody knows when the answer of a cancel is lost, and shows how it is', async () => {
+    const { press, asked, text, dialog, stable } = await openNetwork();
+    press('Cancelar la invitación de Almacén Rosa');
+    press('Cancelar invitación');
+    (await asked(`${MEMBERS}/3`, 'DELETE')).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(dialog()!.textContent).toContain('No pudimos completar'));
+    press('Volver');
+    (await asked(MEMBERS)).flush(pageOf([LIST[0]]));
+    await stable();
+
+    expect(text()).toContain('No sabemos si se hizo. Mirá cómo quedó.');
+    expect(text()).not.toContain('Invitado');
+  });
 });

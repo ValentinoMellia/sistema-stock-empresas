@@ -2,7 +2,7 @@ import { httpResource } from '@angular/common/http';
 import { Component, computed, input, output, signal, viewChild } from '@angular/core';
 import { cuitProblem } from '../account/cuit';
 import { withoutMarks } from '../account/person-rules';
-import { mayBeDone } from '../core/api-error.model';
+import { isGone, mayBeDone } from '../core/api-error.model';
 import { Company } from '../core/company';
 import { errorMessage } from '../core/error-messages';
 import { Banner } from '../ui/banner';
@@ -139,7 +139,8 @@ export class InviteCompany {
       this.open.set(false);
     } catch (error) {
       this.uncertain ||= mayBeDone(error);
-      this.error.set(errorMessage(error));
+      // Here a 404 is about the company: it was there when the search found it.
+      this.error.set(isGone(error) ? 'Esa empresa ya no está disponible.' : errorMessage(error));
     } finally {
       this.working.set(false);
     }
