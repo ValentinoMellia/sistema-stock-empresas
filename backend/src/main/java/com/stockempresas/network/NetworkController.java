@@ -20,6 +20,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.PageQuery;
 
+/**
+ * The network of the company of the session. No operation takes the id of the network, so nobody can touch
+ * the one of another company.
+ */
 @Tag(name = "Red de avisos", description = "La red propia y las empresas que la integran.")
 @RestController
 @RequestMapping("/api/v1/network")
@@ -31,6 +35,7 @@ class NetworkController {
 		this.networks = networks;
 	}
 
+	/** A company without a network gets a 404. */
 	@Operation(summary = "Ver mi red",
 			description = "Da 404 si la empresa todavía no tiene una. Quién puede: operador, supervisor o "
 				+ "administrador.")

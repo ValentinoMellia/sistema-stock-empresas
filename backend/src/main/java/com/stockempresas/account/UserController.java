@@ -38,6 +38,9 @@ class UserController {
 		return new PagedModel<>(users.list(user, page).map(UserResponse::of));
 	}
 
+	/**
+	 * Somebody of another company is a 404, and leaving the company without an administrator a 409 LAST_ADMIN.
+	 */
 	@Operation(summary = "Cambiar un rol",
 			description = "La empresa no puede quedar sin un administrador activo. Quién puede: administrador.")
 	@PutMapping("/{id}/role")
@@ -46,6 +49,7 @@ class UserController {
 		return UserResponse.of(users.changeRole(user, id, request.newRole()));
 	}
 
+	/** The person is not deleted: what they did keeps their name. */
 	@Operation(summary = "Dar de baja",
 			description = "La persona deja de poder entrar y su sesión deja de servir. Quién puede: administrador.")
 	@PostMapping("/{id}/deactivate")

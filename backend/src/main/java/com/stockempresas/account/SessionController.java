@@ -47,6 +47,10 @@ class SessionController {
 		this.csrfTokens = csrfTokens;
 	}
 
+	/**
+	 * With two factor on it opens no session: it keeps who has to write the code, and closes any session that
+	 * was open here.
+	 */
 	@Operation(summary = "Ingresar",
 			description = "Con mail y contraseña. Si la persona tiene dos pasos contesta codeRequired y todavía no "
 				+ "hay sesión. Quién puede: cualquiera, sin ingresar.")
@@ -63,6 +67,9 @@ class SessionController {
 		return openSession(result.user(), request, response);
 	}
 
+	/**
+	 * Only now the session opens. Without a pending sign in, or with a wrong or expired code: 401 INVALID_CODE.
+	 */
 	@Operation(summary = "Terminar el ingreso con el código",
 			description = "Segundo paso, con el código que llegó por mail. Quién puede: quien ya puso bien su "
 				+ "contraseña.")
@@ -73,6 +80,9 @@ class SessionController {
 		return openSession(auth.finishSignIn(pending, answer.code()), request, response);
 	}
 
+	/**
+	 * The wait of the session starts again with the new code. Without a pending sign in: 401 SESSION_REQUIRED.
+	 */
 	@Operation(summary = "Reenviar el código de ingreso",
 			description = "Manda otro código para el segundo paso. Quién puede: quien ya puso bien su contraseña.")
 	@PostMapping("/code/resend")
@@ -98,6 +108,9 @@ class SessionController {
 		closeSession(request, response);
 	}
 
+	/**
+	 * Turning it off asks for the password and turning it on does not: only the first one takes protection away.
+	 */
 	@Operation(summary = "Prender o apagar los dos pasos",
 			description = "Para apagarlos también hay que mandar la contraseña. Quién puede: cualquiera que haya "
 				+ "ingresado.")

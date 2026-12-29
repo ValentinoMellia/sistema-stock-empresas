@@ -40,6 +40,7 @@ class NewsController {
 		return new PagedModel<>(news.list(user, networkId, page));
 	}
 
+	/** The notices up to that one stop being new for the whole company. */
 	@Operation(summary = "Marcar como vistas",
 			description = "Todo hasta lastSeenId queda visto. Quién puede: operador, supervisor o administrador.")
 	@PutMapping("/seen")

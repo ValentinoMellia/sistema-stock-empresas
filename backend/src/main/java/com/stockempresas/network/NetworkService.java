@@ -62,6 +62,7 @@ class NetworkService {
 		this.clock = clock;
 	}
 
+	/** 404 NOT_FOUND if the company has no network. */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(readOnly = true)
 	Network find(SignedInUser user) {
@@ -70,7 +71,8 @@ class NetworkService {
 
 	/**
 	 * It does not ask first whether there is one: two administrators creating it at once would both
-	 * be told that there is none. The database decides.
+	 * be told that there is none. The database decides, and the second one gets a 409 NETWORK_EXISTS.
+	 * A company that does not sell gets a 403.
 	 */
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
@@ -100,7 +102,11 @@ class NetworkService {
 		});
 	}
 
-	/** Whoever rejected or left keeps their row, which goes back to invited. */
+	/**
+	 * Whoever rejected or left keeps their row, which goes back to invited. The own company is a 400, one
+	 * that cannot be seen a 404, one already invited or in a 409 ALREADY_INVITED, and a company that does
+	 * not sell a 403.
+	 */
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	NetworkMemberResponse invite(SignedInUser user, InviteMemberRequest request) {
@@ -124,7 +130,7 @@ class NetworkService {
 	/**
 	 * Cancels an invitation or takes a member out. The person says what they saw: who wanted to cancel
 	 * an invitation does not take out a member that has just accepted it. Who stopped selling can still
-	 * do it.
+	 * do it. If the row is not in the status that was seen: 409 INVALID_STATUS.
 	 */
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
@@ -154,6 +160,7 @@ class NetworkService {
 		return rows.map(member -> membership(member, found.get(member.networkId()), owners));
 	}
 
+	/** From here on the notices are new: the older ones count as seen. */
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	MembershipResponse accept(SignedInUser user, Long networkId) {
@@ -161,12 +168,14 @@ class NetworkService {
 				(member, network) -> member.accept(clock.instant(), news.lastIdOf(network.companyId())));
 	}
 
+	/** The row stays as rejected, so the owner can invite again. */
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	MembershipResponse reject(SignedInUser user, Long networkId) {
 		return answer(user, networkId, (member, network) -> member.reject());
 	}
 
+	/** Stops the notices of that network. Only an invitation brings the company back. */
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	MembershipResponse leave(SignedInUser user, Long networkId) {

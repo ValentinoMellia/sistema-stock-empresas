@@ -134,6 +134,18 @@
 
 	<build>
 		<plugins>
+			<!-- ./mvnw javadoc:javadoc, into target/reports. It is not bound to any phase. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-javadoc-plugin</artifactId>
+				<version>3.12.0</version>
+				<configuration>
+					<!-- The controllers and services are not public. -->
+					<show>package</show>
+					<!-- Checks tags and links, not that everything has a comment. -->
+					<doclint>all,-missing</doclint>
+				</configuration>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>

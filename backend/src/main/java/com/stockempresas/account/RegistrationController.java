@@ -24,6 +24,10 @@ class RegistrationController {
 		this.registrations = registrations;
 	}
 
+	/**
+	 * A CUIT that another company has: 409 CUIT_TAKEN. If the mail fails it is a 503 and the account is already
+	 * created, so the person asks for another code.
+	 */
 	@Operation(summary = "Registrar una empresa",
 			description = "Crea la empresa y su administrador, y manda un código por mail. Contesta lo mismo si el "
 				+ "mail ya tiene cuenta. Quién puede: cualquiera, sin ingresar.")
@@ -33,6 +37,7 @@ class RegistrationController {
 		registrations.register(request);
 	}
 
+	/** Any reason to refuse is the same 401 INVALID_CODE. */
 	@Operation(summary = "Confirmar el mail",
 			description = "Activa la cuenta con el código recibido y la contraseña elegida al registrarse. Quién "
 				+ "puede: cualquiera, sin ingresar.")
@@ -42,6 +47,9 @@ class RegistrationController {
 		registrations.confirm(request);
 	}
 
+	/**
+	 * Once per minute and five times per hour for each address, counted together with registering: after that, 429.
+	 */
 	@Operation(summary = "Pedir otro código",
 			description = "Manda un código nuevo. Contesta lo mismo haya o no una cuenta esperando. Quién puede: "
 				+ "cualquiera, sin ingresar.")

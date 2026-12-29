@@ -17,6 +17,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.stockempresas.shared.PageQuery;
 
+/**
+ * How people join a company. The token travels in the body and not in the address, so it stays out of the logs.
+ */
 @Tag(name = "Invitaciones", description = "Cómo se suman empleados a la empresa.")
 @RestController
 @RequestMapping("/api/v1/invitations")

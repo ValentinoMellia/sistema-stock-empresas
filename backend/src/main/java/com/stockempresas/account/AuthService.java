@@ -19,6 +19,10 @@ import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.TooManyRequestsException;
 
+/**
+ * Sign in and two factor. A wrong password, an unknown email and a deactivated person answer the same, so
+ * nobody can find out who has an account.
+ */
 @Service
 class AuthService {
 
@@ -143,6 +147,7 @@ class AuthService {
 		log.info("Two factor turned off. userId={}", user.id());
 	}
 
+	/** From the next sign in, the password alone is not enough. */
 	@PreAuthorize("isAuthenticated()")
 	void turnOnTwoFactor(SignedInUser user) {
 		transaction.executeWithoutResult(status -> users.findByIdForUpdate(user.id()).turnTwoFactor(true));

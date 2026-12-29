@@ -31,13 +31,17 @@ class UserService {
 		this.companies = companies;
 	}
 
+	/** Also the inactive ones. Only for a supervisor or an administrator. */
 	@PreAuthorize("hasRole('SUPERVISOR')")
 	@Transactional(readOnly = true)
 	Page<AppUser> list(SignedInUser user, PageQuery page) {
 		return users.findByCompanyId(user.companyId(), PAGES.create(page));
 	}
 
-	/** Does not bring back someone who is inactive. */
+	/**
+	 * Does not bring back someone who is inactive. 404 for a person of another company, and 409 LAST_ADMIN
+	 * if no active administrator would be left.
+	 */
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	AppUser changeRole(SignedInUser user, Long id, Role newRole) {

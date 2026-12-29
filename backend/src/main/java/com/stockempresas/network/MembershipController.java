@@ -37,6 +37,10 @@ class MembershipController {
 		return new PagedModel<>(networks.memberships(user, filter, page));
 	}
 
+	/**
+	 * This and the next two answer 404 if that network did not invite the company, and 409 INVALID_STATUS if the
+	 * invitation or membership already changed.
+	 */
 	@Operation(summary = "Aceptar una invitación",
 			description = "La empresa pasa a recibir las novedades. Quién puede: administrador.")
 	@PostMapping("/{networkId}/accept")

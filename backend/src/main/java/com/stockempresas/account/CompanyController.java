@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.stockempresas.shared.PageQuery;
 
+/** Only public data of other companies: never their stock, people or contact. */
 @Tag(name = "Empresas", description = "Buscar otras empresas.")
 @RestController
 @RequestMapping("/api/v1/companies")

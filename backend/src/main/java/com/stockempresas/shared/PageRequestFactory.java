@@ -17,6 +17,10 @@ public class PageRequestFactory {
 		this.allowed = Arrays.asList(allowed);
 	}
 
+	/**
+	 * A sort by a field that is not allowed, or written another way, is a 400 on "sort": otherwise the screen
+	 * could order by, and so guess, data that the list does not show.
+	 */
 	public Pageable create(PageQuery query) {
 		Sort.Order order = query.sort() == null || query.sort().isEmpty() ? allowed.getFirst() : read(query.sort());
 		// Without the id, two rows that tie could repeat or disappear between pages.

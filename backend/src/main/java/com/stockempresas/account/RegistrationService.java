@@ -61,7 +61,10 @@ class RegistrationService {
 		this.hashForUnknownEmails = passwords.encode("no account has this password");
 	}
 
-	/** The mail goes after the commit: if it fails, the account stays and registering again works. */
+	/**
+	 * The mail goes after the commit: if it fails (503), the account stays and registering again works.
+	 * The other refusals are a 409 CUIT_TAKEN and, with too many mails to one address, a 429.
+	 */
 	void register(RegistrationRequest request) {
 		String email = request.person().email();
 		Instant counted = limit.take(email);
