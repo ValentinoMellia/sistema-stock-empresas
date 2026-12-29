@@ -149,6 +149,44 @@ describe('simulatedApi', () => {
     });
   });
 
+  it('takes no more than 100 products in a shipment, nor one of them twice', async () => {
+    await signIn('operador@distribuidora.example');
+    const send = (lines: object[], key: string) =>
+      ask('POST', '/shipments', { destinationId: 2, lines }, key);
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ productId: i, quantity: 1 }));
+
+    expect(await refused(send(many(101), 'a'))).toEqual([400, 'VALIDATION_ERROR']);
+    // Exactly 100 get to the products, and there they are not found.
+    expect(await refused(send(many(100), 'b'))).toEqual([404, 'NOT_FOUND']);
+    const twice = { productId: 10, quantity: 1 };
+    expect(await refused(send([twice, twice], 'c'))).toEqual([400, 'VALIDATION_ERROR']);
+  });
+
+  it('takes from 1 to 1.000.000 of each product in a shipment, without decimals', async () => {
+    await signIn('operador@distribuidora.example');
+    const send = (quantity: number, key: string) =>
+      ask('POST', '/shipments', { destinationId: 2, lines: [{ productId: 10, quantity }] }, key);
+
+    for (const [i, quantity] of [0, 1.5, 1_000_001].entries()) {
+      expect(await refused(send(quantity, `a${i}`))).toEqual([400, 'VALIDATION_ERROR']);
+    }
+    expect(await refused(send(1_000_000, 'b'))).toEqual([409, 'NOT_ENOUGH_STOCK']);
+  });
+
+  it('does not find who to send to, nor what to send, when it is not there for you', async () => {
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/3/suspend', { reason: 'No paga' });
+    await signIn('operador@distribuidora.example');
+    const send = (destinationId: number, productId: number, key: string) =>
+      ask('POST', '/shipments', { destinationId, lines: [{ productId, quantity: 1 }] }, key);
+
+    expect(await refused(send(999, 10, 'a'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(send(3, 10, 'b'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(send(2, 20, 'c'))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(send(1, 10, 'd'))).toEqual([400, 'VALIDATION_ERROR']);
+  });
+
   it('lets only some correct the stock, and only the one they saw', async () => {
     const correct = (seenStock: number, newStock: number, key: string) => {
       const body = { newStock, seenStock, reason: 'conteo', version: 0 };

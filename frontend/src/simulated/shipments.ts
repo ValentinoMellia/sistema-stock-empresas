@@ -4,6 +4,11 @@ import { Answer, Call, Operation, Refusal, TEAM, nextId, pageOf, wrong } from '.
 
 type Side = 'origin' | 'destination';
 
+interface Wanted {
+  productId: number;
+  quantity: number;
+}
+
 export const eventOf = (
   data: Data,
   { name }: Person,
@@ -116,6 +121,23 @@ function enter({ data, me }: Call, { destinationId, lines }: Shipment): void {
   }
 }
 
+/** What the server refuses before looking anything up. */
+function mustBeWellWritten(companyId: number, destinationId: number, lines: Wanted[]): void {
+  if (!destinationId || destinationId === companyId) {
+    throw wrong('destinationId', 'Elegí una empresa');
+  }
+  const products = new Set(lines?.map((line) => line?.productId));
+  if (!lines?.length || lines.length > 100 || products.size < lines.length) {
+    throw wrong('lines', 'Revisá los productos');
+  }
+  lines.forEach((line, i) => {
+    const quantity = line?.quantity;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1_000_000) {
+      throw wrong(`lines[${i}].quantity`, 'Revisá la cantidad');
+    }
+  });
+}
+
 /** Takes it out of the stock of who sends, all or nothing. */
 export function dispatch(
   { data, me }: Call,
@@ -186,21 +208,22 @@ export const SHIPMENTS: Operation[] = [
     key: true,
     run: (call) => {
       const { data, company, body } = call;
-      const destination = data.companies.find(({ id }) => id === body.destinationId);
-      if (!destination || destination.id === company.id || !body.lines?.length) {
-        throw wrong('destinationId', 'Elegí una empresa');
+      mustBeWellWritten(company.id, body.destinationId, body.lines);
+      // A suspended company is answered as one that does not exist.
+      const destination = data.companies.find(
+        ({ id, suspended }) => id === body.destinationId && !suspended,
+      );
+      if (!destination) {
+        throw new Refusal(404, 'NOT_FOUND');
       }
-      if (destination.suspended) {
-        throw new Refusal(409, 'COMPANY_SUSPENDED');
-      }
-      const wanted = body.lines.map((line: { productId: number; quantity: number }) => {
+      const wanted = body.lines.map(({ productId, quantity }: Wanted) => {
         const product = data.products.find(
-          ({ id, companyId }) => id === line.productId && companyId === company.id,
+          ({ id, companyId }) => id === productId && companyId === company.id,
         );
-        if (!product || !(line.quantity > 0)) {
-          throw wrong('lines', 'Revisá los productos');
+        if (!product) {
+          throw new Refusal(404, 'NOT_FOUND');
         }
-        return { product, quantity: line.quantity, unitPrice: product.price };
+        return { product, quantity, unitPrice: product.price };
       });
       return new Answer(201, answer(data, company.id, dispatch(call, destination.id, wanted)));
     },
