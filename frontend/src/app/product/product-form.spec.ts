@@ -232,6 +232,27 @@ describe('ProductForm', () => {
     );
   });
 
+  it('shows the barcode error of the server next to its field', async () => {
+    const { box, server, write, press, stable } = await openForm('/stock/new');
+    write('Tu código', '041');
+    write('Nombre', 'Turrón 25 g');
+    write('Código de barras', BARCODE);
+    press('Guardar producto');
+    server.expectOne('/api/v1/products').flush(
+      {
+        code: 'VALIDATION_ERROR',
+        errors: [{ field: 'barcode', message: 'Falta el código de barras' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(box('Código de barras')));
+    await stable();
+    expect(box('Código de barras').closest('app-field')?.textContent).toContain(
+      'Falta el código de barras',
+    );
+  });
+
   it('keeps what was typed when someone else saved first, and shows how it is now', async () => {
     const { element, box, server, router, write, press, stable } = await openEdit();
     write('Nombre', 'Alfajor triple 70 g');
