@@ -318,6 +318,46 @@ class AcceptPurchaseTest extends AbstractAnswerTest {
 	}
 
 	@Test
+	void neverSendsWithoutAPurchaseWhatIsBeingAccepted() {
+		jdbc.update("UPDATE product SET stock = 15 WHERE id = ?", soda);
+
+		var answers = overlapping("SELECT id FROM product WHERE id = " + soda + " FOR UPDATE", () -> accept(0),
+				() -> dispatch(10));
+
+		boolean accepted = answers.getFirst().status() == 200;
+		assertThat(answers).extracting(Answer::status).containsExactly(accepted ? 200 : 409, accepted ? 409 : 201);
+		assertNotEnough(accepted ? answers.getLast() : answers.getFirst(), shortage(soda, 10, 5));
+		assertProducts(accepted ? "SODA|15|10|0,CHIPS|50|5|0" : "SODA|5|0|0,CHIPS|50|0|0");
+		assertPurchase(accepted ? "ACCEPTED|1" : "SENT|0");
+		assertThat(rows("SELECT id::text FROM shipment")).hasSize(accepted ? 0 : 1);
+	}
+
+	// Martín counted 5 sodas, and the purchase needs 10.
+	@Test
+	void neverCorrectsTheStockBelowWhatIsBeingAccepted() {
+		insertUser(companyId, "martin@prueba.example", "SUPERVISOR");
+		var martin = signedIn("martin@prueba.example");
+
+		var answers = overlapping("SELECT id FROM product WHERE id = " + soda + " FOR UPDATE", () -> accept(0),
+				() -> martin.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
+						"/api/v1/products/" + soda + "/corrections",
+						"{\"newStock\":5,\"seenStock\":300,\"reason\":\"Conteo\",\"version\":0}"));
+
+		boolean accepted = answers.getFirst().status() == 200;
+		if (accepted) {
+			assertThat(answers.getLast().error()).isEqualTo("409 BELOW_RESERVED");
+			assertThat(answers.getLast().body()).containsEntry("data", Map.of("reserved", 10));
+		}
+		else {
+			assertThat(answers.getLast().status()).isEqualTo(201);
+			assertNotEnough(answers.getFirst(), shortage(soda, 10, 5));
+		}
+		assertProducts(accepted ? RESERVED : "SODA|5|0|1,CHIPS|50|0|0");
+		assertPurchase(accepted ? "ACCEPTED|1" : "SENT|0");
+		assertThat(rows("SELECT quantity::text FROM stock_movement")).isEqualTo(accepted ? List.of() : List.of("-295"));
+	}
+
+	@Test
 	void answersBusyWhenThePurchaseIsNotReleased(@Autowired DataSource dataSource) throws SQLException {
 		try (var other = dataSource.getConnection()) {
 			other.setAutoCommit(false);
