@@ -59,3 +59,11 @@ export function errorMessage(error: unknown): string {
   }
   return MESSAGES.get(code ?? '') ?? GENERAL_MESSAGE;
 }
+
+/**
+ * For an action that may be tried again. BUSY only speaks for this attempt: after a lost answer,
+ * the one before may have been saved.
+ */
+export function retryMessage(error: unknown, uncertain: boolean): string {
+  return uncertain && apiErrorOf(error)?.code === 'BUSY' ? GENERAL_MESSAGE : errorMessage(error);
+}
