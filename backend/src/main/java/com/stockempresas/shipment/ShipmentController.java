@@ -1,9 +1,8 @@
 package com.stockempresas.shipment;
 
-import jakarta.validation.Valid;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -27,7 +26,8 @@ class ShipmentController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	ShipmentResponse dispatch(@AuthenticationPrincipal SignedInUser user,
-			@RequestHeader(IdempotencyKey.HEADER) String key, @Valid @RequestBody DispatchRequest request) {
+			@RequestHeader(IdempotencyKey.HEADER) String key,
+			@Validated(DispatchRequest.InOrder.class) @RequestBody DispatchRequest request) {
 		return shipments.dispatch(user, request.key(key, user.id()), request);
 	}
 

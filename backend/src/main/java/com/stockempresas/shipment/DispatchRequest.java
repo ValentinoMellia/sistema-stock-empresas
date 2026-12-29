@@ -4,12 +4,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import jakarta.validation.GroupSequence;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.groups.Default;
 
 import com.stockempresas.product.DispatchItem;
 import com.stockempresas.shared.IdempotencyKey;
@@ -17,8 +19,20 @@ import com.stockempresas.shared.IdempotencyKey;
 /** What the screen sends. The company that sends, the prices and the total are never here: the server knows them. */
 record DispatchRequest(@NotNull(message = "Falta el destino") Long destinationId,
 		@NotEmpty(message = "Falta al menos un producto")
-		@Size(max = 100, message = "Puede tener hasta 100 productos")
+		@Size(max = 100, groups = Amount.class, message = "Puede tener hasta 100 productos")
 		List<@NotNull(message = "Falta el producto") @Valid Line> lines) {
+
+	/** The check of how many lines there are. */
+	interface Amount {
+	}
+
+	/**
+	 * First how many lines there are and, only if they are not too many, everything else. A limit does not
+	 * stop the checks of each line: thousands of wrong ones would keep a processor busy for seconds.
+	 */
+	@GroupSequence({ Amount.class, Default.class })
+	interface InOrder {
+	}
 
 	record Line(@NotNull(message = "Falta el producto") Long productId,
 			@NotNull(message = "Falta la cantidad") @Positive(message = "Tiene que ser mayor a cero")

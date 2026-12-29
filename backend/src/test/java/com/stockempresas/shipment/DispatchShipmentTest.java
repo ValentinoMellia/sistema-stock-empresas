@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -342,6 +343,15 @@ class DispatchShipmentTest extends AbstractApiTest {
 		assertThat(rows("SELECT DISTINCT stock::text FROM product WHERE code LIKE 'P-%'")).containsExactly("4");
 		assertThat(counts()).isEqualTo("1|100|1|100");
 		assertThat(dispatch(newKey(), body(kiosk, line(soda, 1_000_000))).status()).isEqualTo(201);
+	}
+
+	// Checking each one of them would keep a processor busy for seconds, even for who cannot dispatch.
+	@Test
+	void doesNotLookAtTheLinesWhenThereAreTooMany() {
+		String lines = String.join(",", Collections.nCopies(13_000, "null"));
+
+		assertRejected(dispatch(KEY, body(kiosk, lines)), "lines");
+		assertNothingChanged();
 	}
 
 	@Test
