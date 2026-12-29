@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import com.stockempresas.product.PurchaseProducts.StockLevel;
+
 /**
  * One purchase, as each of its two companies sees it: only the side and the stock differ. The screen
  * shows a button for each action. The shipment is null until it is dispatched.
@@ -20,9 +22,11 @@ record PurchaseDetail(Long id, PurchaseSide side, String buyer, String supplier,
 	record Line(Long id, Long productId, String name, String barcode, BigDecimal unitPrice, int requestedQuantity,
 			Integer acceptedQuantity, Integer stock, Integer available) {
 
-		static Line of(PurchaseLine line) {
+		/** The level is null for the buyer. */
+		static Line of(PurchaseLine line, StockLevel level) {
 			return new Line(line.id(), line.productId(), line.name(), line.barcode(), line.unitPrice(),
-					line.requestedQuantity(), line.acceptedQuantity(), null, null);
+					line.requestedQuantity(), line.acceptedQuantity(),
+					level == null ? null : level.stock(), level == null ? null : level.available());
 		}
 
 	}

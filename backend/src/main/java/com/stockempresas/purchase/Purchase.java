@@ -63,6 +63,10 @@ class Purchase {
 		return buyerId.equals(companyId) ? PurchaseSide.BOUGHT : PurchaseSide.SOLD;
 	}
 
+	Long otherCompany(Long companyId) {
+		return buyerId.equals(companyId) ? supplierId : buyerId;
+	}
+
 	Long id() {
 		return id;
 	}
