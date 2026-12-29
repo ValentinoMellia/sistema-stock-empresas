@@ -20,6 +20,9 @@ import com.stockempresas.shared.InvalidFieldException;
 @Service
 class ShipmentService {
 
+	/** Each wait for a product has its own limit, but many of them add up, and waiting for a key has none. */
+	private static final int MAX_SECONDS = 5;
+
 	private final ShipmentRepository shipments;
 
 	private final ShipmentLineRepository lines;
@@ -52,7 +55,7 @@ class ShipmentService {
 	 * they copy the products once they are locked.
 	 */
 	@PreAuthorize("hasRole('OPERATOR')")
-	@Transactional
+	@Transactional(timeout = MAX_SECONDS)
 	ShipmentResponse dispatch(SignedInUser user, IdempotencyKey key, DispatchRequest request) {
 		user.requireSelling();
 		var repeated = findRepeated(user, key);

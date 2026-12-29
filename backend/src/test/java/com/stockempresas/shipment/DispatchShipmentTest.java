@@ -2,13 +2,18 @@ package com.stockempresas.shipment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stockempresas.AbstractApiTest;
@@ -28,6 +34,9 @@ class DispatchShipmentTest extends AbstractApiTest {
 	private static final String KEY = "7c1f0b52-6d0e-4d0b-9a55-0c9f5b1c2f11";
 
 	private static final String FULL_STOCK = "SODA|100|0|0,CHIPS|50|0|0";
+
+	@Autowired
+	private DataSource dataSource;
 
 	private Long kiosk;
 
@@ -383,6 +392,104 @@ class DispatchShipmentTest extends AbstractApiTest {
 
 		assertThat(edited.status()).isEqualTo(200);
 		assertProducts("EDITED|90|0|1,CHIPS|45|0|0");
+	}
+
+	// Each wait is shorter than the 3 seconds of a product, but together they go over the limit of the operation.
+	@Test
+	void answersBusyWhenManyProductsAreReleasedLittleByLittle(CapturedOutput output) throws SQLException {
+		Long third = insertProduct(companyId, "THIRD", "Tercero", null, 5, null);
+		try (var first = blocking("SELECT 1 FROM product WHERE id = " + soda + " FOR UPDATE");
+				var second = blocking("SELECT 1 FROM product WHERE id = " + chips + " FOR UPDATE");
+				var last = blocking("SELECT 1 FROM product WHERE id = " + third + " FOR UPDATE")) {
+			var running = CompletableFuture
+				.supplyAsync(() -> timed(body(kiosk, line(soda, 10), line(chips, 5), line(third, 1))));
+			CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS).execute(() -> release(first));
+			CompletableFuture.delayedExecutor(4, TimeUnit.SECONDS).execute(() -> release(second));
+			assertBusyWithin(running.join(), 4, 6, output);
+		}
+		assertProducts(FULL_STOCK + ",THIRD|5|0|0");
+		assertNoShipment();
+		assertThat(dispatch(KEY, tenAndFive()).status()).isEqualTo(201);
+	}
+
+	@Test
+	void answersBusyWhenAProductIsNotReleased(CapturedOutput output) throws SQLException {
+		try (var other = blocking("SELECT 1 FROM product WHERE id = " + chips + " FOR UPDATE")) {
+			assertBusyWithin(timed(tenAndFive()), 3, 4.5, output);
+		}
+		assertNothingChanged();
+		assertThat(dispatch(KEY, tenAndFive()).status()).isEqualTo(201);
+		assertOneShipment();
+	}
+
+	// The other transaction has the key and does not end. This wait has no limit of its own.
+	@Test
+	void answersBusyWhenTheKeyIsNotReleased(CapturedOutput output) throws SQLException {
+		try (var other = blocking("""
+				INSERT INTO shipment (origin_id, destination_id, status, request_key, request_hash)
+				VALUES (%d, %d, 'IN_TRANSIT', '%s', repeat('0', 64))""".formatted(companyId, kiosk, KEY))) {
+			assertBusyWithin(timed(tenAndFive()), 4, 6, output);
+		}
+		assertNothingChanged();
+		assertThat(dispatch(KEY, tenAndFive()).status()).isEqualTo(201);
+		assertOneShipment();
+	}
+
+	// The first case stops while the transaction is being confirmed. In the others no statement takes
+	// too long, but together they do, and the time runs out between two of them.
+	@ParameterizedTest
+	@ValueSource(strings = { "shipment_event 20", "shipment 3.5,stock_movement 0.4,product 0.4",
+			"shipment 3.5,stock_movement 0.3,shipment_line 0.48" })
+	void answersBusyWhenTheDatabaseIsSlow(String delays, CapturedOutput output) {
+		jdbc.execute("""
+				CREATE FUNCTION test_slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+				PERFORM pg_sleep(TG_ARGV[0]::numeric); RETURN NEW; END $$""");
+		for (String delay : delays.split(",")) {
+			String[] part = delay.split(" ");
+			jdbc.execute("CREATE TRIGGER test_slow BEFORE INSERT OR UPDATE ON " + part[0]
+					+ " FOR EACH ROW EXECUTE FUNCTION test_slow(" + part[1] + ")");
+		}
+		try {
+			assertBusyWithin(timed(tenAndFive()), 4, 6.5, output);
+		}
+		finally {
+			jdbc.execute("DROP FUNCTION test_slow() CASCADE");
+		}
+		assertNothingChanged();
+		assertThat(dispatch(KEY, tenAndFive()).status()).isEqualTo(201);
+	}
+
+	private record Timed(Answer answer, double seconds) {
+	}
+
+	private Timed timed(String json) {
+		long start = System.nanoTime();
+		// Without a limit in the server, some of these waits would never end.
+		var answer = CompletableFuture.supplyAsync(() -> dispatch(KEY, json)).orTimeout(12, TimeUnit.SECONDS).join();
+		return new Timed(answer, (System.nanoTime() - start) / 1e9);
+	}
+
+	private void assertBusyWithin(Timed timed, double from, double to, CapturedOutput output) {
+		assertThat(timed.answer().error()).isEqualTo("503 BUSY");
+		assertThat(timed.seconds()).isBetween(from, to);
+		assertThat(output.toString()).doesNotContain("Request failed").doesNotContainPattern(" ERROR \\d+ ---");
+	}
+
+	/** Another transaction that keeps its locks until it is closed. */
+	private Connection blocking(String sql) throws SQLException {
+		var connection = dataSource.getConnection();
+		connection.setAutoCommit(false);
+		connection.createStatement().execute(sql);
+		return connection;
+	}
+
+	private void release(Connection connection) {
+		try {
+			connection.rollback();
+		}
+		catch (SQLException ex) {
+			throw new IllegalStateException(ex);
+		}
 	}
 
 	/** Makes one step of the transaction fail, and checks what that step could see and what is left. */
