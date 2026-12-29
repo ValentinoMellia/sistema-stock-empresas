@@ -109,6 +109,29 @@ class ProductTest extends AbstractApiTest {
 		assertThat(count("stock_movement")).isEqualTo(1);
 	}
 
+	@Test
+	void keepsCodesThatOnlyDifferInTheirCapitalsAsDifferentCodes() {
+		assertThat(create("{\"code\":\"gas\",\"name\":\"Chica\",\"barcode\":\"4006381333931\"}").status()).isEqualTo(201);
+		assertThat(create("{\"code\":\"GAS\",\"name\":\"Grande\",\"barcode\":\"5901234123457\"}").status()).isEqualTo(201);
+
+		assertThat(create("{\"code\":\"GAS\",\"name\":\"Otra\",\"barcode\":\"96385074\"}").error()).isEqualTo("409 CODE_TAKEN");
+		assertThat(jdbc.queryForList("SELECT code FROM product ORDER BY id", String.class)).containsExactly("gas", "GAS");
+	}
+
+	// PostgreSQL checks the unique keys in the order their indexes were created, and the answer depends on it.
+	@Test
+	void namesTheCodeWhenTheCodeAndTheBarcodeAreBothRepeated() {
+		create("{\"code\":\"G-225\",\"name\":\"Cola\",\"barcode\":\"4006381333931\"}");
+		var other = create("{\"code\":\"B\",\"name\":\"B\",\"barcode\":\"96385074\"}");
+
+		assertThat(create("{\"code\":\"G-225\",\"name\":\"Otra\",\"barcode\":\"4006381333931\"}").error())
+			.isEqualTo("409 CODE_TAKEN");
+		assertThat(edit(other, "{\"code\":\"G-225\",\"name\":\"B\",\"barcode\":\"4006381333931\",\"version\":0}").error())
+			.isEqualTo("409 CODE_TAKEN");
+		assertThat(jdbc.queryForList("SELECT concat_ws('|', code, name, barcode) FROM product ORDER BY id", String.class))
+			.containsExactly("G-225|Cola|4006381333931", "B|B|96385074");
+	}
+
 	// Both have already arrived when the first one saves: asking before saving would let the two through.
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
@@ -353,7 +376,7 @@ class ProductTest extends AbstractApiTest {
 		assertThat(rows()).containsExactly("G-225|Cola|44|0|1|" + companyId);
 	}
 
-	// No operation changes the stock of an existing product yet, so the entity is changed by hand.
+	// Changed by hand to cover the reserved units too: no operation changes them yet.
 	@Test
 	void doesNotChangeTheVersionWhenOnlyTheStockChanges(@Autowired EntityManager entities,
 			@Autowired TransactionTemplate transaction) {
