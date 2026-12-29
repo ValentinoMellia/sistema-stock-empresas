@@ -1,4 +1,13 @@
-import { Component, ElementRef, computed, input, model, output, viewChildren } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  booleanAttribute,
+  computed,
+  input,
+  model,
+  output,
+  viewChildren,
+} from '@angular/core';
 import { FormValueControl, ValidationError } from '@angular/forms/signals';
 import { Icon } from './icon';
 import { Option } from './select';
@@ -20,6 +29,7 @@ let created = 0;
             [name]="id"
             [value]="option.value"
             [checked]="option.value === value()"
+            [attr.autofocus]="focusChecked() && option.value === value() ? '' : null"
             (change)="value.set(option.value)"
             (blur)="touch.emit()"
           />
@@ -71,6 +81,8 @@ export class RadioGroup implements FormValueControl<string> {
   readonly errors = input<readonly ValidationError.WithOptionalFieldTree[]>([]);
   readonly touched = input(false);
   readonly touch = output<void>();
+  /** In a dialog, opens with the focus on the chosen one instead of on the first. */
+  readonly focusChecked = input(false, { transform: booleanAttribute });
 
   protected readonly id = `radio-${++created}`;
   protected readonly message = computed(() => (this.touched() && this.errors()[0]?.message) || '');
