@@ -5,6 +5,8 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
@@ -26,5 +28,23 @@ interface CompanyRepository extends Repository<Company, Long> {
 	Company save(Company company);
 
 	void delete(Company company);
+
+	/** Visible: not suspended, and at least one of its people confirmed the email. */
+	String VISIBLE = """
+			c.suspendedAt is null
+			and exists (select 1 from AppUser u where u.company = c and u.emailConfirmedAt is not null)""";
+
+	@Query("select c from Company c where c.id = :id and " + VISIBLE)
+	Optional<Company> findVisible(Long id);
+
+	/**
+	 * A part of the name, ignoring case, or the whole CUIT. locate has no wildcards, so "%" and "_"
+	 * are searched as they are, and an empty text is found in every name. Null "sells" does not filter.
+	 */
+	@Query("select c from Company c where " + VISIBLE + """
+			\s and c.id <> :exceptId
+			and (:sells is null or c.sellsToCompanies = :sells)
+			and (locate(lower(:q), lower(c.name)) > 0 or c.cuit = :q)""")
+	Page<Company> search(Long exceptId, String q, Boolean sells, Pageable pageable);
 
 }

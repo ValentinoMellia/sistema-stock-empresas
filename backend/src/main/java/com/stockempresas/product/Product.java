@@ -1,6 +1,7 @@
 package com.stockempresas.product;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -71,6 +72,31 @@ class Product {
 		this.barcode = barcode;
 	}
 
+	/**
+	 * The price must be valid already. It is kept with two decimals, as the database does. Returns
+	 * false if it was the same: 1500 and 1500.00 are one price.
+	 */
+	boolean changePrice(BigDecimal newPrice) {
+		BigDecimal twoDecimals = newPrice.setScale(2);
+		if (twoDecimals.equals(price)) {
+			return false;
+		}
+		price = twoDecimals;
+		return true;
+	}
+
+	/** Returns false if it was already like that. */
+	boolean changePublication(boolean publish) {
+		if (publish == published) {
+			return false;
+		}
+		if (publish && price == null) {
+			throw new BusinessException(ErrorCode.PRICE_REQUIRED);
+		}
+		published = publish;
+		return true;
+	}
+
 	void receive(int quantity) {
 		if (quantity > MAX_STOCK - stock) {
 			throw new InvalidFieldException("quantity", "El stock puede llegar hasta 1.000.000.000");
@@ -84,6 +110,20 @@ class Product {
 					StockShortage.of(this, quantity));
 		}
 		stock -= quantity;
+	}
+
+	/** What a person counted takes the place of the stock. Returns the difference, negative if units were missing. */
+	int correctTo(int newStock) {
+		if (newStock < reserved) {
+			throw new BusinessException(ErrorCode.BELOW_RESERVED, ErrorCode.BELOW_RESERVED.detail(),
+					Map.of("reserved", reserved));
+		}
+		if (newStock == stock) {
+			throw new InvalidFieldException("newStock", "Tiene que ser distinto del stock actual");
+		}
+		int difference = newStock - stock;
+		stock = newStock;
+		return difference;
 	}
 
 	/** What can still be sold: the reserved units belong to accepted purchases. */

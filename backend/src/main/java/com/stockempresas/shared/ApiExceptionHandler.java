@@ -24,7 +24,9 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
@@ -44,6 +46,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
 	private static final String INVALID_VALUE = "El valor no es válido.";
+
+	/**
+	 * The parameters of a list are records, so only their constructor reads the address. Without this, Spring
+	 * would also look for a part inside a field, such as "sort.x", and fail with a 500. Now it is ignored.
+	 */
+	@InitBinder
+	void bindOnlyWithTheConstructor(WebDataBinder binder) {
+		binder.setDeclarativeBinding(true);
+	}
 
 	@ExceptionHandler(BusinessException.class)
 	ResponseEntity<Object> business(BusinessException ex, WebRequest request) {

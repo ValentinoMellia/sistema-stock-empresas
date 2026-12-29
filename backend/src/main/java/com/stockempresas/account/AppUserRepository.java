@@ -1,5 +1,6 @@
 package com.stockempresas.account;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -78,10 +79,22 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 	@Query("select u from AppUser u where u.company.id = :companyId")
 	Page<AppUser> findByCompanyId(Long companyId, Pageable pageable);
 
+	/** Only the names, and all of them in one query. */
+	@Query("select u.id as id, u.name as name from AppUser u where u.id in :ids")
+	List<UserName> findNames(Collection<Long> ids);
+
 	AppUser save(AppUser user);
 
 	void delete(AppUser user);
 
 	void flush();
+
+	interface UserName {
+
+		Long getId();
+
+		String getName();
+
+	}
 
 }
