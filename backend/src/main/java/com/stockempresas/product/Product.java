@@ -125,6 +125,14 @@ class Product {
 		reserved += quantity;
 	}
 
+	/** Gives back units that were kept apart: anyone can take them again. More than the reserved is a mistake of ours. */
+	void release(int quantity) {
+		if (quantity > reserved) {
+			throw new IllegalStateException("Product " + id + " has less reserved than what is released");
+		}
+		reserved -= quantity;
+	}
+
 	/** What a person counted takes the place of the stock. Returns the difference, negative if units were missing. */
 	int correctTo(int newStock) {
 		if (newStock < reserved) {

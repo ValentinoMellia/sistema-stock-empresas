@@ -4,12 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
+import com.stockempresas.account.Role;
+import com.stockempresas.account.SignedInUser;
 
 /**
  * Pedro asked for 10 sodas and 5 packs of chips, and nobody answered yet. The distributor has 300 and 50. After
@@ -72,6 +78,19 @@ abstract class AbstractAnswerTest extends AbstractPurchaseTest {
 	protected Answer sell(Long product, int quantity) {
 		return browser.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
 				"/api/v1/products/" + product + "/movements", "{\"type\":\"OUTBOUND\",\"quantity\":" + quantity + "}");
+	}
+
+	/** For what the API cannot ask of a service. */
+	protected void asLucia(Consumer<SignedInUser> work) {
+		var lucia = new SignedInUser(userId, "Lucía Prueba", Role.OPERATOR, companyId, "Distribuidora de prueba", true, false);
+		SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(lucia, null,
+				AuthorityUtils.createAuthorityList("ROLE_OPERATOR")));
+		try {
+			work.accept(lucia);
+		}
+		finally {
+			SecurityContextHolder.clearContext();
+		}
 	}
 
 	/** Each one that lost says only that: the other person changed it. */

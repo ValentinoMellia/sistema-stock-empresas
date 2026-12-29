@@ -82,4 +82,11 @@ class PurchaseController {
 		return queries.find(user, id);
 	}
 
+	@PostMapping("/{id}/cancel")
+	PurchaseDetail cancel(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody ReasonRequest request) {
+		service.cancel(user, id, request);
+		return queries.find(user, id);
+	}
+
 }

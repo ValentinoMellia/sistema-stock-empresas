@@ -9,7 +9,8 @@ import java.util.Set;
 enum PurchaseAction {
 
 	ACCEPT("accept", true, PurchaseSide.SOLD), REJECT("reject", true, PurchaseSide.SOLD),
-	ADJUST("adjust", true, PurchaseSide.SOLD), CONFIRM_ADJUSTMENT("confirm-adjustment", false, PurchaseSide.BOUGHT);
+	ADJUST("adjust", true, PurchaseSide.SOLD), CONFIRM_ADJUSTMENT("confirm-adjustment", false, PurchaseSide.BOUGHT),
+	CANCEL("cancel", false, PurchaseSide.BOUGHT, PurchaseSide.SOLD);
 
 	private final String code;
 

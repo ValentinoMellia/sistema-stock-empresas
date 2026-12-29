@@ -19,16 +19,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
-import com.stockempresas.account.Role;
-import com.stockempresas.account.SignedInUser;
 import com.stockempresas.product.DispatchItem;
 import com.stockempresas.product.StockService;
 
@@ -44,7 +39,7 @@ class AcceptPurchaseTest extends AbstractAnswerTest {
 			.containsEntry("status", "ACCEPTED")
 			.containsEntry("version", 1)
 			.containsEntry("total", 18500.0)
-			.containsEntry("actions", List.of());
+			.containsEntry("actions", List.of("cancel"));
 		assertThat(list(answer.body(), "lines"))
 			.extracting(line -> join(line.get("acceptedQuantity"), line.get("stock"), line.get("available")))
 			.containsExactly("10|300|290", "5|50|45");
@@ -178,7 +173,7 @@ class AcceptPurchaseTest extends AbstractAnswerTest {
 		jdbc.update("UPDATE company SET sells_to_companies = false WHERE id = ?", companyId);
 
 		assertThat(act(browser, purchase, action, body(0)).error()).isEqualTo("403 COMPANY_DOES_NOT_SELL");
-		assertThat(browser.get(PURCHASES + "/" + purchase).body()).containsEntry("actions", List.of());
+		assertThat(browser.get(PURCHASES + "/" + purchase).body()).containsEntry("actions", List.of("cancel"));
 		assertNothingChanged();
 	}
 
@@ -335,16 +330,8 @@ class AcceptPurchaseTest extends AbstractAnswerTest {
 
 	@Test
 	void neverReservesOutsideATransaction(@Autowired StockService stock) {
-		var lucia = new SignedInUser(userId, "Lucía Prueba", Role.OPERATOR, companyId, "Distribuidora de prueba", true, false);
-		SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(lucia, null,
-				AuthorityUtils.createAuthorityList("ROLE_OPERATOR")));
-		try {
-			assertThatThrownBy(() -> stock.reserve(lucia, List.of(new DispatchItem(soda, 1))))
-				.isInstanceOf(IllegalTransactionStateException.class);
-		}
-		finally {
-			SecurityContextHolder.clearContext();
-		}
+		asLucia(lucia -> assertThatThrownBy(() -> stock.reserve(lucia, List.of(new DispatchItem(soda, 1))))
+			.isInstanceOf(IllegalTransactionStateException.class));
 		assertNothingChanged();
 	}
 

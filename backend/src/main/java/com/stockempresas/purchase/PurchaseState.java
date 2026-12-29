@@ -59,6 +59,11 @@ abstract class PurchaseState {
 		throw refused();
 	}
 
+	/** Where the purchase goes once one of its two companies calls it off. */
+	PurchaseStatus afterCancel() {
+		throw refused();
+	}
+
 	private BusinessException refused() {
 		return new BusinessException(ErrorCode.INVALID_STATUS);
 	}
