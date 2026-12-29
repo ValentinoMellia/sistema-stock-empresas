@@ -4,20 +4,28 @@ import java.time.Clock;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.stockempresas.account.CompanyDirectory;
 import com.stockempresas.account.CompanyResponse;
 import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.InvalidFieldException;
+import com.stockempresas.shared.PageQuery;
 
 /** The network is always the one of the company of the session: no operation takes its id. */
 @Service
 class NetworkService {
+
+	private static final Sort NEWEST_INVITATION_FIRST = Sort.by(Sort.Order.desc("invitedAt"),
+			Sort.Order.asc("id.companyId"));
 
 	private final NetworkRepository networks;
 
@@ -25,12 +33,16 @@ class NetworkService {
 
 	private final CompanyService companies;
 
+	private final CompanyDirectory directory;
+
 	private final Clock clock;
 
-	NetworkService(NetworkRepository networks, NetworkMemberRepository members, CompanyService companies, Clock clock) {
+	NetworkService(NetworkRepository networks, NetworkMemberRepository members, CompanyService companies,
+			CompanyDirectory directory, Clock clock) {
 		this.networks = networks;
 		this.members = members;
 		this.companies = companies;
+		this.directory = directory;
 		this.clock = clock;
 	}
 
@@ -56,6 +68,22 @@ class NetworkService {
 			throw translated(ex, "network_company_id_key", ErrorCode.NETWORK_EXISTS);
 		}
 		return network;
+	}
+
+	/** It has only one order. Suspended companies keep their place, so their names come from the directory. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(readOnly = true)
+	Page<NetworkMemberResponse> members(SignedInUser user, MemberFilter filter, PageQuery page) {
+		if (page.sort() != null && !page.sort().isEmpty()) {
+			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
+		}
+		var rows = members.findPage(own(user).id(), filter.status(),
+				PageRequest.of(page.page(), page.size(), NEWEST_INVITATION_FIRST));
+		var summaries = directory.summariesOf(rows.map(NetworkMember::companyId).toList());
+		return rows.map(member -> {
+			var company = summaries.get(member.companyId());
+			return new NetworkMemberResponse(member.companyId(), company.name(), company.type(), member.status());
+		});
 	}
 
 	/** Whoever rejected or left keeps their row, which goes back to invited. */

@@ -2,6 +2,7 @@ package com.stockempresas.network;
 
 import jakarta.validation.Valid;
 
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.PageQuery;
 
 @RestController
 @RequestMapping("/api/v1/network")
@@ -32,6 +34,12 @@ class NetworkController {
 	@ResponseStatus(HttpStatus.CREATED)
 	NetworkResponse create(@AuthenticationPrincipal SignedInUser user, @Valid @RequestBody CreateNetworkRequest request) {
 		return NetworkResponse.of(networks.create(user, request));
+	}
+
+	@GetMapping("/members")
+	PagedModel<NetworkMemberResponse> members(@AuthenticationPrincipal SignedInUser user, MemberFilter filter,
+			@Valid PageQuery page) {
+		return new PagedModel<>(networks.members(user, filter, page));
 	}
 
 	@PostMapping("/members")
