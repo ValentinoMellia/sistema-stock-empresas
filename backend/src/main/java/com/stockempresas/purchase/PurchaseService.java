@@ -23,7 +23,7 @@ import com.stockempresas.shared.InvalidFieldException;
 @Service
 class PurchaseService {
 
-	/** Waiting for a key, or for a product that a sale has locked, has no limit of its own. */
+	/** Waiting for another request with the same key has no limit of its own. A sale does not make a purchase wait. */
 	private static final int MAX_SECONDS = 5;
 
 	private final PurchaseRepository purchases;
@@ -51,8 +51,7 @@ class PurchaseService {
 	/**
 	 * Saves the purchase and returns its number. The key goes first, because the supplier, the products and
 	 * the prices may have changed since the first time. No product is locked: nothing is reserved until
-	 * the supplier accepts. The lines are saved by product, so two purchases never wait for each other in
-	 * opposite order.
+	 * the supplier accepts. The lines are saved by product.
 	 */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(timeout = MAX_SECONDS)

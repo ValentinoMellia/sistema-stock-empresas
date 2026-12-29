@@ -232,7 +232,8 @@ class SendPurchaseTest extends AbstractPurchaseTest {
 		assertThat(send(KEY, twoProducts()).status()).isEqualTo(201);
 	}
 
-	// A sale locks the product, and saving a line has to wait for it.
+	// What it protects is the limit of 5 seconds and the answer. FOR UPDATE is stronger than the lock of a sale:
+	// it is here only to make the purchase wait.
 	@Test
 	void answersBusyWhenAProductIsNotReleased() throws SQLException {
 		try (var other = dataSource.getConnection()) {
@@ -246,6 +247,22 @@ class SendPurchaseTest extends AbstractPurchaseTest {
 		}
 		assertNothingSaved();
 		assertThat(send(KEY, twoProducts()).status()).isEqualTo(201);
+	}
+
+	// The same lock and update that Hibernate sends for a sale. Neither stops the foreign key of a line.
+	@Test
+	void doesNotWaitForASaleOfTheSameProduct() throws SQLException {
+		try (var sale = dataSource.getConnection()) {
+			sale.setAutoCommit(false);
+			sale.createStatement().execute("SELECT 1 FROM product WHERE id = " + chips + " FOR NO KEY UPDATE");
+			sale.createStatement().execute("""
+					UPDATE product SET stock = stock - 1, code = code, barcode = barcode, company_id = company_id
+					WHERE id = """ + " " + chips);
+
+			assertThat(send(KEY, twoProducts()).status()).isEqualTo(201);
+			assertThat(counts()).isEqualTo("1|2|1");
+			sale.rollback();
+		}
 	}
 
 	@Test
