@@ -116,6 +116,7 @@ public class StockService {
 		if (locked.size() < quantities.size()) {
 			throw new BusinessException(ErrorCode.NOT_FOUND);
 		}
+		requireBarcode(locked);
 		requireStock(locked, quantities);
 		var dispatched = locked.stream().map(product -> {
 			int quantity = quantities.get(product.id());
@@ -126,6 +127,15 @@ public class StockService {
 		}).toList();
 		movements.flush();
 		return dispatched;
+	}
+
+	/** The kiosk matches what it receives by barcode: without one, each shipment would create another product. */
+	private void requireBarcode(List<Product> locked) {
+		var missing = locked.stream().filter(product -> product.barcode() == null).map(Product::id).toList();
+		if (!missing.isEmpty()) {
+			throw new BusinessException(ErrorCode.BARCODE_REQUIRED, ErrorCode.BARCODE_REQUIRED.detail(),
+					Map.of("productIds", missing));
+		}
 	}
 
 	/** Looks at every product before failing, so the screen can show all that is missing at once. */
