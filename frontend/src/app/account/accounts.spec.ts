@@ -1,4 +1,4 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { Component } from '@angular/core';
@@ -266,9 +266,79 @@ describe('EnterCode to confirm the mail', () => {
     expect(request.request.body).toEqual({ email: account.email });
     request.flush(null, { status: 202, statusText: 'Accepted' });
     await vi.waitFor(() =>
-      expect(element().querySelector('[role=status]')?.textContent).toContain('otro código'),
+      expect(element().querySelector('[role=status]')?.textContent).toContain(
+        'Si tu cuenta está esperando confirmación, te mandamos otro código y el anterior deja de servir.',
+      ),
     );
     await stable();
+  });
+
+  async function refuseResend(status: number, code: string, headers: Record<string, string> = {}) {
+    const screen = await open('/confirm-email', account);
+    screen.write('Código', '482017');
+    screen.press('Pedir otro código');
+    screen.server
+      .expectOne('/api/v1/email-confirmations/resend')
+      .flush({ code }, { status, statusText: 'Error', headers });
+    await vi.waitFor(() => expect(screen.element().querySelector('[role=alert]')).not.toBeNull());
+    await screen.stable();
+    return screen;
+  }
+
+  it.each([
+    ['1', 'Podés pedir otro código en 1 minuto.'],
+    ['60', 'Podés pedir otro código en 1 minuto.'],
+    ['61', 'Podés pedir otro código en 2 minutos.'],
+    ['3268', 'Podés pedir otro código en 55 minutos.'],
+  ])('says how long to wait for another code: %s seconds', async (seconds, message) => {
+    const { element } = await refuseResend(429, 'TOO_MANY_REQUESTS', { 'Retry-After': seconds });
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain(message);
+  });
+
+  it.each<Record<string, string>>([
+    {},
+    { 'Retry-After': '0' },
+    { 'Retry-After': '-5' },
+    { 'Retry-After': 'later' },
+    { 'Retry-After': 'Infinity' },
+    { 'Retry-After': '999999999' },
+  ])(
+    'keeps the usual message when the wait is unknown: %o',
+    async (headers: Record<string, string>) => {
+      const { element } = await refuseResend(429, 'TOO_MANY_REQUESTS', headers);
+
+      expect(element().querySelector('[role=alert]')?.textContent).toContain(
+        'Esperá un momento y probá de nuevo.',
+      );
+    },
+  );
+
+  it('does not speak of another code when confirming is what has to wait', async () => {
+    const { element, server, write, press, stable } = await open('/confirm-email', account);
+    write('Código', '482017');
+    press('Confirmar');
+    server
+      .expectOne('/api/v1/email-confirmations')
+      .flush(
+        { code: 'TOO_MANY_REQUESTS' },
+        { status: 429, statusText: 'Error', headers: { 'Retry-After': '120' } },
+      );
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent).toContain(
+        'Probá de nuevo en 2 minutos.',
+      ),
+    );
+    await stable();
+  });
+
+  it('keeps what was written when the mail of another code cannot leave', async () => {
+    const { element, box } = await refuseResend(503, 'MAIL_UNAVAILABLE');
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain(
+      'No pudimos mandar el mail. Probá de nuevo en unos minutos.',
+    );
+    expect(box('Código').value).toBe('482017');
   });
 
   it.each(['12345', '1234567', 'abcdef'])('does not send %s', async (code) => {
@@ -317,9 +387,25 @@ describe('SignIn with a second step', () => {
       .expectOne({ method: 'POST', url: '/api/v1/session/code/resend' })
       .flush(null, { status: 202, statusText: 'Accepted' });
     await vi.waitFor(() =>
-      expect(element().querySelector('[role=status]')?.textContent).toContain('otro código'),
+      expect(element().querySelector('[role=status]')?.textContent).toContain(
+        'Te mandamos otro código. El anterior ya no sirve.',
+      ),
     );
     await stable();
+  });
+
+  it('asks to sign in again when it is too late for another code', async () => {
+    const { element, server, router, press, stable } = await open('/sign-in/code?returnTo=%2Fteam');
+    press('Pedir otro código');
+    server
+      .expectOne('/api/v1/session/code/resend')
+      .flush({ code: 'SESSION_REQUIRED' }, UNAUTHORIZED);
+
+    await vi.waitFor(() => expect(router.url).toBe('/sign-in?returnTo=%2Fteam'));
+    await stable();
+    expect(element().querySelector('[role=status]')?.textContent).toContain(
+      'Se venció el tiempo para escribir el código. Volvé a ingresar.',
+    );
   });
 
   it('never leaves the web after the second step', async () => {
@@ -434,6 +520,124 @@ describe('Invitation', () => {
     request.flush({ code: 'INVALID_INVITATION' }, { status: 404, statusText: 'Not Found' });
 
     await vi.waitFor(() => expect(element().textContent).toContain('Este enlace ya no sirve.'));
+  });
+
+  async function loseTheAnswer(signedIn = false) {
+    const screen = await fillAndSend(signedIn);
+    screen.request.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(screen.element().querySelector('[role=alert]')).not.toBeNull());
+    await screen.stable();
+    screen.press('Crear mi cuenta');
+    screen.server
+      .expectOne('/api/v1/invitations/accept')
+      .flush({ code: 'INVALID_INVITATION' }, { status: 404, statusText: 'Not Found' });
+    return screen;
+  }
+
+  it('says that the account may exist when the link stops working after a lost answer', async () => {
+    const { element } = await loseTheAnswer();
+
+    await vi.waitFor(() =>
+      expect(element().textContent).toContain('Puede que tu cuenta ya esté creada.'),
+    );
+    expect(element().textContent).not.toContain('Este enlace ya no sirve.');
+    expect(element().querySelector('a[href="/sign-in"]:last-of-type')?.textContent).toContain(
+      'Ingresar',
+    );
+  });
+
+  it('takes out who was using the browser when the account may exist', async () => {
+    const { element, server } = await loseTheAnswer(true);
+
+    await vi.waitFor(() =>
+      server.expectOne({ method: 'DELETE', url: '/api/v1/session' }).flush(null, NOTHING),
+    );
+    await vi.waitFor(() =>
+      expect(element().textContent).toContain('Puede que tu cuenta ya esté creada.'),
+    );
+  });
+
+  it('starts over with another link pasted in the same tab', async () => {
+    const screen = await openInvitation();
+    screen.check.flush({ company: 'Kiosco Don Pepe', email: 'marta@example.com' });
+    await screen.stable();
+    screen.write('Nombre y apellido', 'Marta Ruiz');
+
+    await screen.router.navigateByUrl('/invitation#token=another-made-up-token');
+    const check = await vi.waitFor(() => {
+      screen.detectChanges();
+      return screen.server.expectOne({ method: 'POST', url: '/api/v1/invitations/check' });
+    });
+    expect(check.request.body).toEqual({ token: 'another-made-up-token' });
+    check.flush({ company: 'Almacén Sur', email: 'juan@example.com' });
+    await screen.stable();
+
+    expect(screen.element().textContent).toContain('Almacén Sur');
+    expect(screen.box('Nombre y apellido').value).toBe('');
+    expect(TestBed.inject(Location).path(true)).toBe('/invitation');
+  });
+
+  it('does not sign in with a link that was left for another one', async () => {
+    const { router, request, server, session, stable } = await fillAndSend(true);
+    await router.navigateByUrl('/invitation#token=another-made-up-token');
+    await vi.waitFor(() =>
+      server
+        .expectOne({ method: 'POST', url: '/api/v1/invitations/check' })
+        .flush({ company: 'Almacén Sur', email: 'juan@example.com' }),
+    );
+    if (!request.cancelled) {
+      request.flush(null, NOTHING);
+    }
+    await stable();
+
+    server.expectNone('/api/v1/session');
+    expect(session.user()).toEqual(ANA);
+  });
+
+  it('does not take the token to the sign in when the session ends', async () => {
+    const { check, router, session, server } = await openInvitation(true);
+    check.flush({ company: 'Kiosco Don Pepe', email: 'marta@example.com' });
+    TestBed.inject(HttpClient)
+      .get('/api/v1/any')
+      .subscribe({ error: () => undefined });
+    server.expectOne('/api/v1/any').flush({ code: 'SESSION_REQUIRED' }, UNAUTHORIZED);
+
+    await vi.waitFor(() => expect(router.url).toBe('/sign-in?returnTo=%2Finvitation'));
+    expect(session.user()).toBeNull();
+  });
+
+  it('takes the token out again when the same link is pasted again', async () => {
+    const { check, router, stable } = await openInvitation();
+    check.flush({ company: 'Kiosco Don Pepe', email: 'marta@example.com' });
+    await stable();
+    const location = TestBed.inject(Location);
+    location.replaceState(`/invitation#token=${TOKEN}`);
+
+    // The router skips the address it already has: nothing on the screen changes.
+    await router.navigateByUrl(`/invitation#token=${TOKEN}`);
+
+    expect(location.path(true)).toBe('/invitation');
+  });
+
+  it('says how long to wait to look at the link', async () => {
+    const { element, check, stable } = await openInvitation();
+    check.flush(
+      { code: 'TOO_MANY_REQUESTS' },
+      { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '200' } },
+    );
+    await stable();
+
+    expect(element().textContent).toContain('Probá de nuevo en 4 minutos.');
+  });
+
+  // Only spaces, or far too long: trying again would never work.
+  it('explains that a link the server cannot read no longer works', async () => {
+    const { element, check, stable } = await openInvitation();
+    check.flush({ code: 'VALIDATION_ERROR' }, { status: 400, statusText: 'Bad Request' });
+    await stable();
+
+    expect(element().textContent).toContain('Este enlace ya no sirve.');
+    expect(element().textContent).not.toContain('Probar de nuevo');
   });
 
   it('says that the account exists when only signing in failed', async () => {

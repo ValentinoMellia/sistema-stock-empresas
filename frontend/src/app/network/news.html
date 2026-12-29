@@ -50,7 +50,7 @@
   </app-banner>
 }
 @if (news.error()) {
-  <app-page-state kind="error" (retry)="news.reload()" />
+  <app-page-error [error]="news.error()" (retry)="news.reload()" />
 } @else if (list(); as list) {
   @if (list.content.length) {
     <table appDataTable [attr.aria-busy]="news.isLoading()">
@@ -73,7 +73,7 @@
             <td>{{ changes[change.type] }}</td>
             <td class="number" data-label="Antes">{{ money(change.oldPrice) }}</td>
             <td class="number" data-label="Ahora">{{ money(change.newPrice) }}</td>
-            <td>{{ when(change.createdAt) }}</td>
+            <td class="keep">{{ when(change.createdAt) }}</td>
             <td class="aside">
               @if (change.isNew) {
                 <app-chip tone="info">Nueva</app-chip>

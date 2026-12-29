@@ -8,7 +8,7 @@ import {
   validate,
 } from '@angular/forms/signals';
 import { apiErrorOf, mayBeDone } from '../core/api-error.model';
-import { errorMessage } from '../core/error-messages';
+import { errorMessage, retryMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { Banner } from './banner';
 import { Button } from './button';
@@ -114,7 +114,7 @@ export class ActionDialog {
       }
       this.uncertain ||= mayBeDone(error);
       const errors = serverErrors(this.actionForm, error);
-      this.error.set(errors.length ? '' : errorMessage(error));
+      this.error.set(errors.length ? '' : retryMessage(error, this.uncertain));
       return errors;
     }
     this.uncertain = false;

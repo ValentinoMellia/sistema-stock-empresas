@@ -27,7 +27,7 @@ import { Field } from '../ui/field';
 import { focusLater } from '../ui/focus-later';
 import { ListPage, nothingIn, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
 import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
@@ -50,6 +50,7 @@ interface Refused {
     Button,
     DataTable,
     Field,
+    PageError,
     PageState,
     Pager,
     PricedLines,
@@ -68,6 +69,9 @@ export class MakePurchase {
   readonly purchaseId = input<string>();
   readonly q = input('', { transform: searchText });
   readonly page = input(1, { transform: pageNumber });
+  /** How the list of companies was, to go back to it. */
+  readonly listQ = input('', { transform: searchText });
+  readonly listPage = input(1, { transform: pageNumber });
   /** In the address, so the back button of the browser returns to the catalog. */
   readonly reviewing = input(false, { transform: booleanAttribute });
 
@@ -105,22 +109,24 @@ export class MakePurchase {
       : undefined,
   );
   protected readonly list = shownPage(this.catalog, () => !!this.q() || this.page() > 1);
-  /** Suspended: the purchase is still there, but its supplier cannot be found. */
-  protected readonly supplierGone = computed(
-    () => !!this.changing() && doesNotExist(this.company.error()),
+  /** It can be suspended while its catalog is open: then only the next search finds out. */
+  private readonly noSupplier = computed(
+    () => doesNotExist(this.company.error()) || doesNotExist(this.catalog.error()),
   );
+  /** Suspended: the purchase is still there, but its supplier cannot be found. */
+  protected readonly supplierGone = computed(() => !!this.changing() && this.noSupplier());
   protected readonly missing = computed(
-    () =>
-      doesNotExist(this.purchase.error()) ||
-      (!this.purchaseId() && doesNotExist(this.company.error())),
+    () => doesNotExist(this.purchase.error()) || (!this.purchaseId() && this.noSupplier()),
   );
   protected readonly nothing = computed(() =>
-    nothingIn(
-      this.catalog,
-      this.list(),
-      'Esta empresa todavía no publicó productos',
-      'No encontramos nada con esa búsqueda',
-    ),
+    this.list()?.page.number
+      ? ''
+      : nothingIn(
+          this.catalog,
+          this.list(),
+          'Esta empresa todavía no publicó productos',
+          'No encontramos nada con esa búsqueda',
+        ),
   );
 
   protected readonly basket = new Basket<CatalogProduct>(
@@ -162,6 +168,11 @@ export class MakePurchase {
         );
       }
     });
+  }
+
+  /** The company and its catalog are asked for together: one touch reads again what failed. */
+  protected retrySupplier(): void {
+    [this.company, this.catalog].filter((one) => one.error()).forEach((one) => one.reload());
   }
 
   protected review(): void {

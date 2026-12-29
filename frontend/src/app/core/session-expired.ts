@@ -17,7 +17,9 @@ export const leaveWhenExpired: HttpInterceptorFn = (request, next) => {
         const stillHere = asker !== null && asker === session.user();
         if (apiErrorOf(error)?.code === 'SESSION_REQUIRED' && stillHere) {
           session.expire();
-          router.navigate(['/sign-in'], { queryParams: { returnTo: router.url } });
+          // Without what follows the #: the router still remembers the token of an invitation.
+          const returnTo = router.url.split('#')[0];
+          router.navigate(['/sign-in'], { queryParams: { returnTo } });
         }
       },
     }),

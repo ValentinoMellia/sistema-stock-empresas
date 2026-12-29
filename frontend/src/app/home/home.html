@@ -1,6 +1,6 @@
-@if (failed()) {
+@if (failure(); as error) {
   <h1>Inicio</h1>
-  <app-page-state kind="error" (retry)="retry()" />
+  <app-page-error [error]="error" (retry)="retry()" />
 } @else if (!ready()) {
   <h1>Inicio</h1>
   <app-page-state kind="loading" />

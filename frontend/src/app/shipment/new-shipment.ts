@@ -4,12 +4,14 @@ import { Component, computed, inject, input, signal, viewChild } from '@angular/
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, firstValueFrom } from 'rxjs';
+import { Shortage, apiErrorOf, shortagesOf } from '../core/api-error.model';
 import { Basket, Problem } from '../core/basket';
 import { Company, companyType } from '../core/company';
 import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { Session } from '../core/session';
 import { Product } from '../product/product.model';
+import { MOST_STOCK } from '../product/quantity';
 import { ActionBar } from '../ui/action-bar';
 import { ActionDialog } from '../ui/action-dialog';
 import { Back } from '../ui/back';
@@ -20,11 +22,14 @@ import { Field } from '../ui/field';
 import { focusLater } from '../ui/focus-later';
 import { ListPage, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
 import { Shipment } from './shipment.model';
+
+/** The most different products, one line each, that the server takes in one shipment. */
+const MAX_PRODUCTS = 100;
 
 /** Dispatches something that was agreed outside, such as by phone. */
 @Component({
@@ -38,6 +43,7 @@ import { Shipment } from './shipment.model';
     DataTable,
     DecimalPipe,
     Field,
+    PageError,
     PageState,
     Pager,
     ProblemBanner,
@@ -88,7 +94,7 @@ export class NewShipment {
     () => this.list()?.content ?? [],
     ({ available }, quantity) => {
       if (quantity <= available) {
-        return '';
+        return quantity > MOST_STOCK ? 'Se pueden mandar hasta 1.000.000.' : '';
       }
       return available ? `Solo hay ${unitsText(available)}.` : 'No queda ninguna.';
     },
@@ -113,6 +119,8 @@ export class NewShipment {
   protected readonly asking = signal(false);
   private readonly key = new RequestKey();
   private created?: number;
+  private shortages: Shortage[] = [];
+  private gone = false;
   private readonly focusAfterRender = focusLater();
   private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
@@ -121,7 +129,7 @@ export class NewShipment {
   constructor() {
     this.typedCompany
       .pipe(debounceTime(300), takeUntilDestroyed())
-      .subscribe((text) => this.companyText.set(text.trim()));
+      .subscribe((text) => this.companyText.set(searchText(text)));
   }
 
   protected remove(product: Product): void {
@@ -145,6 +153,10 @@ export class NewShipment {
       this.complain(problem);
     } else if (!this.basket.lines().length) {
       this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
+    } else if (this.basket.lines().length > MAX_PRODUCTS) {
+      this.complain({
+        text: `Un envío puede tener hasta ${MAX_PRODUCTS} productos. Sacá algunos.`,
+      });
     } else {
       this.problem.set(null);
       this.asking.set(true);
@@ -159,34 +171,47 @@ export class NewShipment {
         .map(({ product, quantity }) => ({ productId: product.id, quantity })),
     };
     const headers = this.key.headersFor(body);
-    const created = await firstValueFrom(
-      this.http.post<Shipment>('/api/v1/shipments', body, { headers }),
-    );
-    this.created = created.id;
+    try {
+      const created = await firstValueFrom(
+        this.http.post<Shipment>('/api/v1/shipments', body, { headers }),
+      );
+      this.created = created.id;
+    } catch (error) {
+      if (apiErrorOf(error)?.code === 'NOT_FOUND') {
+        // The company is gone, so nothing was sent. The dialog closes as if it had finished:
+        // its message for this code is for other screens.
+        this.gone = true;
+        return;
+      }
+      // The dialog only passes on the words of the error: what is left is kept here.
+      this.shortages = shortagesOf(error);
+      throw error;
+    }
   };
 
-  /** Somebody took the stock meanwhile. Reads again what was chosen, to say which one is short. */
-  protected async outdated(message: string): Promise<void> {
-    try {
-      const products = await Promise.all(
-        this.basket
-          .lines()
-          .map(({ product }) =>
-            firstValueFrom(this.http.get<Product>(`/api/v1/products/${product.id}`)),
-          ),
-      );
-      // Only the product: the quantity may have been written again while waiting.
-      products.forEach((product) => this.basket.refresh(product));
-      this.products.reload();
-      this.complain(this.basket.firstProblem() ?? { text: message });
-    } catch {
-      this.complain({ text: message });
+  /**
+   * Somebody took the stock meanwhile. The answer says what is left of what is short: asking for
+   * each product again would use up what a person can ask in a minute.
+   */
+  protected outdated(message: string): void {
+    for (const { product } of this.basket.lines()) {
+      const short = this.shortages.find(({ productId }) => productId === product.id);
+      if (short) {
+        this.basket.refresh({ ...product, available: short.available });
+      }
     }
+    this.products.reload();
+    this.complain(this.basket.firstProblem() ?? { text: message });
   }
 
   protected close(uncertain: boolean): void {
     this.asking.set(false);
-    if (uncertain) {
+    if (this.gone) {
+      // Only now: the dialog names the company until it is closed.
+      this.gone = false;
+      this.changeCompany();
+      this.complain({ text: 'Esa empresa ya no está disponible. Elegí otra.' });
+    } else if (uncertain) {
       this.products.reload();
       this.complain({
         text: 'No sabemos si el envío salió. Fijate en Envíos antes de mandarlo de nuevo.',
@@ -200,6 +225,9 @@ export class NewShipment {
   }
 
   protected dispatched(): void {
+    if (this.gone) {
+      return;
+    }
     this.router.navigate(['/shipments', this.created], {
       info: {
         notice: `Despachaste ${unitsText(this.basket.units())}. Ya se descontó de tu stock.`,

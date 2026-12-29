@@ -8,11 +8,13 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 
 /** A mail server on a random port that fails on demand and counts what reaches it. */
 final class FakeSmtpServer implements AutoCloseable {
@@ -27,6 +29,7 @@ final class FakeSmtpServer implements AutoCloseable {
 	private final Map<String, String> answers = new ConcurrentHashMap<>();
 	private final List<String> received = new CopyOnWriteArrayList<>();
 	private volatile boolean rejectingRecipients;
+	private volatile Duration nextAcceptanceDelay = Duration.ZERO;
 
 	FakeSmtpServer() throws IOException {
 		server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
@@ -49,6 +52,11 @@ final class FakeSmtpServer implements AutoCloseable {
 
 	void acceptRecipients() {
 		rejectingRecipients = false;
+	}
+
+	/** Takes the next mail but says so late, as a busy server would. The ones after it are answered at once. */
+	void delayNextAcceptance(Duration delay) {
+		nextAcceptanceDelay = delay;
 	}
 
 	/**
@@ -127,6 +135,9 @@ final class FakeSmtpServer implements AutoCloseable {
 		String answer = answers.getOrDefault("END", "250 accepted");
 		if (answer.startsWith("250")) {
 			delivered.incrementAndGet();
+			Duration delay = nextAcceptanceDelay;
+			nextAcceptanceDelay = Duration.ZERO;
+			LockSupport.parkNanos(delay.toNanos());
 		}
 		reply(out, answer);
 	}

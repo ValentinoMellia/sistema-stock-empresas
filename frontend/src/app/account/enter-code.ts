@@ -12,7 +12,7 @@ import {
 } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiErrorOf } from '../core/api-error.model';
+import { apiErrorOf, minutesToWait } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { Session } from '../core/session';
@@ -32,6 +32,9 @@ export interface Arrival {
   /** The person tried to sign in without having confirmed. */
   unconfirmed?: boolean;
 }
+
+/** Tells the sign in screen that the time to write the code is over. */
+export const TOO_LATE = 'too-late';
 
 /** The code that arrives by mail: to confirm it, or as the second step to sign in. */
 @Component({
@@ -185,9 +188,22 @@ export class EnterCode {
             })
           : this.http.post('/api/v1/session/code/resend', null),
       );
-      this.notice.set('Te mandamos otro código. El anterior ya no sirve.');
+      this.notice.set(
+        this.confirming()
+          ? // The server answers the same whether or not there is an account to confirm.
+            'Si tu cuenta está esperando confirmación, te mandamos otro código y el anterior deja de servir.'
+          : 'Te mandamos otro código. El anterior ya no sirve.',
+      );
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (apiErrorOf(error)?.code === 'SESSION_REQUIRED') {
+        // The server forgot the password: no code can work any more.
+        await this.router.navigate(['/sign-in'], {
+          queryParamsHandling: 'preserve',
+          info: TOO_LATE,
+        });
+        return;
+      }
+      this.error.set(waitForAnotherCode(error) ?? errorMessage(error));
     } finally {
       this.resending.set(false);
     }
@@ -197,6 +213,18 @@ export class EnterCode {
     this.error.set('');
     this.notice.set('');
   }
+}
+
+/** The limit of codes can ask for almost an hour: "a moment" would not be true. */
+function waitForAnotherCode(error: unknown): string | undefined {
+  if (apiErrorOf(error)?.code !== 'TOO_MANY_REQUESTS') {
+    return undefined;
+  }
+  const minutes = minutesToWait(error);
+  if (!minutes) {
+    return undefined;
+  }
+  return `Podés pedir otro código en ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`;
 }
 
 /** In the mail it may be written in two groups. */

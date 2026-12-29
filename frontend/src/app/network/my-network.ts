@@ -14,7 +14,7 @@ import { DataTable } from '../ui/data-table';
 import { ListActions } from '../ui/list-actions';
 import { ListPage, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { Tabs } from '../ui/tabs';
 import { TakeFocus } from '../ui/take-focus';
 import { CreateNetwork, Created } from './create-network';
@@ -27,7 +27,17 @@ const MEMBERS = '/api/v1/network/members';
 @Component({
   selector: 'app-my-network',
   imports: [
-    ...[ActionDialog, Banner, Button, Chip, CreateNetwork, DataTable, InviteCompany, PageState],
+    ...[
+      ActionDialog,
+      Banner,
+      Button,
+      Chip,
+      CreateNetwork,
+      DataTable,
+      InviteCompany,
+      PageError,
+      PageState,
+    ],
     ...[Pager, RouterLink, Tabs, TakeFocus],
   ],
   templateUrl: './my-network.html',
