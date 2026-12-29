@@ -95,6 +95,10 @@ class StockMovement {
 		return requestHash;
 	}
 
+	Long userId() {
+		return userId;
+	}
+
 	Instant createdAt() {
 		return createdAt;
 	}
