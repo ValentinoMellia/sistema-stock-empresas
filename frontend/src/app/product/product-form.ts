@@ -94,7 +94,8 @@ export class ProductForm {
       required(product.name, { message: 'Escribí el nombre.' });
       maxLength(product.name, 160, { message: 'Puede tener hasta 160 caracteres.' });
       validate(product.barcode, ({ value }) => {
-        const message = value().trim() && barcodeProblem(value().trim());
+        const text = value().trim();
+        const message = text ? barcodeProblem(text) : 'Falta el código de barras';
         return message ? { kind: 'barcode', message } : undefined;
       });
       validate(product.initialStock, ({ value }) => {
@@ -142,7 +143,7 @@ export class ProductForm {
       return undefined;
     }
     const { initialStock, price, ...rest } = this.productForm().value();
-    const product = { ...rest, barcode: rest.barcode.trim() || null };
+    const product = { ...rest, barcode: rest.barcode.trim() };
     this.error.set('');
     try {
       const saved = await firstValueFrom(

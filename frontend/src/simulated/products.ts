@@ -23,12 +23,19 @@ function checkVersion(product: Product, version: number): void {
   }
 }
 
+/** Old products can lack it, but nobody saves one without it. */
+function checkBarcode({ barcode }: Product): void {
+  if (!barcode?.trim()) {
+    throw wrong('barcode', 'Falta el código de barras');
+  }
+}
+
 function checkRepeated(data: Data, companyId: number, body: Product, id?: number): void {
   const others = data.products.filter((other) => other.companyId === companyId && other.id !== id);
   if (others.some(({ code }) => code === body.code.trim())) {
     throw new Refusal(409, 'CODE_TAKEN');
   }
-  if (body.barcode && others.some(({ barcode }) => barcode === body.barcode)) {
+  if (others.some(({ barcode }) => barcode === body.barcode)) {
     throw new Refusal(409, 'BARCODE_TAKEN');
   }
 }
@@ -127,6 +134,7 @@ export const PRODUCTS: Operation[] = [
     path: '/products',
     roles: TEAM,
     run: ({ data, company, me, body }) => {
+      checkBarcode(body);
       checkRepeated(data, company.id, body);
       const stock = body.initialStock ?? 0;
       const product: Product = {
@@ -155,6 +163,7 @@ export const PRODUCTS: Operation[] = [
     run: (call) => {
       const product = find(call);
       const { data, company, body } = call;
+      checkBarcode(body);
       checkVersion(product, body.version);
       checkRepeated(data, company.id, body, product.id);
       Object.assign(product, {

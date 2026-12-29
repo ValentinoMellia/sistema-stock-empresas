@@ -1,6 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { isGone } from '../core/api-error.model';
 import { Session } from '../core/session';
 import { ActionBar } from '../ui/action-bar';
 import { Button } from '../ui/button';
@@ -45,11 +46,15 @@ export class Home {
   }));
   /** The error of the first list that failed. */
   protected readonly failure = computed(() =>
-    this.lists.map(({ page }) => page.error()).find((error) => error),
+    this.lists.map((list) => this.errorOf(list)).find((error) => error),
   );
-  protected readonly ready = computed(() => this.lists.every(({ page }) => page.hasValue()));
+  protected readonly ready = computed(() =>
+    this.lists.every(({ page }) => page.hasValue() || isGone(page.error())),
+  );
   private readonly found = computed(() =>
     this.lists
+      // The value of a list with an error cannot be read.
+      .filter(({ page }) => page.hasValue())
       .map(({ task, page }) => ({
         task,
         rows: page.value()!.content,
@@ -86,6 +91,12 @@ export class Home {
   });
 
   protected retry(): void {
-    this.lists.filter(({ page }) => page.error()).forEach(({ page }) => page.reload());
+    this.lists.filter((list) => this.errorOf(list)).forEach(({ page }) => page.reload());
+  }
+
+  /** The server does not have purchases yet: a 404 of them is an empty list, not an error. */
+  private errorOf({ task, page }: (typeof this.lists)[number]) {
+    const error = page.error();
+    return task.list === 'purchases' && isGone(error) ? undefined : error;
   }
 }
