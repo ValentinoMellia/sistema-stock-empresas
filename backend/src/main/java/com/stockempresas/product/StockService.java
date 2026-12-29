@@ -30,7 +30,10 @@ import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.InvalidFieldException;
 import com.stockempresas.shared.PageQuery;
 
-/** The only place that changes the stock of an existing product. Every change writes its movement. */
+/**
+ * The only place that changes the stock of an existing product, and what is reserved of it. Every change of the
+ * stock writes its movement.
+ */
 @Service
 public class StockService {
 
@@ -131,6 +134,24 @@ public class StockService {
 		}).toList();
 		movements.flush();
 		return dispatched;
+	}
+
+	/**
+	 * Keeps apart what the own company accepted to sell, all or nothing. The units do not leave, so the stock is the
+	 * same and there is no movement. As dispatch, it never opens its own transaction: alone, it would reserve for no
+	 * purchase.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void reserve(SignedInUser user, List<DispatchItem> items) {
+		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
+		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), user.companyId());
+		// The database does not let it happen. If it did, the purchase would be accepted without its units.
+		if (locked.size() < quantities.size()) {
+			throw new IllegalStateException("A product to reserve is missing");
+		}
+		requireStock(locked, quantities);
+		locked.forEach(product -> product.reserve(quantities.get(product.id())));
 	}
 
 	/**

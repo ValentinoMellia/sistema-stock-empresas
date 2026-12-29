@@ -10,20 +10,26 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.stockempresas.account.CompanyDirectory;
 import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.product.DispatchItem;
 import com.stockempresas.product.PurchaseProducts;
 import com.stockempresas.product.PurchaseProducts.PublishedProduct;
+import com.stockempresas.product.StockService;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.InvalidFieldException;
 
-/** The transactions of the purchases. */
+/** The transactions of the purchases. What is reserved is changed only by StockService, inside the same transaction. */
 @Service
 class PurchaseService {
 
-	/** Waiting for another request with the same key has no limit of its own. A sale does not make a purchase wait. */
+	/**
+	 * Waiting for another request with the same key has no limit of its own, and the waits of an answer add up. A
+	 * sale does not make a new purchase wait.
+	 */
 	private static final int MAX_SECONDS = 5;
 
 	private final PurchaseRepository purchases;
@@ -34,17 +40,23 @@ class PurchaseService {
 
 	private final PurchaseProducts products;
 
+	private final StockService stock;
+
 	private final CompanyService companies;
+
+	private final CompanyDirectory directory;
 
 	private final Clock clock;
 
 	PurchaseService(PurchaseRepository purchases, PurchaseLineRepository lines, PurchaseEventRepository events,
-			PurchaseProducts products, CompanyService companies, Clock clock) {
+			PurchaseProducts products, StockService stock, CompanyService companies, CompanyDirectory directory, Clock clock) {
 		this.purchases = purchases;
 		this.lines = lines;
 		this.events = events;
 		this.products = products;
+		this.stock = stock;
 		this.companies = companies;
+		this.directory = directory;
 		this.clock = clock;
 	}
 
@@ -79,6 +91,68 @@ class PurchaseService {
 	@Transactional(readOnly = true)
 	Optional<Long> repeated(SignedInUser user, IdempotencyKey key) {
 		return findRepeated(user, key);
+	}
+
+	/**
+	 * The supplier takes the purchase as it is. The price, the publication and the barcode of today do not matter:
+	 * the price was fixed when it was sent.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void accept(SignedInUser user, Long id, SeenVersionRequest request) {
+		var purchase = lockFor(PurchaseAction.ACCEPT, user, id, request.version());
+		lines.findByPurchaseIdOrderById(purchase.id()).forEach(line -> line.accept(line.requestedQuantity()));
+		move(user, purchase, purchase.status().state().afterAccept());
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.ACCEPTED, user.id(), clock.instant()));
+	}
+
+	/** The supplier does not take the purchase, and says why. */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void reject(SignedInUser user, Long id, RejectRequest request) {
+		var purchase = lockFor(PurchaseAction.REJECT, user, id, request.version());
+		move(user, purchase, purchase.status().state().afterReject());
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.REJECTED, user.id(), request.reason(),
+				clock.instant()));
+	}
+
+	/**
+	 * The only place that changes the status, so what is reserved always follows it: the units are kept apart when
+	 * the purchase starts to need them, and only then. What was accepted must be in the lines already.
+	 */
+	private void move(SignedInUser user, Purchase purchase, PurchaseStatus next) {
+		if (next.state().reserves() && !purchase.status().state().reserves()) {
+			stock.reserve(user, lines.findByPurchaseIdOrderById(purchase.id())
+				.stream()
+				.map(line -> new DispatchItem(line.productId(), line.acceptedQuantity()))
+				.toList());
+		}
+		purchase.moveTo(next);
+	}
+
+	/**
+	 * The purchase, once nobody else is changing it and this person can do the action. The order matters: who is not
+	 * part of it learns nothing, and only who can do the action learns that the other is suspended. The products are
+	 * locked later, always after the purchase.
+	 */
+	private Purchase lockFor(PurchaseAction action, SignedInUser user, Long id, long seenVersion) {
+		var purchase = purchases.findVisibleForUpdate(id, user.companyId())
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+		if (purchase.sideOf(user.companyId()) != action.side()) {
+			throw new BusinessException(ErrorCode.NOT_ALLOWED);
+		}
+		if (action.needsSelling()) {
+			user.requireSelling();
+		}
+		Long other = purchase.otherCompany(user.companyId());
+		if (directory.summariesOf(List.of(other)).get(other).suspended()) {
+			throw new BusinessException(ErrorCode.OTHER_COMPANY_SUSPENDED);
+		}
+		if (purchase.version() != seenVersion) {
+			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
+		}
+		purchase.status().state().require(action);
+		return purchase;
 	}
 
 	private Optional<Long> findRepeated(SignedInUser user, IdempotencyKey key) {

@@ -1,0 +1,56 @@
+package com.stockempresas.purchase;
+
+import java.util.List;
+import java.util.Set;
+
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
+
+/**
+ * How a purchase behaves in one status: the actions it accepts, who can do them, where each one leads and whether
+ * its units are reserved. It refuses everything unless the class of the status says otherwise. It only answers: the
+ * database and the stock belong to the services.
+ */
+abstract class PurchaseState {
+
+	private final Set<PurchaseAction> accepted;
+
+	protected PurchaseState(PurchaseAction... accepted) {
+		this.accepted = Set.of(accepted);
+	}
+
+	/** The actions that a company can do now, for the screen to show their buttons. */
+	final List<String> actionsFor(PurchaseSide side, boolean sells) {
+		return accepted.stream()
+			.filter(action -> action.side() == side && (sells || !action.needsSelling()))
+			.map(PurchaseAction::code)
+			.sorted()
+			.toList();
+	}
+
+	final void require(PurchaseAction action) {
+		if (!accepted.contains(action)) {
+			throw refused();
+		}
+	}
+
+	/** Whether the supplier keeps apart what it accepted. */
+	boolean reserves() {
+		return false;
+	}
+
+	/** Where the purchase goes once its supplier takes it as it is. */
+	PurchaseStatus afterAccept() {
+		throw refused();
+	}
+
+	/** Where the purchase goes once its supplier does not take it. */
+	PurchaseStatus afterReject() {
+		throw refused();
+	}
+
+	private BusinessException refused() {
+		return new BusinessException(ErrorCode.INVALID_STATUS);
+	}
+
+}

@@ -56,6 +56,7 @@ class ViewPurchasesTest extends AbstractPurchaseTest {
 		var expected = map();
 		expected.putAll(bought);
 		expected.put("side", "SOLD");
+		expected.put("actions", List.of("accept", "reject"));
 		var lines = list(bought, "lines");
 		lines.getFirst().putAll(Map.of("stock", 100, "available", 80));
 		lines.getLast().putAll(Map.of("stock", 50, "available", 50));

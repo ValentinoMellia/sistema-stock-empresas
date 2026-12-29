@@ -1,5 +1,5 @@
 /**
- * Purchases between two companies: sending them and seeing them from each side.
+ * Purchases between two companies: sending them, answering them and seeing them from each side.
  *
  * <p>Depends on "account" for the companies and people, on "product" for what is sold and its stock, and
  * on "shared".

@@ -52,6 +52,11 @@ class PurchaseLine {
 		this.requestedQuantity = quantity;
 	}
 
+	/** The number must be checked already: from zero to what was requested. */
+	void accept(int quantity) {
+		this.acceptedQuantity = quantity;
+	}
+
 	/** With what was accepted or, while there is no answer, with what was requested. */
 	static BigDecimal totalOf(List<PurchaseLine> lines) {
 		return lines.stream().map(PurchaseLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);

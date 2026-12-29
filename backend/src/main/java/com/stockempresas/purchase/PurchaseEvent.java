@@ -41,6 +41,12 @@ class PurchaseEvent {
 		this.createdAt = createdAt;
 	}
 
+	/** For the steps that say why. */
+	PurchaseEvent(Long purchaseId, PurchaseEventType type, Long userId, String reason, Instant createdAt) {
+		this(purchaseId, type, userId, createdAt);
+		this.reason = reason;
+	}
+
 	Long id() {
 		return id;
 	}
