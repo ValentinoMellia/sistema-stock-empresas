@@ -154,7 +154,9 @@ describe('MyNetwork', () => {
     press('Sacar a Kiosco Don Pepe');
     expect(text()).toContain('Puede seguir pidiéndote.');
     press('Sacar de la red');
-    (await asked(`${MEMBERS}/2`, 'DELETE')).flush(null);
+    const request = await asked(`${MEMBERS}/2`, 'DELETE');
+    expect(paramsOf(request)).toEqual({ status: 'ACTIVE' });
+    request.flush(null);
     (await asked(MEMBERS)).flush(pageOf([LIST[1]]));
     await stable();
 
@@ -165,10 +167,82 @@ describe('MyNetwork', () => {
     const { press, asked, text, stable } = await openNetwork();
     press('Cancelar la invitación de Almacén Rosa');
     press('Cancelar invitación');
-    (await asked(`${MEMBERS}/3`, 'DELETE')).flush({ code: 'NOT_FOUND' }, MISSING);
+    const request = await asked(`${MEMBERS}/3`, 'DELETE');
+    expect(paramsOf(request)).toEqual({ status: 'INVITED' });
+    request.flush({ code: 'NOT_FOUND' }, MISSING);
     (await asked(MEMBERS)).flush(pageOf([LIST[0]]));
     await stable();
 
     expect(text()).toContain('Almacén Rosa ya no está invitada a tu red.');
+  });
+
+  it('warns that it changed, and takes nobody out', async () => {
+    const { press, asked, text, dialog, element, stable } = await openNetwork();
+    press('Cancelar la invitación de Almacén Rosa');
+    press('Cancelar invitación');
+    // They accepted a moment before.
+    (await asked(`${MEMBERS}/3`, 'DELETE')).flush({ code: 'INVALID_STATUS' }, CONFLICT);
+    (await asked(MEMBERS)).flush(pageOf([LIST[0], member(3, 'Almacén Rosa', 'ACTIVE')]));
+    await stable();
+
+    expect(dialog()).toBeNull();
+    const warning = element().querySelector('[role=alert]')!;
+    expect(warning.textContent).toContain('Esto ya cambió de estado. Mirá cómo quedó.');
+    expect(document.activeElement).toBe(warning.closest('app-banner'));
+    expect(text()).not.toContain('ya no está');
+    expect(text()).not.toContain('No sabemos si se hizo');
+    expect(element().querySelector('[aria-label="Sacar a Almacén Rosa"]')).not.toBeNull();
+  });
+
+  it('says that the company cannot be invited any more', async () => {
+    const { press, write, asked, text, dialog, stable } = await openNetwork();
+    press('Invitar a la red');
+    write('CUIT', '20-12345678-6');
+    (await asked(COMPANIES)).flush(pageOf([PLAZA]));
+    await stable();
+    press('Mandar invitación');
+    // Suspended between the search and the invitation.
+    (await asked(MEMBERS, 'POST')).flush({ code: 'NOT_FOUND' }, MISSING);
+
+    await vi.waitFor(() =>
+      expect(dialog()!.textContent).toContain('Esa empresa ya no está disponible.'),
+    );
+    expect(text()).not.toContain('No lo encontramos.');
+  });
+
+  it('says that nobody knows when the answer of a cancel is lost, and shows how it is', async () => {
+    const { press, asked, text, dialog, stable } = await openNetwork();
+    press('Cancelar la invitación de Almacén Rosa');
+    press('Cancelar invitación');
+    (await asked(`${MEMBERS}/3`, 'DELETE')).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(dialog()!.textContent).toContain('No pudimos completar'));
+    press('Volver');
+    (await asked(MEMBERS)).flush(pageOf([LIST[0]]));
+    await stable();
+
+    expect(text()).toContain('No sabemos si se hizo. Mirá cómo quedó.');
+    expect(text()).not.toContain('Invitado');
+  });
+
+  it('does not say that nothing was saved when a lost invitation finds the server busy', async () => {
+    const { press, write, asked, dialog, stable } = await openNetwork();
+    press('Invitar a la red');
+    write('CUIT', '20-12345678-6');
+    (await asked(COMPANIES)).flush(pageOf([PLAZA]));
+    await stable();
+    press('Mandar invitación');
+    (await asked(MEMBERS, 'POST')).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(dialog()!.textContent).toContain('No pudimos completar'));
+
+    press('Mandar invitación');
+    (await asked(MEMBERS, 'POST')).flush(
+      { code: 'BUSY' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await vi.waitFor(() => expect(dialog()!.querySelector('[role=alert]')).not.toBeNull());
+
+    // BUSY only speaks for this attempt: the first one may have been saved.
+    expect(dialog()!.textContent).toContain('No pudimos completar la operación. Probá de nuevo.');
+    expect(dialog()!.textContent).not.toContain('no se guardó nada');
   });
 });

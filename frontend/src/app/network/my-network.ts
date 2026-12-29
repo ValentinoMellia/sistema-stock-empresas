@@ -91,7 +91,8 @@ export class MyNetwork {
   protected readonly takeOut = async () => {
     const { companyId, company, status } = this.member()!;
     try {
-      await firstValueFrom(this.http.delete(`${MEMBERS}/${companyId}`));
+      // With what they saw: if it changed, the server refuses instead of taking out a member.
+      await firstValueFrom(this.http.delete(`${MEMBERS}/${companyId}`, { params: { status } }));
     } catch (error) {
       // It was already out: that is what they wanted.
       if (!isGone(error)) {
