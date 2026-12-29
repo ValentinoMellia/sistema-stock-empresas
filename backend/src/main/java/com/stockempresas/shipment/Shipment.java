@@ -1,0 +1,90 @@
+package com.stockempresas.shipment;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Version;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import com.stockempresas.shared.IdempotencyKey;
+
+/**
+ * Goods that travel from one company to another. The lines and the events keep the number of the
+ * shipment, and not the other way round, so adding one does not change the version.
+ */
+@Entity
+class Shipment {
+
+	@Id
+	@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "shipment_seq")
+	@SequenceGenerator(name = "shipment_seq", sequenceName = "shipment_seq", allocationSize = 50)
+	private Long id;
+
+	private Long originId;
+
+	private Long destinationId;
+
+	@Enumerated(EnumType.STRING)
+	private ShipmentStatus status;
+
+	private UUID requestKey;
+
+	@JdbcTypeCode(SqlTypes.CHAR)
+	private String requestHash;
+
+	private Instant createdAt;
+
+	@Version
+	private long version;
+
+	protected Shipment() {
+	}
+
+	/** Every shipment starts on its way. */
+	Shipment(Long originId, Long destinationId, IdempotencyKey key, Instant createdAt) {
+		this.originId = originId;
+		this.destinationId = destinationId;
+		this.status = ShipmentStatus.IN_TRANSIT;
+		this.requestKey = key.value();
+		this.requestHash = key.hash();
+		this.createdAt = createdAt;
+	}
+
+	Long id() {
+		return id;
+	}
+
+	Long originId() {
+		return originId;
+	}
+
+	Long destinationId() {
+		return destinationId;
+	}
+
+	ShipmentStatus status() {
+		return status;
+	}
+
+	String requestHash() {
+		return requestHash;
+	}
+
+	Instant createdAt() {
+		return createdAt;
+	}
+
+	long version() {
+		return version;
+	}
+
+}

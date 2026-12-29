@@ -1,9 +1,12 @@
 package com.stockempresas.product;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -15,6 +18,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockempresas.account.SignedInUser;
@@ -27,7 +31,7 @@ import com.stockempresas.shared.PageQuery;
 
 /** The only place that changes the stock of an existing product. Every change writes its movement. */
 @Service
-class StockService {
+public class StockService {
 
 	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
 
@@ -100,6 +104,42 @@ class StockService {
 		return movement;
 	}
 
+	/**
+	 * Takes out what a shipment sends, all or nothing, and returns the products by id. It joins the
+	 * transaction of the shipment and never opens its own: alone, it would discount without a shipment.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<DispatchedItem> dispatch(SignedInUser user, Long shipmentId, List<DispatchItem> items) {
+		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
+		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), user.companyId());
+		if (locked.size() < quantities.size()) {
+			throw new BusinessException(ErrorCode.NOT_FOUND);
+		}
+		requireStock(locked, quantities);
+		var dispatched = locked.stream().map(product -> {
+			int quantity = quantities.get(product.id());
+			product.sell(quantity);
+			movements.save(StockMovement.ofShipment(shipmentId, product, MovementType.SHIPMENT_DISPATCHED, -quantity,
+					user.id(), now()));
+			return new DispatchedItem(product.id(), product.name(), product.barcode(), product.price(), quantity);
+		}).toList();
+		movements.flush();
+		return dispatched;
+	}
+
+	/** Looks at every product before failing, so the screen can show all that is missing at once. */
+	private void requireStock(List<Product> locked, Map<Long, Integer> quantities) {
+		var missing = locked.stream()
+			.filter(product -> quantities.get(product.id()) > product.available())
+			.map(product -> StockShortage.Line.of(product, quantities.get(product.id())))
+			.toList();
+		if (!missing.isEmpty()) {
+			throw new BusinessException(ErrorCode.NOT_ENOUGH_STOCK, ErrorCode.NOT_ENOUGH_STOCK.detail(),
+					new StockShortage(missing));
+		}
+	}
+
 	/** It has only one order, so asking for another one is a mistake. */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(readOnly = true)
@@ -129,9 +169,12 @@ class StockService {
 
 	private StockMovement save(Product product, MovementType type, int quantity, String reason, IdempotencyKey key,
 			SignedInUser user) {
-		// The database keeps microseconds: with more digits, a repeated key would get another date.
-		return movements.save(new StockMovement(product, type, quantity, reason, key, user.id(),
-				clock.instant().truncatedTo(ChronoUnit.MICROS)));
+		return movements.save(new StockMovement(product, type, quantity, reason, key, user.id(), now()));
+	}
+
+	/** The database keeps microseconds: with more digits, a repeated key would get another date. */
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MICROS);
 	}
 
 	/**

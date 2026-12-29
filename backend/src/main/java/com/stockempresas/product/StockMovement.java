@@ -45,6 +45,9 @@ class StockMovement {
 	@JdbcTypeCode(SqlTypes.CHAR)
 	private String requestHash;
 
+	/** Only in the movements of a shipment. They have no key: the shipment has it. */
+	private Long shipmentId;
+
 	private Long userId;
 
 	private Instant createdAt;
@@ -69,6 +72,13 @@ class StockMovement {
 		this.reason = reason;
 		this.requestKey = key.value();
 		this.requestHash = key.hash();
+	}
+
+	static StockMovement ofShipment(Long shipmentId, Product product, MovementType type, int quantity, Long userId,
+			Instant createdAt) {
+		var movement = new StockMovement(product, type, quantity, userId, createdAt);
+		movement.shipmentId = shipmentId;
+		return movement;
 	}
 
 	Long id() {
