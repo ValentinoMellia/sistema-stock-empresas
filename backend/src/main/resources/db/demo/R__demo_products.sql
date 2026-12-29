@@ -8,7 +8,7 @@ WITH demo AS (
     ('operador@distribuidora.example', 'J-200', 'Jugo de naranja 1 L', '2000000000022', 120, 1900.00, true),
     ('operador@distribuidora.example', 'P-300', 'Papas fritas 150 g',  '2000000000039', 0,   2300.00, false),
     ('admin@kiosco.example',           '001',   'Agua chica',          '2000000000015', 24,  NULL,    false),
-    ('admin@kiosco.example',           '002',   'Caramelos sueltos',   NULL,            200, NULL,    false)
+    ('admin@kiosco.example',           '002',   'Caramelos sueltos',   '2000000000046', 200, NULL,    false)
   ) AS product (email, code, name, barcode, stock, price, published)
   JOIN app_user ON app_user.email = product.email
 ), created AS (

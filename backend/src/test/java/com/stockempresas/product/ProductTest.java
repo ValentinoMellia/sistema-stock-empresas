@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
 
@@ -101,7 +102,8 @@ class ProductTest extends AbstractApiTest {
 		create("{" + COLA + ",\"initialStock\":50}");
 		var before = rows();
 
-		assertThat(create("{\"code\":\"G-225\",\"name\":\"Otra\",\"initialStock\":7}").error()).isEqualTo("409 CODE_TAKEN");
+		assertThat(create("{\"code\":\"G-225\",\"name\":\"Otra\",\"barcode\":\"96385074\",\"initialStock\":7}").error())
+			.isEqualTo("409 CODE_TAKEN");
 		assertThat(create("{\"code\":\"OTRO\",\"name\":\"Otra\",\"barcode\":\"4006381333931\",\"initialStock\":7}").error())
 			.isEqualTo("409 BARCODE_TAKEN");
 
@@ -135,7 +137,7 @@ class ProductTest extends AbstractApiTest {
 	// Both have already arrived when the first one saves: asking before saving would let the two through.
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
-			409 CODE_TAKEN    | {"code":"A","name":"A","initialStock":5} | {"code":"A","name":"B","initialStock":5}
+			409 CODE_TAKEN    | {"code":"A","name":"A","barcode":"96385074","initialStock":5} | {"code":"A","name":"B","barcode":"2000000000046","initialStock":5}
 			409 BARCODE_TAKEN | {"code":"A","name":"A","barcode":"96385074","initialStock":5} | {"code":"B","name":"B","barcode":"96385074","initialStock":5}
 			""")
 	void keepsOnlyOneOfTwoSimultaneousProducts(String error, String one, String other) {
@@ -157,15 +159,70 @@ class ProductTest extends AbstractApiTest {
 		assertThat(theirs.body().get("id")).isNotEqualTo(mine.body().get("id"));
 	}
 
-	// "gas" and "GAS" are two codes, and an empty barcode is stored as none: it never repeats.
+	// "gas" and "GAS" are two codes. Old products without a barcode still live together in one company.
 	@Test
-	void letsACompanyHaveManyProductsWithoutABarcode() {
-		for (String json : List.of("{\"code\":\"gas\",\"name\":\"Gas\"}", "{\"code\":\"GAS\",\"name\":\"Gas\",\"barcode\":\"\"}",
-				"{\"code\":\"Gas\",\"name\":\"Gas\",\"barcode\":\"  \"}")) {
-			var created = create(json);
-			assertThat(created.status()).isEqualTo(201);
-			assertThat(created.body()).containsEntry("barcode", null);
-		}
+	void letsOldProductsWithoutABarcodeLiveTogether() {
+		insertWithoutBarcode("old");
+		insertWithoutBarcode("OLD");
+
+		assertThat(create("{\"code\":\"gas\",\"name\":\"Gas\",\"barcode\":\"96385074\"}").status()).isEqualTo(201);
+		assertThat(create("{\"code\":\"GAS\",\"name\":\"Gas\",\"barcode\":\"4006381333931\"}").status()).isEqualTo(201);
+		assertThat(count("product")).isEqualTo(4);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", ",\"barcode\":null", ",\"barcode\":\"\"", ",\"barcode\":\"  \"" })
+	void asksForTheBarcodeWhenCreating(String barcode) {
+		var answer = create("{\"code\":\"A\",\"name\":\"A\",\"initialStock\":5" + barcode + "}");
+
+		assertMissingBarcode(answer);
+		assertThat(count("product")).isZero();
+		assertThat(count("stock_movement")).isZero();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", ",\"barcode\":null", ",\"barcode\":\"\"", ",\"barcode\":\"  \"" })
+	void asksForTheBarcodeWhenEditing(String barcode) {
+		var created = create("{" + COLA + "}");
+		var before = rows();
+
+		var answer = edit(created, "{\"code\":\"X\",\"name\":\"X\",\"version\":0" + barcode + "}");
+
+		assertMissingBarcode(answer);
+		assertThat(rows()).isEqualTo(before);
+	}
+
+	@Test
+	void asksForTheBarcodeOfAnOldProductOnlyWhenEditingIt() {
+		var old = insertWithoutBarcode("OLD");
+		var before = rows();
+
+		assertMissingBarcode(edit(old, "{\"code\":\"OLD\",\"name\":\"New name\",\"version\":0}"));
+		assertThat(rows()).isEqualTo(before);
+
+		var edited = edit(old, "{\"code\":\"OLD\",\"name\":\"New name\",\"barcode\":\"2000000000046\",\"version\":0}");
+
+		assertThat(edited.status()).isEqualTo(200);
+		assertThat(rows()).containsExactly("OLD|New name|2000000000046|30|0|1|" + companyId);
+	}
+
+	@Test
+	void sellsCorrectsPricesAndPublishesAnOldProductWithoutABarcode() {
+		jdbc.update("UPDATE app_user SET role = 'ADMIN' WHERE id = ?", userId);
+		var old = insertWithoutBarcode("OLD");
+
+		assertThat(browser.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST", path(old) + "/movements",
+				"{\"type\":\"OUTBOUND\",\"quantity\":6}").status()).isEqualTo(201);
+		assertThat(browser.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST", path(old) + "/corrections",
+				"{\"newStock\":20,\"seenStock\":24,\"reason\":\"Recount\",\"version\":0}").status()).isEqualTo(201);
+		var version = browser.get(path(old)).body().get("version");
+		var priced = browser.send("PUT", path(old) + "/price", "{\"price\":1650,\"version\":" + version + "}");
+		assertThat(priced.status()).isEqualTo(200);
+		assertThat(browser.send("PUT", path(old) + "/publication",
+				"{\"published\":true,\"version\":" + priced.body().get("version") + "}").status()).isEqualTo(200);
+
+		assertThat(jdbc.queryForObject("SELECT concat_ws('|', stock, price, published, barcode IS NULL) FROM product",
+				String.class)).isEqualTo("20|1650.00|t|t");
 	}
 
 	@ParameterizedTest
@@ -177,19 +234,19 @@ class ProductTest extends AbstractApiTest {
 
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
-			code         | {"name":"A"}
-			code         | {"code":"  ","name":"A"}
-			code         | {"code":"12345678901234567890123456789012345678901","name":"A"}
-			code         | {"code":"A\\u0000B","name":"A"}
-			name         | {"code":"A"}
-			name         | {"code":"A","name":""}
-			name         | {"code":"A","name":"A\\u0000B"}
+			code         | {"name":"A","barcode":"96385074"}
+			code         | {"code":"  ","name":"A","barcode":"96385074"}
+			code         | {"code":"12345678901234567890123456789012345678901","name":"A","barcode":"96385074"}
+			code         | {"code":"A\\u0000B","name":"A","barcode":"96385074"}
+			name         | {"code":"A","barcode":"96385074"}
+			name         | {"code":"A","name":"","barcode":"96385074"}
+			name         | {"code":"A","name":"A\\u0000B","barcode":"96385074"}
 			barcode      | {"code":"A","name":"A","barcode":"4006381333932"}
 			barcode      | {"code":"A","name":"A","barcode":"12345678901"}
 			barcode      | {"code":"A","name":"A","barcode":"40063813339ab"}
 			barcode      | {"code":"A","name":"A","barcode":"4006381333931\\u0000"}
-			initialStock | {"code":"A","name":"A","initialStock":-1}
-			initialStock | {"code":"A","name":"A","initialStock":1000001}
+			initialStock | {"code":"A","name":"A","initialStock":-1,"barcode":"96385074"}
+			initialStock | {"code":"A","name":"A","initialStock":1000001,"barcode":"96385074"}
 			""")
 	void namesTheWrongFieldWhenCreating(String field, String json) {
 		var answer = create(json);
@@ -215,7 +272,7 @@ class ProductTest extends AbstractApiTest {
 	void rejectsTextsWithInvisibleCharactersOrNothingVisible(String text) {
 		var created = create("{" + COLA + "}");
 		var before = rows();
-		String texts = "{\"code\":\"" + text + "\",\"name\":\"" + text + "\",\"version\":0}";
+		String texts = "{\"code\":\"" + text + "\",\"name\":\"" + text + "\",\"barcode\":\"96385074\",\"version\":0}";
 
 		for (var answer : List.of(create(texts), edit(created, texts))) {
 			assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
@@ -231,7 +288,7 @@ class ProductTest extends AbstractApiTest {
 			"A-1 \\u2013 B_2 \\u2014 C/3 & D#4", "Un\\u00A0kilo", "Cafe\\u0301", "\\uD83C\\uDF55 Pizza", "\\u2764\\uFE0F",
 			"\\u6C34" })
 	void storesVisibleTextsAsTheyAre(String text) {
-		String texts = "{\"code\":\"" + text + "\",\"name\":\"" + text + "\",\"version\":0}";
+		String texts = "{\"code\":\"" + text + "\",\"name\":\"" + text + "\",\"barcode\":\"96385074\",\"version\":0}";
 		String expected = new JsonMapper().readValue("\"" + text + "\"", String.class);
 
 		var created = create(texts);
@@ -248,7 +305,7 @@ class ProductTest extends AbstractApiTest {
 	@ValueSource(strings = { "null", "\"\"", "\"  \"" })
 	void givesOnlyOneMessageForAnEmptyText(String text) {
 		var created = create("{" + COLA + "}");
-		String texts = "{\"code\":" + text + ",\"name\":" + text + ",\"version\":0}";
+		String texts = "{\"code\":" + text + ",\"name\":" + text + ",\"barcode\":\"96385074\",\"version\":0}";
 
 		for (var answer : List.of(create(texts), edit(created, texts))) {
 			assertThat(answer.body().get("errors")).asInstanceOf(LIST).containsExactlyInAnyOrder(
@@ -305,10 +362,10 @@ class ProductTest extends AbstractApiTest {
 	void editsAProductAndAnswersTheNewVersion() {
 		var created = create("{" + COLA + ",\"initialStock\":50}");
 
-		var edited = edit(created, "{\"code\":\" G-226 \",\"name\":\" Cola \",\"barcode\":\"\",\"version\":0}");
+		var edited = edit(created, "{\"code\":\" G-226 \",\"name\":\" Cola \",\"barcode\":\" 96385074 \",\"version\":0}");
 
 		assertThat(edited.status()).isEqualTo(200);
-		assertThat(edited.body()).containsEntry("code", "G-226").containsEntry("name", "Cola").containsEntry("barcode", null)
+		assertThat(edited.body()).containsEntry("code", "G-226").containsEntry("name", "Cola").containsEntry("barcode", "96385074")
 			.containsEntry("stock", 50).containsEntry("version", 1);
 		assertThat(browser.get(path(created)).body()).isEqualTo(edited.body());
 		assertThat(count("stock_movement")).isEqualTo(1);
@@ -317,10 +374,10 @@ class ProductTest extends AbstractApiTest {
 	@Test
 	void refusesAnEditionThatStartedFromAnOldVersion() {
 		var created = create("{" + COLA + "}");
-		edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"version\":0}");
+		edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"barcode\":\"4006381333931\",\"version\":0}");
 		var before = rows();
 
-		var late = edit(created, "{\"code\":\"X\",\"name\":\"X\",\"version\":0}");
+		var late = edit(created, "{\"code\":\"X\",\"name\":\"X\",\"barcode\":\"4006381333931\",\"version\":0}");
 
 		assertThat(late.error()).isEqualTo("409 VERSION_CONFLICT");
 		assertThat(late.body()).containsEntry("detail", "Otra persona lo modificó. Mirá cómo quedó.");
@@ -334,8 +391,8 @@ class ProductTest extends AbstractApiTest {
 		var martin = signedIn("martin@prueba.example");
 
 		var answers = overlapping("SELECT id FROM product FOR UPDATE",
-				() -> edit(created, "{\"code\":\"G-225\",\"name\":\"Lucía\",\"version\":0}"),
-				() -> martin.send("PUT", path(created), "{\"code\":\"G-225\",\"name\":\"Martín\",\"version\":0}"));
+				() -> edit(created, "{\"code\":\"G-225\",\"name\":\"Lucía\",\"barcode\":\"4006381333931\",\"version\":0}"),
+				() -> martin.send("PUT", path(created), "{\"code\":\"G-225\",\"name\":\"Martín\",\"barcode\":\"4006381333931\",\"version\":0}"));
 
 		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(200, 409);
 		var saved = answers.stream().filter(answer -> answer.status() == 200).findFirst().orElseThrow();
@@ -352,8 +409,8 @@ class ProductTest extends AbstractApiTest {
 		var one = create("{\"code\":\"A\",\"name\":\"A\",\"barcode\":\"4006381333931\"}");
 		var other = create("{\"code\":\"B\",\"name\":\"B\",\"barcode\":\"96385074\"}");
 		var before = rows();
-		create("{\"code\":\"FREE-1\",\"name\":\"Free\"}");
-		create("{\"code\":\"FREE-2\",\"name\":\"Free\"}");
+		create("{\"code\":\"FREE-1\",\"name\":\"Free\",\"barcode\":\"036000291452\"}");
+		create("{\"code\":\"FREE-2\",\"name\":\"Free\",\"barcode\":\"10012345678902\"}");
 
 		var answers = overlapping("DELETE FROM product WHERE code LIKE 'FREE-%'",
 				() -> edit(one, "{\"code\":\"FREE-1\",\"name\":\"X\",\"barcode\":\"96385074\",\"version\":0}"),
@@ -370,10 +427,10 @@ class ProductTest extends AbstractApiTest {
 		var created = create("{" + COLA + ",\"initialStock\":50}");
 
 		var answers = overlapping("UPDATE product SET stock = 44",
-				() -> edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"version\":0}"));
+				() -> edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"barcode\":\"4006381333931\",\"version\":0}"));
 
 		assertThat(answers.getFirst().body()).containsEntry("name", "Cola").containsEntry("stock", 44);
-		assertThat(rows()).containsExactly("G-225|Cola|44|0|1|" + companyId);
+		assertThat(rows()).containsExactly("G-225|Cola|4006381333931|44|0|1|" + companyId);
 	}
 
 	// Changed by hand to cover the reserved units too: no operation changes them yet.
@@ -394,10 +451,10 @@ class ProductTest extends AbstractApiTest {
 	@Test
 	void rejectsEditingWithACodeOrABarcodeOfAnotherProduct() {
 		create("{" + COLA + "}");
-		var other = create("{\"code\":\"OTRO\",\"name\":\"Otra\"}");
+		var other = create("{\"code\":\"OTRO\",\"name\":\"Otra\",\"barcode\":\"96385074\"}");
 		var before = rows();
 
-		assertThat(edit(other, "{\"code\":\"G-225\",\"name\":\"Otra\",\"version\":0}").error()).isEqualTo("409 CODE_TAKEN");
+		assertThat(edit(other, "{\"code\":\"G-225\",\"name\":\"Otra\",\"barcode\":\"96385074\",\"version\":0}").error()).isEqualTo("409 CODE_TAKEN");
 		assertThat(edit(other, "{\"code\":\"OTRO\",\"name\":\"Otra\",\"barcode\":\"4006381333931\",\"version\":0}").error())
 			.isEqualTo("409 BARCODE_TAKEN");
 
@@ -406,11 +463,11 @@ class ProductTest extends AbstractApiTest {
 
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
-			version | {"code":"A","name":"A"}
-			code    | {"name":"A","version":0}
-			code    | {"code":"A\\u0000B","name":"A","version":0}
-			name    | {"code":"A","name":" ","version":0}
-			name    | {"code":"A","name":"A\\u0000B","version":0}
+			version | {"code":"A","name":"A","barcode":"96385074"}
+			code    | {"name":"A","version":0,"barcode":"96385074"}
+			code    | {"code":"A\\u0000B","name":"A","version":0,"barcode":"96385074"}
+			name    | {"code":"A","name":" ","version":0,"barcode":"96385074"}
+			name    | {"code":"A","name":"A\\u0000B","version":0,"barcode":"96385074"}
 			barcode | {"code":"A","name":"A","barcode":"4006381333932","version":0}
 			barcode | {"code":"A","name":"A","barcode":"12345678901","version":0}
 			""")
@@ -430,7 +487,7 @@ class ProductTest extends AbstractApiTest {
 		var created = create("{" + COLA + "}");
 		var before = rows();
 
-		var answer = edit(created, "{\"code\":\"" + "c".repeat(41) + "\",\"name\":\"" + "n".repeat(161) + "\",\"version\":0}");
+		var answer = edit(created, "{\"code\":\"" + "c".repeat(41) + "\",\"name\":\"" + "n".repeat(161) + "\",\"barcode\":\"96385074\",\"version\":0}");
 
 		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
 		assertThat(wrongFields(answer)).containsExactlyInAnyOrder("code", "name");
@@ -442,19 +499,19 @@ class ProductTest extends AbstractApiTest {
 		Long another = insertCompany("Otra empresa", "30999999991");
 		var created = create("{" + COLA + ",\"initialStock\":50}");
 
-		var edited = edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"version\":0,\"companyId\":" + another
+		var edited = edit(created, "{\"code\":\"G-225\",\"name\":\"Cola\",\"barcode\":\"4006381333931\",\"version\":0,\"companyId\":" + another
 				+ ",\"stock\":99,\"reserved\":5,\"price\":1,\"published\":true}");
 
 		assertThat(edited.status()).isEqualTo(200);
 		assertThat(edited.body()).containsEntry("price", null).containsEntry("published", false);
-		assertThat(rows()).containsExactly("G-225|Cola|50|0|1|" + companyId);
+		assertThat(rows()).containsExactly("G-225|Cola|4006381333931|50|0|1|" + companyId);
 	}
 
 	@Test
 	void letsOnlyTheCompanyOfTheProductEditIt() {
 		var created = create("{" + COLA + "}");
 		var before = rows();
-		String change = "{\"code\":\"X\",\"name\":\"X\",\"version\":0}";
+		String change = "{\"code\":\"X\",\"name\":\"X\",\"barcode\":\"4006381333931\",\"version\":0}";
 
 		assertThat(browserOfAnotherCompany().send("PUT", path(created), change).error()).isEqualTo("404 NOT_FOUND");
 		assertThat(browserOfThePlatform().send("PUT", path(created), change).error()).isEqualTo("403 NOT_ALLOWED");
@@ -463,6 +520,23 @@ class ProductTest extends AbstractApiTest {
 		visitor.get(PRODUCTS);
 		assertThat(visitor.send("PUT", path(created), change).error()).isEqualTo("401 SESSION_REQUIRED");
 		assertThat(rows()).isEqualTo(before);
+	}
+
+	private void assertMissingBarcode(Answer answer) {
+		assertThat(answer.error()).isEqualTo("400 VALIDATION_ERROR");
+		assertThat(answer.body().get("errors")).asInstanceOf(LIST)
+			.containsExactly(Map.of("field", "barcode", "message", "Falta el código de barras"));
+	}
+
+	/** A product from before the barcode was required: only the database can still hold one. */
+	private Answer insertWithoutBarcode(String code) {
+		Long id = jdbc.queryForObject(
+				"INSERT INTO product (company_id, code, name, stock) VALUES (?, ?, 'Gaseosa', 30) RETURNING id", Long.class,
+				companyId, code);
+		var answer = browser.get(PRODUCTS + "/" + id);
+		assertThat(answer.status()).isEqualTo(200);
+		assertThat(answer.body()).containsEntry("barcode", null);
+		return answer;
 	}
 
 	private Answer edit(Answer product, String json) {
@@ -500,7 +574,7 @@ class ProductTest extends AbstractApiTest {
 	}
 
 	private String longTexts(int code, int name) {
-		return "{\"code\":\"" + "c".repeat(code) + "\",\"name\":\"" + "n".repeat(name) + "\",\"initialStock\":1000000}";
+		return "{\"code\":\"" + "c".repeat(code) + "\",\"name\":\"" + "n".repeat(name) + "\",\"barcode\":\"96385074\",\"initialStock\":1000000}";
 	}
 
 	private List<Object> wrongFields(Answer answer) {

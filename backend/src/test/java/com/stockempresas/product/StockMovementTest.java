@@ -344,7 +344,7 @@ class StockMovementTest extends AbstractApiTest {
 	}
 
 	private Answer edit() {
-		return browser.send("PUT", "/api/v1/products/" + productId, "{\"code\":\"EDITED\",\"name\":\"Edited\",\"version\":0}");
+		return browser.send("PUT", "/api/v1/products/" + productId, "{\"code\":\"EDITED\",\"name\":\"Edited\",\"barcode\":\"96385074\",\"version\":0}");
 	}
 
 	private String path(Long product) {

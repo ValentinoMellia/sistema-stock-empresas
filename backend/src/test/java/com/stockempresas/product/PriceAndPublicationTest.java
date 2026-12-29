@@ -78,7 +78,7 @@ class PriceAndPublicationTest extends AbstractApiTest {
 	void keepsTheNameThatTheProductHadInAnOldNotice() {
 		changePrice("1650", 4);
 
-		assertThat(browser.send("PUT", path(productId), "{\"code\":\"G-225\",\"name\":\"Cola\",\"version\":5}").status())
+		assertThat(browser.send("PUT", path(productId), "{\"code\":\"G-225\",\"name\":\"Cola\",\"barcode\":\"96385074\",\"version\":5}").status())
 			.isEqualTo(200);
 
 		assertThat(notices()).containsExactly(notice("PRICE", "1500.00", "1650.00", false));
@@ -428,7 +428,7 @@ class PriceAndPublicationTest extends AbstractApiTest {
 	}
 
 	private Answer create(String more) {
-		return browser.send("POST", "/api/v1/products", "{\"code\":\"NEW\",\"name\":\"Nueva\"" + more + "}");
+		return browser.send("POST", "/api/v1/products", "{\"code\":\"NEW\",\"name\":\"Nueva\",\"barcode\":\"96385074\"" + more + "}");
 	}
 
 	private String path(Long product) {
