@@ -30,7 +30,7 @@ class SignInTest extends AbstractAccountTest {
 
 		assertThat(answer.status()).isEqualTo(200);
 		assertThat(answer.body()).isEqualTo(Map.of("name", "Lucía Prueba", "role", "ADMIN",
-				"company", "Distribuidora de prueba", "sellsToCompanies", true));
+				"company", "Distribuidora de prueba", "sellsToCompanies", true, "twoFactor", false));
 		assertThat(browser.get(SESSION).body()).isEqualTo(answer.body());
 		assertThat(answer.response().headers().allValues("Set-Cookie"))
 			.anySatisfy(cookie -> assertThat(cookie).startsWith("JSESSIONID=").contains("HttpOnly", "SameSite=Lax"));
@@ -127,7 +127,7 @@ class SignInTest extends AbstractAccountTest {
 	void opensOnlyTheSignIn() {
 		browser.get(SESSION);
 
-		for (String path : List.of("/api/v1/session/", "/api/v1/session/code", "/api/v1/products", "/error")) {
+		for (String path : List.of("/api/v1/session/", "/api/v1/session/code/", "/api/v1/products", "/error")) {
 			assertThat(browser.send("POST", path, "{}").error()).isEqualTo("401 SESSION_REQUIRED");
 		}
 		assertThat(browser.send("DELETE", SESSION, "").error()).isEqualTo("401 SESSION_REQUIRED");
@@ -199,7 +199,7 @@ class SignInTest extends AbstractAccountTest {
 		browser.signIn(EMAIL, PASSWORD);
 
 		assertThat(output)
-			.contains("Sign in failed. userId=" + userId, "Sign in. userId=" + userId,
+			.contains("Password refused. userId=" + userId, "Sign in. userId=" + userId,
 					"Sign in refused: email not confirmed. userId=" + userId,
 					"Sign in refused: company suspended. userId=" + userId)
 			.doesNotContain("Falta de pago", EMAIL, "nobody@prueba.example", PASSWORD, "wrong-password-1", HASH,
