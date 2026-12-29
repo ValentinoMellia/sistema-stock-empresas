@@ -20,6 +20,16 @@ export function apiErrorOf(error: unknown): ApiError | undefined {
 
 const statusOf = (error: unknown) => (error instanceof HttpErrorResponse ? error.status : 0);
 
+/** A longer wait than this one is not believed: the limits of the API count by the hour. */
+const LONGEST_WAIT = 24 * 60 * 60;
+
+/** How long a 429 asks to wait, from its Retry-After in seconds. Nothing if it does not say. */
+export function minutesToWait(error: unknown): number | undefined {
+  const header = error instanceof HttpErrorResponse ? error.headers.get('Retry-After') : null;
+  const seconds = Number(header);
+  return seconds > 0 && seconds <= LONGEST_WAIT ? Math.ceil(seconds / 60) : undefined;
+}
+
 /** An address that is not a number gives a 400: for the person it is the same, it does not exist. */
 export const doesNotExist = (error: unknown): boolean => [400, 404].includes(statusOf(error));
 

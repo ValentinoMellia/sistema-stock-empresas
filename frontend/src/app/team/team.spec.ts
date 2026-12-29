@@ -79,6 +79,30 @@ describe('Team', () => {
     expect(marked.map((a) => a.textContent)).toEqual(current);
   });
 
+  it('says which invitation expired, and keeps when it did', async () => {
+    const old = { email: 'viejo@a.example', role: 'OPERATOR', expiresAt: '2020-01-10T12:00:00Z' };
+    const { element } = await openTeam([PEPE], [JUAN, old]);
+
+    const expiry = [...element().querySelectorAll('td[data-label=Vence]')].map((td) =>
+      td.textContent!.trim(),
+    );
+    expect(expiry[0]).not.toContain('Vencida');
+    expect(expiry[1]).toContain('Vencida');
+    expect(expiry[1]).toContain('10/1/2020');
+  });
+
+  it('warns that whoever is deactivated cannot come back', async () => {
+    const { press, dialog } = await openTeam();
+    press('Cambiar rol o desactivar a Marta Ruiz');
+    press('Desactivar a Marta Ruiz');
+
+    await vi.waitFor(() =>
+      expect(dialog()!.textContent).toContain(
+        'No se puede reactivar, y su mail no se puede usar en otra cuenta.',
+      ),
+    );
+  });
+
   it('asks for the page of each list by itself', async () => {
     const { router, asked, server } = await openTeam();
     router.navigateByUrl('/team?page=2');

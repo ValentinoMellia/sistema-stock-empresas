@@ -52,6 +52,7 @@ export class Team {
   protected readonly tabs = TEAM_TABS;
   protected readonly roleNames = ROLE_NAMES;
   protected readonly whenText = whenText;
+  protected readonly isPast = (date: string) => new Date(date) <= new Date();
   protected readonly users = httpResource<ListPage<Member>>(() => ({
     url: '/api/v1/users',
     params: { page: this.page() - 1 },
