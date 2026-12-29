@@ -101,9 +101,8 @@ describe('A shipment without a purchase', () => {
   });
 
   it('lets another company be chosen when the chosen one is gone', async () => {
-    const { review, send, choose, dialog, element, text, box, stable } = await openNewShipment([
-      product(1),
-    ]);
+    const { review, send, choose, dialog, element, text, box, stable, router } =
+      await openNewShipment([product(1)]);
     await review('7');
 
     (await send()).flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
@@ -123,6 +122,7 @@ describe('A shipment without a purchase', () => {
       lines: [{ productId: 1, quantity: 7 }],
     });
     request.flush({ id: 57 }, CREATED);
+    await vi.waitFor(() => expect(router.url).toBe('/shipments/57'));
   });
 
   it('tries again with the same key after a lost answer', async () => {
@@ -137,5 +137,26 @@ describe('A shipment without a purchase', () => {
     expect(second.request.headers.get('Idempotency-Key')).toBe(
       first.request.headers.get('Idempotency-Key'),
     );
+  });
+
+  it('says that the company is gone when the retry of a lost answer finds it so', async () => {
+    const { review, send, dialog, element, text, box } = await openNewShipment([product(1)]);
+    await review('7');
+    const first = await send();
+    first.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
+
+    const second = await send();
+    expect(second.request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+    // The server looks at the key before the company: a 404 says that nothing was sent.
+    second.flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(text()).toContain('Esa empresa ya no está disponible. Elegí otra.');
+    expect(text()).not.toContain('No sabemos si el envío salió');
+    expect(element().querySelector('.destination')).toBeNull();
+    expect(box('Cantidad de Producto 1').value).toBe('7');
   });
 });
