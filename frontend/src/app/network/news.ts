@@ -2,7 +2,7 @@ import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { mayBeDone } from '../core/api-error.model';
+import { isGone, mayBeDone } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
 import { moneyText, whenText } from '../core/formats';
 import { Session } from '../core/session';
@@ -67,11 +67,17 @@ export class News {
     return this.send(
       this.http.post(`/api/v1/memberships/${networkId}/${accept ? 'accept' : 'reject'}`, null),
       accept ? `Ya estás en la red de ${company}.` : `Rechazaste la invitación de ${company}.`,
+      // The supplier cancelled it first.
+      'Esa invitación ya no está disponible.',
     );
   }
 
   /** Reads all again also if it failed: another person may have answered, or the answer was lost. */
-  private async send(request: ReturnType<HttpClient['put']>, notice: string): Promise<void> {
+  private async send(
+    request: ReturnType<HttpClient['put']>,
+    notice: string,
+    gone?: string,
+  ): Promise<void> {
     if (this.working()) {
       return;
     }
@@ -82,7 +88,11 @@ export class News {
       await firstValueFrom(request);
       this.notice.set(notice);
     } catch (error) {
-      this.warning.set(mayBeDone(error) ? UNCERTAIN : errorMessage(error));
+      if (gone && isGone(error)) {
+        this.warning.set(gone);
+      } else {
+        this.warning.set(mayBeDone(error) ? UNCERTAIN : errorMessage(error));
+      }
     } finally {
       this.working.set(false);
       this.news.reload();

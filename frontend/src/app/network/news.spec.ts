@@ -123,6 +123,26 @@ describe('News', () => {
   });
 });
 
+describe('News when the invitation was cancelled', () => {
+  it.each([
+    ['Aceptar', 'accept'],
+    ['Rechazar', 'reject'],
+  ])('says it is not there any more, and takes it away: %s', async (button, end) => {
+    const { press, asked, element, text, stable } = await openNews('ADMIN');
+    press(`${button} la invitación de Fábrica del Valle`);
+    const request = await asked(`${MEMBERSHIPS}/60/${end}`, 'POST');
+    request.flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+    (await asked(MEMBERSHIPS)).flush(pageOf([]));
+    (await asked(NEWS)).flush(pageOf(LIST));
+    await stable();
+
+    const warning = element().querySelector('[role=alert]')!;
+    expect(warning.textContent).toContain('Esa invitación ya no está disponible.');
+    expect(text()).not.toContain('No lo encontramos.');
+    expect(text()).not.toContain('Fábrica del Valle te invitó');
+  });
+});
+
 describe('News when the answer is lost', () => {
   it('says that nobody knows, and shows how it is now', async () => {
     const { press, asked, text, stable } = await openNews('ADMIN');
