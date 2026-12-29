@@ -60,7 +60,6 @@ class RateLimitFilter extends OncePerRequestFilter {
 			// The specification is what costs: the files of the page are not counted, or opening it would
 			// use up the limit. It has the numbers of the sign in and its own count. Off, it is one more
 			// address that nobody can see.
-			limited.add(new AddressLimit("api-docs", path.matcher(HttpMethod.GET, "/v3/api-docs"), limits.signIn()));
 			limited.add(new AddressLimit("api-docs", path.matcher(HttpMethod.GET, "/v3/api-docs/**"), limits.signIn()));
 		}
 		this.addressLimits = List.copyOf(limited);
