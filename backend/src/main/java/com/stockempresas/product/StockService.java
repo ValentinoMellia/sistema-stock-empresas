@@ -39,16 +39,19 @@ public class StockService {
 
 	private final StockMovementRepository movements;
 
+	private final ProductMatcher matcher;
+
 	private final UserDirectory people;
 
 	private final EntityManager entities;
 
 	private final Clock clock;
 
-	StockService(ProductRepository products, StockMovementRepository movements, UserDirectory people,
-			EntityManager entities, Clock clock) {
+	StockService(ProductRepository products, StockMovementRepository movements, ProductMatcher matcher,
+			UserDirectory people, EntityManager entities, Clock clock) {
 		this.products = products;
 		this.movements = movements;
+		this.matcher = matcher;
 		this.people = people;
 		this.entities = entities;
 		this.clock = clock;
@@ -127,6 +130,24 @@ public class StockService {
 		}).toList();
 		movements.flush();
 		return dispatched;
+	}
+
+	/**
+	 * Puts what a shipment brought in the stock of the company of the person, and returns the id of the product
+	 * where each line entered, by the id of the line. As dispatch, it never opens its own transaction.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Map<Long, Long> receive(SignedInUser user, Long shipmentId, List<ReceivedItem> items) {
+		var matched = matcher.match(user.companyId(), items);
+		for (var item : items) {
+			Product product = matched.get(item.lineId());
+			product.receive(item.quantity());
+			movements.save(StockMovement.ofShipment(shipmentId, product, MovementType.SHIPMENT_RECEIVED, item.quantity(),
+					user.id(), now()));
+		}
+		movements.flush();
+		return matched.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().id()));
 	}
 
 	/** The kiosk matches what it receives by barcode: without one, each shipment would create another product. */
