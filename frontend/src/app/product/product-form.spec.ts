@@ -103,6 +103,12 @@ describe('ProductForm', () => {
     });
   });
 
+  it('does not call the barcode optional', async () => {
+    const { box } = await openForm('/stock/new');
+
+    expect(box('Código de barras').labels?.[0].textContent?.trim()).toBe('Código de barras');
+  });
+
   it('turns off the button while it saves', async () => {
     const { element, server, write, press, stable } = await openForm('/stock/new');
     write('Tu código', '041');
