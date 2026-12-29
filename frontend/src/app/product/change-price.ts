@@ -1,12 +1,5 @@
 import { Component, computed, input, signal } from '@angular/core';
-import {
-  FormField,
-  FormRoot,
-  TreeValidationResult,
-  form,
-  required,
-  validate,
-} from '@angular/forms/signals';
+import { FormField, FormRoot, TreeValidationResult, form, validate } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorOf } from '../core/api-error.model';
 import { serverErrors } from '../core/form-errors';
@@ -95,12 +88,11 @@ export class ChangePrice extends ProductDialog {
   protected readonly priceForm = form(
     signal({ price: '' }),
     (change) => {
-      required(change.price, { message: 'Escribí el precio.' });
       validate(change.price, ({ value }) => {
-        const message =
-          value().trim() &&
-          (priceProblem(value()) ||
-            (parseMoney(value()) === this.product().price ? 'Es el precio que ya tiene.' : ''));
+        const message = value().trim()
+          ? priceProblem(value()) ||
+            (parseMoney(value()) === this.product().price ? 'Es el precio que ya tiene.' : '')
+          : 'Escribí el precio.';
         return message ? { kind: 'price', message } : undefined;
       });
     },
