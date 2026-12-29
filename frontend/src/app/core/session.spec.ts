@@ -103,6 +103,18 @@ describe('the session', () => {
     expect(fixture.nativeElement.textContent).toContain('Pantalla');
   });
 
+  it('says how long to wait when the first question is one too many', async () => {
+    const { server, fixture } = await openWeb('/home');
+    (await question(server)).flush(
+      { code: 'TOO_MANY_REQUESTS' },
+      { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '200' } },
+    );
+
+    await vi.waitFor(() =>
+      expect(fixture.nativeElement.textContent).toContain('Probá de nuevo en 4 minutos.'),
+    );
+  });
+
   it('asks to sign in when the server closes the session, and keeps the place', async () => {
     const { server, router, arrived, session } = await openWeb('/team');
     (await question(server)).flush(user('ADMIN'));

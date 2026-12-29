@@ -5,20 +5,20 @@ import { doesNotExist } from '../core/api-error.model';
 import { totalOf } from '../core/basket';
 import { dateText, moneyText } from '../core/formats';
 import { Button } from '../ui/button';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
 import { Shipment } from './shipment.model';
 
 /** What travels with the goods. Without the menu: it is to print, or to save as a PDF. */
 @Component({
   selector: 'app-delivery-note',
-  imports: [Button, PageState, PricedLines, RouterLink],
+  imports: [Button, PageError, PageState, PricedLines, RouterLink],
   template: `
     <main>
       @if (missing()) {
         <app-page-state kind="not-found" />
       } @else if (shipment.error()) {
-        <app-page-state kind="error" (retry)="shipment.reload()" />
+        <app-page-error [error]="shipment.error()" (retry)="shipment.reload()" />
       } @else if (!shipment.hasValue()) {
         <app-page-state kind="loading" />
       } @else {

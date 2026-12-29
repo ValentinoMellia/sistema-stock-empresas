@@ -4,6 +4,7 @@ import { Component, ViewEncapsulation } from '@angular/core';
  * Dresses a real table. In a phone each row becomes an item of a list, and these classes of the
  * cells say where each one goes: "title" above, "aside" on the right, "number" for quantities.
  * "answer" has a box to write in and takes a whole row. The rest go below the title, one after the other, and "data-label" gives them their name.
+ * "keep" is never split, such as a code or a date, and "free" is text of a person, cut where needed.
  */
 @Component({
   selector: 'table[appDataTable]',
@@ -29,6 +30,26 @@ import { Component, ViewEncapsulation } from '@angular/core';
       }
       .number {
         text-align: right;
+      }
+      /* Whatever a person wrote, also a word with no end, stays inside the page. */
+      td.title,
+      td.free {
+        overflow-wrap: anywhere;
+      }
+      /* A price, a quantity, a code or a date is read as one piece. */
+      td.number,
+      td.keep {
+        white-space: nowrap;
+      }
+    }
+
+    /* A tablet, with the menu beside: every column gives up some air so that they all fit. */
+    @media screen and (min-width: 768px) and (max-width: 999px) {
+      table[appDataTable] {
+        th,
+        td {
+          padding: 0 3px;
+        }
       }
     }
 
@@ -59,6 +80,10 @@ import { Component, ViewEncapsulation } from '@angular/core';
           border: 0;
           color: var(--muted);
           font-size: 0.8125rem;
+        }
+        /* Only here: in a wide table it would squeeze the other columns and cut their words. */
+        td:not(.number) {
+          overflow-wrap: anywhere;
         }
         td[data-label]::before {
           content: attr(data-label) '\\00a0';

@@ -15,7 +15,7 @@ import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
 import { Field } from '../ui/field';
 import { focusLater } from '../ui/focus-later';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { Option, Select } from '../ui/select';
 import { TakeFocus } from '../ui/take-focus';
 import { REASONS, Shipment, ShipmentLine } from './shipment.model';
@@ -47,6 +47,7 @@ interface Row {
     DataTable,
     DecimalPipe,
     Field,
+    PageError,
     PageState,
     RouterLink,
     Select,
@@ -76,6 +77,7 @@ export class CountShipment {
    */
   private readonly problems = signal<Record<number, string>>({});
 
+  private changed = false;
   private readonly counts = signal<Record<number, string>>({});
   private readonly reasons = signal<Record<number, string>>({});
   private readonly fields = viewChildren(Field);
@@ -165,12 +167,14 @@ export class CountShipment {
   protected outdated(warning: string): void {
     this.warning.set(warning);
     this.step.set('count');
-    this.shipment.reload();
+    // It is read again when the dialog is gone.
+    this.changed = true;
   }
 
   protected close(uncertain: boolean): void {
     this.asking.set(false);
-    if (uncertain) {
+    if (this.changed || uncertain) {
+      this.changed = false;
       this.shipment.reload();
     }
   }

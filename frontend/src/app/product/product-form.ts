@@ -32,7 +32,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
-import { PageState } from '../ui/page-state';
+import { PageError, PageState } from '../ui/page-state';
 import { barcodeProblem } from './barcode';
 import { priceProblem } from './price';
 import { Product } from './product.model';
@@ -51,7 +51,18 @@ const toForm = (product?: Product) => ({
 /** Creates a product, or edits the one of the address. */
 @Component({
   selector: 'app-product-form',
-  imports: [ActionBar, Back, Banner, Button, Field, FormField, FormRoot, PageState, RouterLink],
+  imports: [
+    ActionBar,
+    Back,
+    Banner,
+    Button,
+    Field,
+    FormField,
+    FormRoot,
+    PageError,
+    PageState,
+    RouterLink,
+  ],
   templateUrl: './product-form.html',
   styleUrl: './product-form.css',
 })

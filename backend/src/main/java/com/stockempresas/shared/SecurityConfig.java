@@ -1,6 +1,9 @@
 package com.stockempresas.shared;
 
+import java.time.Clock;
+
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -13,6 +16,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.firewall.RequestRejectedHandler;
@@ -25,15 +29,20 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
+@EnableConfigurationProperties(RateLimitProperties.class)
 class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, CsrfTokenRepository csrfTokens,
-			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
+			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, Clock clock,
+			RateLimitProperties rateLimits) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
-				.requestMatchers(HttpMethod.POST, "/api/v1/session", "/api/v1/registrations",
-						"/api/v1/email-confirmations", "/api/v1/email-confirmations/resend").permitAll()
+				// A new public operation also goes in RateLimitFilter, to limit it by address.
+				.requestMatchers(HttpMethod.POST, "/api/v1/session", "/api/v1/session/code",
+						"/api/v1/session/code/resend", "/api/v1/registrations",
+						"/api/v1/email-confirmations", "/api/v1/email-confirmations/resend",
+						"/api/v1/invitations/check", "/api/v1/invitations/accept").permitAll()
 				.anyRequest().authenticated())
 			.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
 			.exceptionHandling(errors -> errors
@@ -42,6 +51,8 @@ class SecurityConfig {
 			// Saving the rejected request to replay it after sign in would create a session.
 			.requestCache(AbstractHttpConfigurer::disable)
 			.logout(AbstractHttpConfigurer::disable)
+			// Here it is already known who asks. Not a bean: Spring Boot would also register it outside the chain.
+			.addFilterAfter(new RateLimitFilter(clock, rateLimits, resolver), AnonymousAuthenticationFilter.class)
 			.build();
 	}
 

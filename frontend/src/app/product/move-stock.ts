@@ -6,7 +6,6 @@ import {
   TreeValidationResult,
   form,
   maxLength,
-  required,
   validate,
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
@@ -81,9 +80,8 @@ export class MoveStock extends ProductDialog {
   protected readonly moveForm = form(
     signal({ quantity: '', reason: '' }),
     (move) => {
-      required(move.quantity, { message: 'Escribí cuántas.' });
       validate(move.quantity, ({ value }) => {
-        const message = value().trim() && this.problem(wholeNumber(value()));
+        const message = value().trim() ? this.problem(wholeNumber(value())) : 'Escribí cuántas.';
         return message ? { kind: 'quantity', message } : undefined;
       });
       maxLength(move.reason, 500, { message: 'Puede tener hasta 500 caracteres.' });
