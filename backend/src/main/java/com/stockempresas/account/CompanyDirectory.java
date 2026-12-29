@@ -19,7 +19,7 @@ import com.stockempresas.account.CompanySummaryRepository.SummaryRow;
 public class CompanyDirectory {
 
 	/** What another module shows of a company. */
-	public record CompanySummary(String name, CompanyType type, boolean sellsToCompanies) {
+	public record CompanySummary(String name, CompanyType type, boolean sellsToCompanies, boolean suspended) {
 	}
 
 	private final CompanySummaryRepository companies;
@@ -35,7 +35,8 @@ public class CompanyDirectory {
 			return Map.of();
 		}
 		return companies.findSummaries(ids).stream().collect(Collectors.toMap(SummaryRow::getId,
-				row -> new CompanySummary(row.getName(), row.getType(), row.getSellsToCompanies())));
+				row -> new CompanySummary(row.getName(), row.getType(), row.getSellsToCompanies(),
+						row.getSuspended())));
 	}
 
 	/**

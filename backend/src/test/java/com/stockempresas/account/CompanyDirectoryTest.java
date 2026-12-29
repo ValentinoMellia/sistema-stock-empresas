@@ -33,8 +33,8 @@ class CompanyDirectoryTest extends AbstractApiTest {
 				""", kiosk);
 
 		assertThat(directory.summariesOf(List.of(companyId, kiosk))).isEqualTo(Map.of(
-				companyId, new CompanySummary("Distribuidora de prueba", CompanyType.DISTRIBUTOR, true),
-				kiosk, new CompanySummary("Kiosco Norte", CompanyType.RETAILER, false)));
+				companyId, new CompanySummary("Distribuidora de prueba", CompanyType.DISTRIBUTOR, true, false),
+				kiosk, new CompanySummary("Kiosco Norte", CompanyType.RETAILER, false, true)));
 	}
 
 	@Test

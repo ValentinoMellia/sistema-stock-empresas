@@ -56,6 +56,22 @@ class CatalogChange {
 		this.createdAt = createdAt;
 	}
 
+	Long id() {
+		return id;
+	}
+
+	Long companyId() {
+		return companyId;
+	}
+
+	CatalogChangeType type() {
+		return type;
+	}
+
+	String name() {
+		return name;
+	}
+
 	BigDecimal oldPrice() {
 		return oldPrice;
 	}

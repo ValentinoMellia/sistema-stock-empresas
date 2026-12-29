@@ -47,6 +47,19 @@ abstract class AbstractNetworkTest extends AbstractApiTest {
 		});
 	}
 
+	/** For the second request of overlapping: it starts once the first one is already waiting. */
+	Supplier<Answer> afterALockWait(Supplier<Answer> request) {
+		return () -> {
+			long limit = System.nanoTime() + 20_000_000_000L;
+			while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+					Integer.class) == 0) {
+				assertThat(System.nanoTime()).isLessThan(limit);
+				Thread.onSpinWait();
+			}
+			return request.get();
+		};
+	}
+
 	Long insertNetwork(Long company) {
 		return jdbc.queryForObject("INSERT INTO network (company_id, name) VALUES (?, 'Avisos') RETURNING id",
 				Long.class, company);
