@@ -1,8 +1,9 @@
-import { openScreen, pageOf } from '../../testing/screen';
+import { CREATED, openScreen, pageOf } from '../../testing/screen';
 import { SHIPMENT_ROUTES } from './shipment.routes';
 
 const ROUTES = [{ path: 'shipments', children: SHIPMENT_ROUTES }];
 const KIOSK = { id: 2, name: 'Kiosco La Esquina', type: 'RETAILER' };
+const GROCERY = { id: 3, name: 'Almacén Don Pepe', type: 'RETAILER' };
 
 const product = (id: number, available = 2_000_000) => ({
   ...{ id, code: `P-${id}`, name: `Producto ${id}`, barcode: null, price: 100 },
@@ -97,6 +98,31 @@ describe('A shipment without a purchase', () => {
     expect(element().querySelector('td.answer')?.textContent ?? '').toContain(
       'Solo hay 5 unidades.',
     );
+  });
+
+  it('lets another company be chosen when the chosen one is gone', async () => {
+    const { review, send, choose, dialog, element, text, box, stable } = await openNewShipment([
+      product(1),
+    ]);
+    await review('7');
+
+    (await send()).flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+    await stable();
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(text()).toContain('Esa empresa ya no está disponible. Elegí otra.');
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
+    expect(element().querySelector('.destination')).toBeNull();
+    expect(box('Cantidad de Producto 1').value).toBe('7');
+
+    await choose(GROCERY);
+    await review('7');
+    const request = await send();
+    expect(request.request.body).toEqual({
+      destinationId: GROCERY.id,
+      lines: [{ productId: 1, quantity: 7 }],
+    });
+    request.flush({ id: 57 }, CREATED);
   });
 
   it('tries again with the same key after a lost answer', async () => {

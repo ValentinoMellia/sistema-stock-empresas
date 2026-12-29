@@ -4,7 +4,7 @@ import { Component, computed, inject, input, signal, viewChild } from '@angular/
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, firstValueFrom } from 'rxjs';
-import { Shortage, shortagesOf } from '../core/api-error.model';
+import { Shortage, apiErrorOf, shortagesOf } from '../core/api-error.model';
 import { Basket, Problem } from '../core/basket';
 import { Company, companyType } from '../core/company';
 import { moneyText, unitsText } from '../core/formats';
@@ -120,6 +120,7 @@ export class NewShipment {
   private readonly key = new RequestKey();
   private created?: number;
   private shortages: Shortage[] = [];
+  private gone = false;
   private readonly focusAfterRender = focusLater();
   private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
@@ -176,6 +177,12 @@ export class NewShipment {
       );
       this.created = created.id;
     } catch (error) {
+      if (apiErrorOf(error)?.code === 'NOT_FOUND') {
+        // The company is gone, so nothing was sent. The dialog closes as if it had finished:
+        // its message for this code is for other screens.
+        this.gone = true;
+        return;
+      }
       // The dialog only passes on the words of the error: what is left is kept here.
       this.shortages = shortagesOf(error);
       throw error;
@@ -199,7 +206,12 @@ export class NewShipment {
 
   protected close(uncertain: boolean): void {
     this.asking.set(false);
-    if (uncertain) {
+    if (this.gone) {
+      // Only now: the dialog names the company until it is closed.
+      this.gone = false;
+      this.changeCompany();
+      this.complain({ text: 'Esa empresa ya no está disponible. Elegí otra.' });
+    } else if (uncertain) {
       this.products.reload();
       this.complain({
         text: 'No sabemos si el envío salió. Fijate en Envíos antes de mandarlo de nuevo.',
@@ -213,6 +225,9 @@ export class NewShipment {
   }
 
   protected dispatched(): void {
+    if (this.gone) {
+      return;
+    }
     this.router.navigate(['/shipments', this.created], {
       info: {
         notice: `Despachaste ${unitsText(this.basket.units())}. Ya se descontó de tu stock.`,
