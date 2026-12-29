@@ -3,6 +3,7 @@ package com.stockempresas.shared;
 import java.time.Clock;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,15 +36,22 @@ class SecurityConfig {
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, CsrfTokenRepository csrfTokens,
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, Clock clock,
-			RateLimitProperties rateLimits) throws Exception {
+			RateLimitProperties rateLimits, @Value("${springdoc.api-docs.enabled}") boolean apiDocs) throws Exception {
 		return http
-			.authorizeHttpRequests(requests -> requests
-				// A new public operation also goes in RateLimitFilter, to limit it by address.
-				.requestMatchers(HttpMethod.POST, "/api/v1/session", "/api/v1/session/code",
-						"/api/v1/session/code/resend", "/api/v1/registrations",
-						"/api/v1/email-confirmations", "/api/v1/email-confirmations/resend",
-						"/api/v1/invitations/check", "/api/v1/invitations/accept").permitAll()
-				.anyRequest().authenticated())
+			.authorizeHttpRequests(requests -> {
+				// Off, these addresses are as closed as any other.
+				if (apiDocs) {
+					requests.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/swagger-config",
+							"/swagger-ui.html", "/swagger-ui/**").permitAll();
+				}
+				requests
+					// A new public operation also goes in RateLimitFilter, to limit it by address.
+					.requestMatchers(HttpMethod.POST, "/api/v1/session", "/api/v1/session/code",
+							"/api/v1/session/code/resend", "/api/v1/registrations",
+							"/api/v1/email-confirmations", "/api/v1/email-confirmations/resend",
+							"/api/v1/invitations/check", "/api/v1/invitations/accept").permitAll()
+					.anyRequest().authenticated();
+			})
 			.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
 			.exceptionHandling(errors -> errors
 				.authenticationEntryPoint((request, response, ex) -> resolver.resolveException(request, response, null, ex))
