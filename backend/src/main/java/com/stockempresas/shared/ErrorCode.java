@@ -17,6 +17,7 @@ public enum ErrorCode {
 	INVALID_CSRF(HttpStatus.FORBIDDEN, "Actualizá la página."),
 	NOT_FOUND(HttpStatus.NOT_FOUND, "No lo encontramos."),
 	VERSION_CONFLICT(HttpStatus.CONFLICT, "Otra persona lo modificó. Mirá cómo quedó."),
+	NETWORK_EXISTS(HttpStatus.CONFLICT, "Tu empresa ya tiene una red."),
 	CODE_TAKEN(HttpStatus.CONFLICT, "Ya tenés un producto con ese código."),
 	BARCODE_TAKEN(HttpStatus.CONFLICT, "Ya tenés un producto con ese código de barras."),
 	NOT_ENOUGH_STOCK(HttpStatus.CONFLICT, "No alcanza el stock disponible."),

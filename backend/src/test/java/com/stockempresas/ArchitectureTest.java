@@ -22,4 +22,9 @@ class ArchitectureTest {
 		.should().dependOnClassesThat(Predicates.resideInAPackage("com.stockempresas..")
 			.and(Predicates.resideOutsideOfPackage("com.stockempresas.shared..")));
 
+	/** The notices are the end of the chain: the network calls account, and no module calls it. */
+	@ArchTest
+	static final ArchRule noModuleCallsTheNetwork = noClasses().that().resideOutsideOfPackage("com.stockempresas.network..")
+		.should().dependOnClassesThat().resideInAPackage("com.stockempresas.network..");
+
 }

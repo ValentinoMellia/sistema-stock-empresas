@@ -1,0 +1,37 @@
+package com.stockempresas.network;
+
+import jakarta.validation.Valid;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.stockempresas.account.SignedInUser;
+
+@RestController
+@RequestMapping("/api/v1/network")
+class NetworkController {
+
+	private final NetworkService networks;
+
+	NetworkController(NetworkService networks) {
+		this.networks = networks;
+	}
+
+	@GetMapping
+	NetworkResponse find(@AuthenticationPrincipal SignedInUser user) {
+		return NetworkResponse.of(networks.find(user));
+	}
+
+	@PostMapping
+	@ResponseStatus(HttpStatus.CREATED)
+	NetworkResponse create(@AuthenticationPrincipal SignedInUser user, @Valid @RequestBody CreateNetworkRequest request) {
+		return NetworkResponse.of(networks.create(user, request));
+	}
+
+}
