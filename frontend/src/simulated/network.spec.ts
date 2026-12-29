@@ -41,6 +41,7 @@ describe('simulatedApi: network', () => {
   const news = async (params?: Record<string, number>) =>
     (await ask<News>('GET', '/news', undefined, params)).content;
   const products = async () => (await news()).map(({ product }) => product);
+  const markAllSeen = () => ask('PUT', '/news/seen', { lastSeenId: 999_999 });
   const suspend = async (companyId: number) => {
     await signIn('plataforma@example.com');
     await ask('POST', `/platform/companies/${companyId}/suspend`, { reason: 'A test' });
@@ -87,7 +88,19 @@ describe('simulatedApi: network', () => {
     expect(await products()).toContain('Gaseosa cola 2,25 L');
   });
 
-  it('hides the news of a supplier that stopped selling', async () => {
+  it('does not mark as seen the news of a supplier that is suspended', async () => {
+    await suspend(1);
+    await signIn('admin@kiosco.example');
+    await markAllSeen();
+
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/1/reactivate');
+    await signIn('admin@kiosco.example');
+
+    expect((await news())[0]).toMatchObject({ product: 'Gaseosa cola 2,25 L', isNew: true });
+  });
+
+  it('hides the news of a supplier that stopped selling, and does not mark them', async () => {
     const settings = (sellsToCompanies: boolean) =>
       ask('PUT', '/company/settings', { type: 'RETAILER', sellsToCompanies, delivers: false });
     await signIn('admin@almacen.example');
@@ -111,11 +124,18 @@ describe('simulatedApi: network', () => {
     await signIn('admin@kiosco.example');
 
     expect(await products()).not.toContain('Pan casero');
+
+    await markAllSeen();
+    await signIn('admin@almacen.example');
+    await settings(true);
+    await signIn('admin@kiosco.example');
+    expect((await news())[0]).toMatchObject({ product: 'Pan casero', isNew: true });
   });
 
   it('does not mark as seen what did not happen yet', async () => {
     await signIn('admin@kiosco.example');
-    await ask('PUT', '/news/seen', { lastSeenId: 999_999 });
+    await markAllSeen();
+    expect((await news()).some(({ isNew }) => isNew)).toBe(false);
 
     await signIn('admin@distribuidora.example');
     const { version } = await ask<{ version: number }>('GET', '/products/10');

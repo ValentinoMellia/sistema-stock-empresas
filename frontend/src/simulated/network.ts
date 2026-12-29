@@ -30,6 +30,19 @@ function memberRow(data: Data, { companyId, status }: Member) {
 /** The last change that there is, from anybody. */
 const lastChange = (data: Data) => Math.max(0, ...data.changes.map(({ id }) => id));
 
+/**
+ * The networks of this company whose news are shown today, each with its supplier: the ones it
+ * joined, of who sells and is not suspended. The same rule as the catalog.
+ */
+const shownTo = (data: Data, company: Company) =>
+  data.members
+    .filter(({ companyId, status }) => companyId === company.id && status === 'ACTIVE')
+    .map((member) => {
+      const { companyId } = data.networks.find(({ id }) => id === member.networkId)!;
+      return { member, supplier: companyOf(data, companyId) };
+    })
+    .filter(({ supplier }) => supplier.sells && !supplier.suspended);
+
 /** Changes a membership of this company, if it is as expected. */
 const answer = (end: string, before: Member['status'], after: Member['status']): Operation => ({
   method: 'POST',
@@ -172,31 +185,25 @@ export const NETWORK: Operation[] = [
     path: '/news',
     roles: TEAM,
     run: ({ data, company, params }) => {
-      const joined = data.members.filter(
-        ({ companyId, status }) => companyId === company.id && status === 'ACTIVE',
-      );
       const only = params.get('networkId');
-      const asked = only ? joined.filter(({ networkId }) => networkId === Number(only)) : joined;
-      if (only && !asked.length) {
+      // Of a network it is in, even if today nothing of it is shown.
+      const joined = data.members.some(
+        ({ networkId, companyId, status }) =>
+          networkId === Number(only) && companyId === company.id && status === 'ACTIVE',
+      );
+      if (only && !joined) {
         throw new Refusal(404, 'NOT_FOUND');
       }
-      const rows = asked
-        .flatMap(({ networkId, lastSeenId }) => {
-          const supplier = companyOf(
-            data,
-            data.networks.find(({ id }) => id === networkId)!.companyId,
-          );
-          // The same rule as its catalog.
-          if (supplier.suspended || !supplier.sells) {
-            return [];
-          }
-          return data.changes
+      const rows = shownTo(data, company)
+        .filter(({ member }) => !only || member.networkId === Number(only))
+        .flatMap(({ member: { lastSeenId }, supplier }) =>
+          data.changes
             .filter(({ companyId }) => companyId === supplier.id)
             .map(({ id, type, product, oldPrice, newPrice, createdAt }) => ({
               ...{ id, type, product, company: supplier.name, oldPrice, newPrice, createdAt },
               isNew: id > lastSeenId,
-            }));
-        })
+            })),
+        )
         .sort((a, b) => b.id - a.id);
       return pageOf(rows, params);
     },
@@ -208,9 +215,10 @@ export const NETWORK: Operation[] = [
     run: ({ data, company, body }) => {
       // A huge number would hide what did not happen yet.
       const seen = Math.min(body.lastSeenId, lastChange(data));
-      data.members
-        .filter(({ companyId }) => companyId === company.id)
-        .forEach((member) => (member.lastSeenId = Math.max(member.lastSeenId, seen)));
+      // What is not shown today stays as it was: if it comes back, it is still new.
+      shownTo(data, company).forEach(
+        ({ member }) => (member.lastSeenId = Math.max(member.lastSeenId, seen)),
+      );
       return new Answer(204);
     },
   },
