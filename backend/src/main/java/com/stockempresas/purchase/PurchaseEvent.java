@@ -26,7 +26,7 @@ class PurchaseEvent {
 
 	private Long userId;
 
-	/** Null for the steps that do not ask for one. */
+	/** Null for the steps that do not ask for one, and when it is optional and nobody wrote it. */
 	private String reason;
 
 	private Instant createdAt;
@@ -41,7 +41,7 @@ class PurchaseEvent {
 		this.createdAt = createdAt;
 	}
 
-	/** For the steps that say why. */
+	/** For the steps that say why, or can. */
 	PurchaseEvent(Long purchaseId, PurchaseEventType type, Long userId, String reason, Instant createdAt) {
 		this(purchaseId, type, userId, createdAt);
 		this.reason = reason;

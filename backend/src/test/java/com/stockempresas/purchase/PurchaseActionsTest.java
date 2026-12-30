@@ -20,7 +20,8 @@ class PurchaseActionsTest extends AbstractAnswerTest {
 		String reason = "{\"version\":0,\"reason\":\"" + REASON + "\"}";
 		var bodies = Map.of("accept", version(0), "reject", reason, "adjust",
 				"{\"version\":0,\"lines\":[{\"productId\":" + soda + ",\"quantity\":1}]}", "confirm-adjustment", version(0),
-				"cancel", reason, "dispatch", version(0));
+				"cancel", reason, "dispatch", version(0), "hold", version(0), "lines",
+				"{\"version\":0,\"lines\":[" + line(soda, 2, "1500.00") + "]}");
 
 		for (Browser person : List.of(browser, pedro)) {
 			for (var action : bodies.entrySet()) {
@@ -34,8 +35,8 @@ class PurchaseActionsTest extends AbstractAnswerTest {
 				String before = stored();
 
 				// Only the dispatch reads the key.
-				var answer = person.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
-						PURCHASES + "/" + id + "/" + action.getKey(), action.getValue());
+				var answer = person.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(),
+						"lines".equals(action.getKey()) ? "PUT" : "POST", PURCHASES + "/" + id + "/" + action.getKey(), action.getValue());
 
 				if (offered.contains(action.getKey())) {
 					assertThat(answer.status()).isEqualTo("dispatch".equals(action.getKey()) ? 201 : 200);

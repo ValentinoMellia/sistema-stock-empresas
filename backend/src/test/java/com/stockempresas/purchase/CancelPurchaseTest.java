@@ -295,15 +295,14 @@ class CancelPurchaseTest extends AbstractAnswerTest {
 					"{\"version\":0,\"lines\":[{\"productId\":%d,\"quantity\":6},{\"productId\":%d,\"quantity\":0}]}"
 						.formatted(soda, chips));
 			case ACCEPTED -> accept(0);
+			case ON_HOLD -> act(browser, purchase, "hold", version(reach(PurchaseStatus.ACCEPTED)));
 			default -> null;
 		};
 		if (answer == null) {
-			// There is no action yet that puts it on hold.
-			jdbc.update("UPDATE purchase SET status = ? WHERE id = ?", status.name(), purchase);
 			return 0;
 		}
 		assertThat(answer.status()).isEqualTo(200);
-		return 1;
+		return (int) answer.body().get("version");
 	}
 
 	private Answer cancel(Browser person, int version, String reason) {
