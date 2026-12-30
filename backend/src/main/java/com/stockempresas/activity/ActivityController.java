@@ -29,12 +29,14 @@ class ActivityController {
 
 	@Operation(summary = "Ver la actividad",
 			description = "Lo hecho en los envíos y pedidos de mi empresa, y en el stock y los precios de mis productos, "
-				+ "del más nuevo al más viejo. De lo que hizo la otra empresa va su nombre, no el de la persona. "
+				+ "del más nuevo al más viejo. Se filtra por persona, tipo y fechas (from y to, en UTC, con los dos "
+				+ "extremos): sin fechas, los últimos 7 días; como mucho, 90. De lo que hizo la otra empresa va su nombre, no el de la persona. "
 				+ "Quién puede: supervisor o administrador.")
 	@FixedOrder
 	@GetMapping
-	PagedModel<ActivityResponse> list(@AuthenticationPrincipal SignedInUser user, @Valid PageQuery page) {
-		return new PagedModel<>(activity.list(user, page));
+	PagedModel<ActivityResponse> list(@AuthenticationPrincipal SignedInUser user, @Valid ActivityFilter filter,
+			@Valid PageQuery page) {
+		return new PagedModel<>(activity.list(user, filter, page));
 	}
 
 }

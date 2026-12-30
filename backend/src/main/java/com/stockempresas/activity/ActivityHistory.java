@@ -17,7 +17,8 @@ import org.springframework.stereotype.Repository;
  * The query that joins the four histories. It is SQL because JPA cannot express a union of different tables, and
  * the text is fixed: what comes from outside goes only in parameters.
  *
- * <p>Each part filters by the company on its own, so it can use the index of its table. Shipments and purchases
+ * <p>Each part filters by the company and the dates on its own, so it can use the index of its table. The type
+ * turns a whole part off. Shipments and purchases
  * belong to both companies; movements and price changes, to the company of the product. The dispatch of a
  * purchase is left out: the shipment keeps it too.
  *
@@ -38,24 +39,30 @@ class ActivityHistory {
 					CAST(NULL AS numeric) AS old_price, CAST(NULL AS numeric) AS new_price, e.reason, e.created_at,
 					e.user_id
 				FROM shipment s JOIN shipment_event e ON e.shipment_id = s.id
-				WHERE (s.origin_id = :company OR s.destination_id = :company)
+				WHERE (s.origin_id = :company OR s.destination_id = :company) AND :shipments
+					AND e.created_at BETWEEN :from AND :to AND (:anyUser OR e.user_id = :userId)
 				UNION ALL
 				SELECT 'PURCHASE', e.id, e.type, e.purchase_id, NULL, NULL, NULL, NULL, e.reason, e.created_at, e.user_id
 				FROM purchase p JOIN purchase_event e ON e.purchase_id = p.id
-				WHERE (p.buyer_id = :company OR p.supplier_id = :company) AND e.type <> 'DISPATCHED'
+				WHERE (p.buyer_id = :company OR p.supplier_id = :company) AND e.type <> 'DISPATCHED' AND :purchases
+					AND e.created_at BETWEEN :from AND :to AND (:anyUser OR e.user_id = :userId)
 				UNION ALL
 				SELECT 'MOVEMENT', m.id, m.type, m.product_id, p.name, m.quantity, NULL, NULL, m.reason, m.created_at,
 					m.user_id
 				FROM stock_movement m JOIN product p ON p.id = m.product_id
-				WHERE m.company_id = :company
+				WHERE m.company_id = :company AND :movements
+					AND m.created_at BETWEEN :from AND :to AND (:anyUser OR m.user_id = :userId)
 				UNION ALL
 				SELECT 'PRICE', g.id, g.type, g.product_id, g.name, NULL, g.old_price, g.new_price, NULL, g.created_at,
 					g.user_id
 				FROM catalog_change g
-				WHERE g.company_id = :company AND g.type = 'PRICE'
+				WHERE g.company_id = :company AND g.type = 'PRICE' AND :prices
+					AND g.created_at BETWEEN :from AND :to AND (:anyUser OR g.user_id = :userId)
 			) AS h
 			JOIN app_user u ON u.id = h.user_id
 			JOIN company c ON c.id = u.company_id
+			-- A person of another company gives an empty list, as one who does not exist.
+			WHERE (:anyUser OR u.company_id = :company)
 			""";
 
 	/** The id repeats between the histories, so the type goes before it: no row can change page. */
@@ -69,18 +76,28 @@ class ActivityHistory {
 
 	/** One query for the page and one for the total, however many rows there are. */
 	@SuppressWarnings("unchecked")
-	Page<ActivityResponse> find(Long companyId, PageRequest page) {
+	Page<ActivityResponse> find(Long companyId, ActivityFilter filter, PageRequest page) {
 		Query rows = entityManager.createNativeQuery(LISTED + NEWEST_FIRST, Tuple.class)
 			.setFirstResult((int) page.getOffset())
 			.setMaxResults(page.getPageSize());
 		Query total = entityManager.createNativeQuery("SELECT count(*) FROM (" + LISTED + ") AS listed", Long.class);
-		List<Tuple> found = filtered(rows, companyId).getResultList();
+		List<Tuple> found = filtered(rows, companyId, filter).getResultList();
 		return new PageImpl<>(found.stream().map(ActivityHistory::response).toList(), page,
-				(Long) filtered(total, companyId).getSingleResult());
+				(Long) filtered(total, companyId, filter).getSingleResult());
 	}
 
-	private Query filtered(Query query, Long companyId) {
-		return query.setParameter("company", companyId);
+	/** Never a null parameter: PostgreSQL could not tell its type. Without a person, the id is not looked at. */
+	private Query filtered(Query query, Long companyId, ActivityFilter filter) {
+		ActivityType type = filter.type();
+		return query.setParameter("company", companyId)
+			.setParameter("from", filter.from())
+			.setParameter("to", filter.to())
+			.setParameter("anyUser", filter.userId() == null)
+			.setParameter("userId", filter.userId() == null ? 0L : filter.userId())
+			.setParameter("shipments", type == null || type == ActivityType.SHIPMENT)
+			.setParameter("purchases", type == null || type == ActivityType.PURCHASE)
+			.setParameter("movements", type == null || type == ActivityType.MOVEMENT)
+			.setParameter("prices", type == null || type == ActivityType.PRICE);
 	}
 
 	private static ActivityResponse response(Tuple row) {

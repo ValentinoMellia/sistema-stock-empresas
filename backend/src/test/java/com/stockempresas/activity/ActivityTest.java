@@ -1,21 +1,27 @@
 package com.stockempresas.activity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManagerFactory;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.stockempresas.AbstractApiTest;
@@ -70,8 +76,8 @@ class ActivityTest extends AbstractApiTest {
 		// The other side of the shipment and of the purchase sees them too, but not the products.
 		assertThat(content(pedro.get("/api/v1/activity"))).extracting(row -> row.get("type"), row -> row.get("user"),
 				row -> row.get("otherCompany"))
-			.containsExactly(org.assertj.core.groups.Tuple.tuple("PURCHASE", "Pedro Prueba", null),
-					org.assertj.core.groups.Tuple.tuple("SHIPMENT", "Pedro Prueba", null));
+			.containsExactly(tuple("PURCHASE", "Pedro Prueba", null),
+					tuple("SHIPMENT", "Pedro Prueba", null));
 	}
 
 	// The screen shows "Salió" once: the purchase also keeps the dispatch, as the shipment does.
@@ -192,6 +198,87 @@ class ActivityTest extends AbstractApiTest {
 		assertThat(browser.get("/api/v1/activity").status()).isEqualTo(200);
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', value = { "?type=SHIPMENT; SHIPMENT SHIPMENT", "?type=PURCHASE; PURCHASE",
+			"?type=MOVEMENT; MOVEMENT", "?type=PRICE; PRICE", "?userId={carla}; SHIPMENT MOVEMENT PRICE",
+			"?userId={carla}&type=SHIPMENT; SHIPMENT", "?userId={carla}&type=PURCHASE; ''",
+			// Somebody of the other company, and somebody who does not exist: the same empty list.
+			"?userId={pedro}; ''", "?userId={pedro}&type=SHIPMENT; ''", "?userId=999999; ''",
+			"?userId=&type=&from=&to=; SHIPMENT SHIPMENT PURCHASE MOVEMENT PRICE" })
+	void filtersByPersonAndType(String query, String types) {
+		Long shipment = insertShipment(companyId, kiosk);
+		insertShipmentEvent(shipment, "DISPATCHED", userId, null, at(1));
+		insertShipmentEvent(shipment, "RECEIVED", pedroId, null, at(2));
+		insertPurchaseEvent(insertPurchase(kiosk, companyId), "SENT", pedroId, null, at(3));
+		insertMovement(water, companyId, "INBOUND", 1, null, userId, at(4));
+		insertCatalogChange(water, companyId, "PRICE", "1.00", "2.00", userId, at(5));
+
+		var answer = browser.get("/api/v1/activity" + query.replace("{carla}", "" + userId).replace("{pedro}", "" + pedroId));
+
+		assertThat(content(answer)).extracting(row -> row.get("type"))
+			.containsExactly((Object[]) (types.isEmpty() ? new String[0] : types.split(" ")));
+		assertThat(answer.body().get("page")).asInstanceOf(InstanceOfAssertFactories.MAP)
+			.containsEntry("totalElements", content(answer).size());
+	}
+
+	// Both ends count, in each of the four histories.
+	@ParameterizedTest
+	@ValueSource(strings = { "SHIPMENT", "PURCHASE", "MOVEMENT", "PRICE" })
+	void showsOnlyWhatHappenedBetweenTheTwoDates(String type) {
+		var ids = new HashMap<Integer, Long>();
+		Long shipment = insertShipment(companyId, kiosk);
+		Long purchase = insertPurchase(kiosk, companyId);
+		for (int days = 1; days <= 4; days++) {
+			Instant when = daysAgo(days);
+			ids.put(days, switch (type) {
+				case "SHIPMENT" -> insertShipmentEvent(shipment, "DISPATCHED", userId, null, when);
+				case "PURCHASE" -> insertPurchaseEvent(purchase, "SENT", userId, null, when);
+				case "MOVEMENT" -> insertMovement(water, companyId, "INBOUND", 1, null, userId, when);
+				default -> insertCatalogChange(water, companyId, "PRICE", "1.00", "2.00", userId, when);
+			});
+		}
+
+		assertThat(ids("?from=" + daysAgo(3) + "&to=" + daysAgo(2))).containsExactly(ids.get(2), ids.get(3));
+		// The three filters at once.
+		assertThat(ids("?from=" + daysAgo(3) + "&to=" + daysAgo(2) + "&type=" + type + "&userId=" + userId))
+			.containsExactly(ids.get(2), ids.get(3));
+	}
+
+	@Test
+	void showsTheLastSevenDaysWhenNoDateIsChosen() {
+		Long recent = movement(Duration.ZERO);
+		Long limit = movement(Duration.ofDays(7));
+		Long older = movement(Duration.ofDays(7).plusSeconds(1));
+		Long oldest = movement(Duration.ofDays(20));
+
+		assertThat(ids("")).containsExactly(recent, limit);
+		// With only one date, the other one is today, or seven days before.
+		assertThat(ids("?from=" + daysAgo(30))).containsExactly(recent, limit, older, oldest);
+		assertThat(ids("?to=" + daysAgo(14))).containsExactly(oldest);
+	}
+
+	// The hour is for the change of clocks: 90 days can then last one hour more.
+	@Test
+	void takesUpToNinetyDaysAndOneHour() {
+		Instant ninety = clock.instant().minus(Duration.ofDays(90));
+
+		assertThat(browser.get("/api/v1/activity?from=" + ninety).status()).isEqualTo(200);
+		assertThat(browser.get("/api/v1/activity?from=" + ninety.minus(Duration.ofHours(1))).status()).isEqualTo(200);
+		assertRejected(browser.get("/api/v1/activity?from=" + ninety.minus(Duration.ofHours(1)).minusSeconds(1)),
+				"from");
+		assertRejected(browser.get("/api/v1/activity?from=" + daysAgo(91) + "&to=" + clock.instant()), "from");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "from=2026-02-02T00:00:00Z&to=2026-02-01T00:00:00Z, from", "from=2999-01-01T00:00:00Z, from",
+			"from=yesterday, from", "from=2026-02-01, from", "to=tomorrow, to",
+			// Dates that the database cannot keep.
+			"from=-999999999-01-01T00:00:00Z, from", "to=-999999999-01-01T00:00:00Z, to",
+			"to=%2B999999999-01-01T00:00:00Z, to", "type=SALE, type", "userId=carla, userId" })
+	void rejectsWhatItCannotFilterBy(String query, String field) {
+		assertRejected(browser.get("/api/v1/activity?" + query), field);
+	}
+
 	private long queries(int rows) {
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 		statistics.setStatisticsEnabled(true);
@@ -223,7 +310,7 @@ class ActivityTest extends AbstractApiTest {
 	private Map<String, Object> row(Long id, String type, String action, String user, String otherCompany,
 			Long targetId, String product, Integer quantity, Double oldPrice, Double newPrice, String reason,
 			Instant createdAt) {
-		var row = new java.util.HashMap<String, Object>();
+		var row = new HashMap<String, Object>();
 		row.put("id", id.intValue());
 		row.put("type", type);
 		row.put("action", action);
@@ -237,6 +324,20 @@ class ActivityTest extends AbstractApiTest {
 		row.put("reason", reason);
 		row.put("createdAt", createdAt.toString());
 		return row;
+	}
+
+	private List<Long> ids(String query) {
+		return content(browser.get("/api/v1/activity" + query)).stream()
+			.map(row -> ((Number) row.get("id")).longValue())
+			.toList();
+	}
+
+	private Long movement(Duration ago) {
+		return insertMovement(water, companyId, "INBOUND", 1, null, userId, clock.instant().minus(ago));
+	}
+
+	private Instant daysAgo(int days) {
+		return clock.instant().minus(Duration.ofDays(days));
 	}
 
 	private Instant at(int minutesAgo) {
