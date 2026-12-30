@@ -32,6 +32,10 @@ record PurchaseRequest(@NotNull(message = "Falta el proveedor") Long supplierId,
 		@Size(max = 100, groups = Amount.class, message = "Puede tener hasta 100 productos")
 		List<@NotNull(message = "Falta el producto") @Valid Line> lines) {
 
+	/** What the specification says of "version", the same wherever a purchase carries it. */
+	static final String VERSION = "Cada cambio del pedido la sube. Se manda la que se vio en pantalla: si el pedido ya tiene "
+			+ "otra, VERSION_CONFLICT.";
+
 	/** The check of how many lines there are. */
 	interface Amount {
 	}

@@ -162,6 +162,23 @@ class ApiSpecificationTest extends AbstractApiTest {
 	}
 
 	@Test
+	void saysWhatTheVersionOfAPurchaseIsFor() {
+		var versions = new LinkedHashMap<String, JsonNode>();
+		for (String action : Set.of("accept", "reject", "adjust", "confirm-adjustment", "cancel", "hold", "dispatch")) {
+			var name = "POST /api/v1/purchases/{id}/" + action;
+			versions.put(name, operation(name).at("/requestBody/content/application~1json/schema"));
+		}
+		versions.put("PUT /api/v1/purchases/{id}/lines",
+				operation("PUT /api/v1/purchases/{id}/lines").at("/requestBody/content/application~1json/schema"));
+		versions.put("GET /api/v1/purchases/{id}",
+				operation("GET /api/v1/purchases/{id}").at("/responses/200/content/application~1json/schema"));
+
+		versions.forEach((name, body) -> assertThat(schema(body).at("/properties/version/description").asString(""))
+			.as(name)
+			.contains("VERSION_CONFLICT"));
+	}
+
+	@Test
 	void showsTheTypesThatTheTwoFactorRequestAccepts() {
 		var request = schema(
 				operation("PUT /api/v1/session/two-factor").at("/requestBody/content/application~1json/schema"));
