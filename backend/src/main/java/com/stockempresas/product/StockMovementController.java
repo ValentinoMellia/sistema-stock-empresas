@@ -22,6 +22,7 @@ import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.PageQuery;
 
+/** The changes of stock made by a person. They ask for Idempotency-Key, so a second click does not move it twice. */
 @Tag(name = "Stock", description = "Entradas, salidas, correcciones e historial de un producto.")
 @RestController
 @RequestMapping("/api/v1/products/{id}")

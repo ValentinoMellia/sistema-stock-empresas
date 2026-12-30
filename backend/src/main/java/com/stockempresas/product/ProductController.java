@@ -21,6 +21,7 @@ import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.PageQuery;
 
+/** Only the own products. The stock changes apart, in StockMovementController: each change there writes why. */
 @Tag(name = "Productos", description = "Los productos de mi empresa, con su precio y publicación.")
 @RestController
 @RequestMapping("/api/v1/products")
