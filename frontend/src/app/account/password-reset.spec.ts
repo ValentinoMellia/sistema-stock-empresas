@@ -207,6 +207,43 @@ describe('Choosing the new password', () => {
     server.expectOne(CONFIRMATIONS);
   });
 
+  async function confirm(screen: Awaited<ReturnType<typeof filled>>, status: number, code: string) {
+    screen.press('Cambiar mi contraseña');
+    screen.server.expectOne(CONFIRMATIONS).flush({ code }, { ...TOO_MANY, status });
+    await screen.stable();
+  }
+  const UNKNOWN = 'No sabemos si se llegó a cambiar.';
+
+  it.each([
+    [401, 'INVALID_CODE', UNKNOWN],
+    [503, 'BUSY', 'No pudimos completar la operación.'],
+  ])('keeps the doubt after a lost answer and a %s %s', async (status, code, message) => {
+    const screen = await filled();
+    await confirm(screen, 500, 'UNEXPECTED_ERROR');
+    expect(screen.alert()).toContain(UNKNOWN);
+
+    await confirm(screen, status, code);
+    expect(screen.alert()).toContain(message);
+  });
+
+  it('clears the doubt with another code', async () => {
+    const screen = await filled();
+    await confirm(screen, 500, 'UNEXPECTED_ERROR');
+    screen.press('Pedir otro código');
+    screen.server.expectOne('/api/v1/password-resets').flush(null, ACCEPTED);
+    await screen.stable();
+
+    await confirm(screen, 401, 'INVALID_CODE');
+    expect(screen.alert()).toContain('El código no coincide o venció.');
+  });
+
+  it('says how long to wait to try the change again', async () => {
+    const screen = await filled();
+    await confirm(screen, 429, 'TOO_MANY_REQUESTS');
+
+    expect(screen.alert()).toContain('Probá de nuevo en 14 minutos.');
+  });
+
   it('asks for another code for the mail of the box', async () => {
     const { server, write, press, notice, stable } = await open('/forgot-password/code');
     write('Mail', MAIL);

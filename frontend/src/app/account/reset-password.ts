@@ -3,8 +3,8 @@ import { Component, inject, signal } from '@angular/core';
 import { FormField, FormRoot, TreeValidationResult, form } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { mayBeDone } from '../core/api-error.model';
-import { errorMessage } from '../core/error-messages';
+import { apiErrorOf, mayBeDone } from '../core/api-error.model';
+import { errorMessage, retryMessage } from '../core/error-messages';
 import { serverErrors } from '../core/form-errors';
 import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
@@ -79,6 +79,8 @@ export class ResetPassword {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
 
+  /** An answer was lost: the password may have changed, and the code be used up by us. */
+  private uncertain = false;
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly resending = signal(false);
@@ -113,12 +115,14 @@ export class ResetPassword {
         }),
       );
     } catch (error) {
-      if (mayBeDone(error)) {
+      const lost = mayBeDone(error);
+      if (lost || (this.uncertain && apiErrorOf(error)?.code === 'INVALID_CODE')) {
+        this.uncertain = true;
         this.error.set('No sabemos si se llegó a cambiar. Probá ingresar con la contraseña nueva.');
         return undefined;
       }
       const errors = serverErrors(this.resetForm, error);
-      this.error.set(errors.length ? '' : errorMessage(error));
+      this.error.set(errors.length ? '' : retryMessage(error, this.uncertain));
       return errors;
     }
     // Signing in alone would skip the double check.
@@ -140,6 +144,8 @@ export class ResetPassword {
     this.resending.set(true);
     try {
       await firstValueFrom(this.http.post('/api/v1/password-resets', { email: mail.value() }));
+      // The new code has not been used by anything.
+      this.uncertain = false;
       this.notice.set(
         'Si hay una cuenta con ese mail, te mandamos otro código y el anterior deja de servir.',
       );
