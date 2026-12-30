@@ -1,0 +1,83 @@
+package com.stockempresas.purchase;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.EnumSource.Mode;
+
+import com.stockempresas.shared.BusinessException;
+import com.stockempresas.shared.ErrorCode;
+
+class PurchaseStateTest {
+
+	@Test
+	void answersWhatWasSentOnlyFromTheSideThatSells() {
+		var state = PurchaseStatus.SENT.state();
+
+		state.require(PurchaseAction.ACCEPT);
+		state.require(PurchaseAction.REJECT);
+		state.require(PurchaseAction.ADJUST);
+		assertThat(state.afterAccept()).isEqualTo(PurchaseStatus.ACCEPTED);
+		assertThat(state.afterReject()).isEqualTo(PurchaseStatus.REJECTED);
+		assertThat(state.afterAdjust()).isEqualTo(PurchaseStatus.ADJUSTED);
+		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).containsExactly("accept", "adjust", "reject");
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).isEmpty();
+	}
+
+	@Test
+	void offersNothingToASupplierThatStoppedSelling() {
+		assertThat(PurchaseStatus.SENT.state().actionsFor(PurchaseSide.SOLD, false)).isEmpty();
+	}
+
+	@ParameterizedTest
+	@EnumSource(mode = Mode.EXCLUDE, names = "SENT")
+	void answersNothingElse(PurchaseStatus status) {
+		var state = status.state();
+
+		assertRefused(() -> state.require(PurchaseAction.ACCEPT));
+		assertRefused(state::afterAccept);
+		assertRefused(() -> state.require(PurchaseAction.REJECT));
+		assertRefused(state::afterReject);
+		assertRefused(() -> state.require(PurchaseAction.ADJUST));
+		assertRefused(state::afterAdjust);
+		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).isEmpty();
+	}
+
+	// The buyer does not have to sell to others.
+	@Test
+	void confirmsAnAdjustmentOnlyFromTheSideThatBuys() {
+		var state = PurchaseStatus.ADJUSTED.state();
+
+		state.require(PurchaseAction.CONFIRM_ADJUSTMENT);
+		assertThat(state.afterConfirmAdjustment()).isEqualTo(PurchaseStatus.ACCEPTED);
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, false)).containsExactly("confirm-adjustment");
+		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).isEmpty();
+	}
+
+	@ParameterizedTest
+	@EnumSource(mode = Mode.EXCLUDE, names = "ADJUSTED")
+	void confirmsNothingElse(PurchaseStatus status) {
+		var state = status.state();
+
+		assertRefused(() -> state.require(PurchaseAction.CONFIRM_ADJUSTMENT));
+		assertRefused(state::afterConfirmAdjustment);
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).isEmpty();
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	void hasUnitsReservedOnlyBetweenTheAnswerAndTheDispatch(PurchaseStatus status) {
+		assertThat(status.state().reserves())
+			.isEqualTo(status == PurchaseStatus.ADJUSTED || status == PurchaseStatus.ACCEPTED);
+	}
+
+	private void assertRefused(ThrowingCallable action) {
+		assertThatThrownBy(action).isInstanceOfSatisfying(BusinessException.class,
+				refused -> assertThat(refused.code()).isEqualTo(ErrorCode.INVALID_STATUS));
+	}
+
+}

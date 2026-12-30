@@ -116,6 +116,15 @@ class Product {
 		stock -= quantity;
 	}
 
+	/** Keeps units apart for a purchase: they are still here, and nobody else can take them. */
+	void reserve(int quantity) {
+		if (quantity > available()) {
+			throw new BusinessException(ErrorCode.NOT_ENOUGH_STOCK, ErrorCode.NOT_ENOUGH_STOCK.detail(),
+					StockShortage.of(this, quantity));
+		}
+		reserved += quantity;
+	}
+
 	/** What a person counted takes the place of the stock. Returns the difference, negative if units were missing. */
 	int correctTo(int newStock) {
 		if (newStock < reserved) {

@@ -25,10 +25,13 @@ class PurchaseController {
 
 	private final PurchaseSending purchases;
 
+	private final PurchaseService service;
+
 	private final PurchaseQueryService queries;
 
-	PurchaseController(PurchaseSending purchases, PurchaseQueryService queries) {
+	PurchaseController(PurchaseSending purchases, PurchaseService service, PurchaseQueryService queries) {
 		this.purchases = purchases;
+		this.service = service;
 		this.queries = queries;
 	}
 
@@ -48,6 +51,35 @@ class PurchaseController {
 	PurchaseDetail send(@AuthenticationPrincipal SignedInUser user, @RequestHeader(IdempotencyKey.HEADER) String key,
 			@Validated(PurchaseRequest.InOrder.class) @RequestBody PurchaseRequest request) {
 		return purchases.send(user, request.key(key, user.id()), request);
+	}
+
+	/** Answers with the purchase read again, once everything is confirmed. The other answers do the same. */
+	@PostMapping("/{id}/accept")
+	PurchaseDetail accept(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody SeenVersionRequest request) {
+		service.accept(user, id, request);
+		return queries.find(user, id);
+	}
+
+	@PostMapping("/{id}/reject")
+	PurchaseDetail reject(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody RejectRequest request) {
+		service.reject(user, id, request);
+		return queries.find(user, id);
+	}
+
+	@PostMapping("/{id}/adjust")
+	PurchaseDetail adjust(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Validated(PurchaseRequest.InOrder.class) @RequestBody AdjustRequest request) {
+		service.adjust(user, id, request);
+		return queries.find(user, id);
+	}
+
+	@PostMapping("/{id}/confirm-adjustment")
+	PurchaseDetail confirmAdjustment(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody SeenVersionRequest request) {
+		service.confirmAdjustment(user, id, request);
+		return queries.find(user, id);
 	}
 
 }

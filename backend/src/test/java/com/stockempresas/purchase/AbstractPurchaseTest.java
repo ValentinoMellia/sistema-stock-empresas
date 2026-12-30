@@ -88,6 +88,15 @@ abstract class AbstractPurchaseTest extends AbstractApiTest {
 			.containsExactly(expected.split(","));
 	}
 
+	/** Whatever was done, what is reserved is what was accepted in the purchases that did not leave yet. */
+	protected void assertReservedIsWhatWasAccepted() {
+		assertThat(rows("""
+				SELECT concat_ws('|', code, reserved, accepted) FROM (SELECT code, reserved,
+				(SELECT coalesce(sum(accepted_quantity), 0) FROM purchase_line JOIN purchase ON purchase.id = purchase_id
+				WHERE product_id = product.id AND status IN ('ADJUSTED', 'ACCEPTED')) AS accepted FROM product) AS compared
+				WHERE reserved <> accepted""")).isEmpty();
+	}
+
 	protected List<String> rows(String sql) {
 		return jdbc.queryForList(sql, String.class);
 	}

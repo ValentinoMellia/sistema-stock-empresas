@@ -80,11 +80,12 @@ class PurchaseQueryService {
 		Map<Long, StockLevel> stock = side == PurchaseSide.SOLD
 				? products.stockOf(user, asked.stream().map(PurchaseLine::productId).toList())
 				: Map.of();
+		// Nothing can be done with a suspended company until it comes back.
+		boolean suspended = companies.get(purchase.otherCompany(user.companyId())).suspended();
 		return new PurchaseDetail(purchase.id(), side,
 				companies.get(purchase.buyerId()).name(), companies.get(purchase.supplierId()).name(), purchase.supplierId(),
 				purchase.status(), null, PurchaseLine.totalOf(asked), purchase.createdAt(), purchase.version(),
-				// Answering, changing and cancelling do not exist yet.
-				List.of(),
+				suspended ? List.of() : purchase.status().state().actionsFor(side, user.sellsToCompanies()),
 				asked.stream().map(line -> PurchaseDetail.Line.of(line, stock.get(line.productId()))).toList(),
 				steps.stream().map(event -> PurchaseDetail.Event.of(event, users.get(event.userId()))).toList());
 	}

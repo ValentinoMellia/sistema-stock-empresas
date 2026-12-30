@@ -67,6 +67,10 @@ class Purchase {
 		return buyerId.equals(companyId) ? supplierId : buyerId;
 	}
 
+	void moveTo(PurchaseStatus next) {
+		status = next;
+	}
+
 	Long id() {
 		return id;
 	}
