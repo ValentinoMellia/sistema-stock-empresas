@@ -95,6 +95,20 @@ class TracingTest extends AbstractApiTest {
 			.isEqualTo(answer.body().get("traceId"));
 	}
 
+	// Whoever asks writes the address: it could carry the name or the CUIT of somebody.
+	@Test
+	void keepsTheAddressOfTheOperationInsteadOfTheOneAsked() {
+		browser.signIn(EMAIL, PASSWORD);
+		forgetSpans();
+
+		browser.get("/api/v1/shipments/987654?q=30712345678");
+
+		assertThat(requestSpans()).singleElement()
+			.satisfies(span -> assertThat(span.getAttributes().asMap().values()).map(Object::toString)
+				.contains("/api/v1/shipments/{id}"));
+		assertThat(written(spans.kept)).doesNotContain("987654", "30712345678");
+	}
+
 	@Test
 	void keepsNoPasswordsEmailsNorValuesOfTheQueries(CapturedOutput output) {
 		assertThat(browser.signIn(EMAIL, "wrong-password-9").status()).isEqualTo(401);
