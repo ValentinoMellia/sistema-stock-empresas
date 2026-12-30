@@ -313,6 +313,80 @@ describe('Dispatching a purchase', () => {
     expect(has('Despachar')).toBe(false);
   });
 
+  async function refuseForBarcode(productIds?: number[]) {
+    const screen = await open(ACCEPTED);
+    screen.press('Despachar');
+    screen.press('Despachar');
+    const refused = { code: 'BARCODE_REQUIRED', data: productIds && { productIds } };
+    (await screen.asked(`${PURCHASE}/dispatch`, 'POST')).flush(refused, CONFLICT);
+    await screen.stable();
+    await vi.waitFor(() => expect(screen.dialog()).toBeNull());
+    return screen;
+  }
+  const links = (element: Element) =>
+    [...element.querySelectorAll<HTMLAnchorElement>('app-banner a')].map((a) => ({
+      text: a.textContent!.replace(/\s+/g, ' ').trim(),
+      href: a.getAttribute('href'),
+      target: a.target,
+    }));
+  const linkTo = (id: number, name: string) => ({
+    text: `Cargar el código de ${name} (se abre en otra pestaña)`,
+    href: `/stock/${id}/edit`,
+    target: '_blank',
+  });
+
+  it('names the product without a barcode, with a link to load it', async () => {
+    const { element, text, router } = await refuseForBarcode([102]);
+
+    expect(text()).toContain(
+      '«Gaseosa cola» no tiene código de barras. Cargáselo antes de mandarlo.',
+    );
+    expect(links(element())).toEqual([linkTo(102, 'Gaseosa cola')]);
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
+    expect(router.url).toBe('/purchases/128');
+  });
+
+  it('names all the products without a barcode', async () => {
+    const { element, text } = await refuseForBarcode([101, 102]);
+
+    expect(text()).toContain(
+      '«Alfajor triple» y «Gaseosa cola» no tienen código de barras. ' +
+        'Cargáselos antes de mandarlos.',
+    );
+    expect(links(element())).toEqual([linkTo(101, 'Alfajor triple'), linkTo(102, 'Gaseosa cola')]);
+  });
+
+  it.each([[[]], [undefined]])(
+    'says the general message of the code when the products are %j',
+    async (productIds) => {
+      const { element, text } = await refuseForBarcode(productIds);
+
+      expect(text()).toContain('Cargale el código de barras antes de mandarlo.');
+      expect(links(element())).toEqual([]);
+    },
+  );
+
+  it('forgets the missing barcode when it is tried again, with the same key', async () => {
+    const screen = await open(ACCEPTED);
+    const { press, asked, text, router } = screen;
+    press('Despachar');
+    press('Despachar');
+    const first = await asked(`${PURCHASE}/dispatch`, 'POST');
+    first.flush({ code: 'BARCODE_REQUIRED', data: { productIds: [102] } }, CONFLICT);
+    await vi.waitFor(() => expect(text()).toContain('no tiene código de barras'));
+
+    press('Despachar');
+    await screen.stable();
+    expect(text()).not.toContain('no tiene código de barras');
+    press('Despachar');
+    const second = await asked(`${PURCHASE}/dispatch`, 'POST');
+    expect(second.request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+    second.flush({ id: 57 }, CREATED);
+    await vi.waitFor(() => expect(router.url).toBe('/shipments/57'));
+  });
+
   it('does not offer what the server does not', async () => {
     const { has, text } = await open({ ...ACCEPTED, actions: [] });
 

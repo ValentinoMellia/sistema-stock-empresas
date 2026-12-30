@@ -1,8 +1,10 @@
 import { DecimalPipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { doesNotExist } from '../core/api-error.model';
+import { apiErrorOf, doesNotExist, productIdsOf } from '../core/api-error.model';
+import { Problem } from '../core/basket';
+import { OTHER_SUSPENDED_MESSAGE, errorMessage } from '../core/error-messages';
 import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { ActionBar } from '../ui/action-bar';
@@ -13,12 +15,21 @@ import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { DataTable } from '../ui/data-table';
 import { DetailActions } from '../ui/detail-actions';
+import { focusLater } from '../ui/focus-later';
 import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
+import { ProblemBanner } from '../ui/problem-banner';
 import { TakeFocus } from '../ui/take-focus';
 import { Timeline } from '../ui/timeline';
 import { AnswerPurchase } from './answer-purchase';
-import { Purchase, stateOf, stepsOf } from './purchase.model';
+import { Purchase, PurchaseLine, otherIsSuspended, stateOf, stepsOf } from './purchase.model';
+
+type DispatchProblem = Problem<never> & {
+  /** Each one gets a link to load its barcode. */
+  withoutBarcode?: PurchaseLine[];
+};
+
+const names = new Intl.ListFormat('es');
 
 @Component({
   selector: 'app-purchase-detail',
@@ -35,6 +46,7 @@ import { Purchase, stateOf, stepsOf } from './purchase.model';
     PageError,
     PageState,
     PricedLines,
+    ProblemBanner,
     RouterLink,
     TakeFocus,
     Timeline,
@@ -55,6 +67,8 @@ export class PurchaseDetail {
 
   protected readonly act = new DetailActions(this.purchase, this.address);
   protected readonly money = moneyText;
+  protected readonly otherIsSuspended = otherIsSuspended;
+  protected readonly suspendedMessage = OTHER_SUSPENDED_MESSAGE;
   protected readonly state = computed(() => {
     const { side, status, shipment } = this.current()!;
     return stateOf(side, status, shipment?.status);
@@ -126,14 +140,63 @@ export class PurchaseDetail {
   );
   private readonly key = new RequestKey();
   private shipmentId = 0;
+  protected readonly problem = linkedSignal<string, DispatchProblem | null>({
+    source: this.id,
+    computation: () => null,
+  });
+  private barcodeRefusal?: { ids: number[]; text: string };
+  private readonly focusAfterRender = focusLater();
+  private readonly banner = viewChild(ProblemBanner);
+
+  protected askToDispatch(): void {
+    this.problem.set(null);
+    this.act.ask('dispatch');
+  }
+
   protected readonly dispatch = async () => {
     // Without the version: a purchase leaves only once, whatever the screen was showing.
     const headers = this.key.headersFor({ url: `${this.address()}/dispatch` });
-    const shipment = await this.act.send<{ id: number }>('dispatch', {}, headers);
-    this.shipmentId = shipment.id;
+    try {
+      const shipment = await this.act.send<{ id: number }>('dispatch', {}, headers);
+      this.shipmentId = shipment.id;
+    } catch (error) {
+      if (apiErrorOf(error)?.code !== 'BARCODE_REQUIRED') {
+        throw error;
+      }
+      // Nothing was sent. The dialog closes as if it had finished: the way out is on the screen.
+      this.barcodeRefusal = { ids: productIdsOf(error), text: errorMessage(error) };
+    }
   };
 
+  protected closeDispatch(uncertain: boolean): void {
+    this.act.close(uncertain);
+    if (this.barcodeRefusal) {
+      this.problem.set(this.missingBarcode(this.barcodeRefusal));
+      this.barcodeRefusal = undefined;
+      this.focusAfterRender(() => this.banner());
+    }
+  }
+
+  private missingBarcode({ ids, text }: { ids: number[]; text: string }): DispatchProblem {
+    const leaving = this.leaving();
+    const missing = ids.flatMap((id) => leaving.filter(({ productId }) => productId === id));
+    if (!missing.length) {
+      return { text };
+    }
+    const named = names.format(missing.map(({ name }) => `«${name}»`));
+    return {
+      text:
+        missing.length === 1
+          ? `${named} no tiene código de barras. Cargáselo antes de mandarlo.`
+          : `${named} no tienen código de barras. Cargáselos antes de mandarlos.`,
+      withoutBarcode: missing,
+    };
+  }
+
   protected dispatched(): void {
+    if (this.barcodeRefusal) {
+      return;
+    }
     const notice = `Despachaste el pedido ${this.id()}.`;
     this.router.navigate(['/shipments', this.shipmentId], { info: { notice } });
   }

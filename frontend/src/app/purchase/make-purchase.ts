@@ -11,10 +11,10 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiErrorOf, doesNotExist, mayBeDone } from '../core/api-error.model';
-import { Basket, Problem } from '../core/basket';
+import { apiErrorOf, doesNotExist, isGone, mayBeDone } from '../core/api-error.model';
+import { Basket, Problem, totalOf } from '../core/basket';
 import { Company, companyType } from '../core/company';
-import { errorMessage } from '../core/error-messages';
+import { GENERAL_MESSAGE, errorMessage, retryMessage } from '../core/error-messages';
 import { moneyText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { MOST_STOCK } from '../product/quantity';
@@ -39,6 +39,24 @@ interface Refused {
   prices?: { productId: number; currentPrice: number }[];
   productIds?: number[];
 }
+
+/** The most different products, one line each, that the server takes in one purchase. */
+const MAX_PRODUCTS = 100;
+
+/**
+ * Answered to the doubted purchase, these say that it was not saved. The server looks for the key
+ * first, except for some VALIDATION_ERROR: then it would have refused it the first time too.
+ */
+const NOT_SENT = ['PRICE_CHANGED', 'PRODUCT_UNAVAILABLE', 'NOT_FOUND', 'VALIDATION_ERROR'];
+
+interface Wanted {
+  productId: number;
+  quantity: number;
+  seenPrice: number;
+}
+
+/** Their message asks to reload the page, which loses the key and what was written. */
+const ASKS_TO_RELOAD = ['INVALID_CSRF', 'KEY_REUSED'];
 
 /** The catalog of a company is the purchase: the quantities are written in it. Also changes one. */
 @Component({
@@ -111,7 +129,8 @@ export class MakePurchase {
   protected readonly list = shownPage(this.catalog, () => !!this.q() || this.page() > 1);
   /** It can be suspended while its catalog is open: then only the next search finds out. */
   private readonly noSupplier = computed(
-    () => doesNotExist(this.company.error()) || doesNotExist(this.catalog.error()),
+    // Only a 404 for the catalog: its 400 is a refused search.
+    () => doesNotExist(this.company.error()) || isGone(this.catalog.error()),
   );
   /** Suspended: the purchase is still there, but its supplier cannot be found. */
   protected readonly supplierGone = computed(() => !!this.changing() && this.noSupplier());
@@ -133,11 +152,36 @@ export class MakePurchase {
     () => this.list()?.content ?? [],
     (_product, quantity) => (quantity > MOST_STOCK ? 'Puede ser hasta 1.000.000.' : ''),
   );
+  /** A new purchase whose answer was lost, as it was sent: it may have been saved. */
+  private readonly doubted = signal<Wanted[] | null>(null);
+  /**
+   * The doubted one, while the same products and quantities are chosen: it goes again with its
+   * prices, also if the catalog shows other ones now. With another body it would be saved twice.
+   */
+  private readonly held = computed(() => {
+    const doubted = this.doubted();
+    const chosen = this.basket.lines();
+    const same =
+      doubted?.length === chosen.length &&
+      chosen.every(({ product, quantity }) =>
+        doubted.some((line) => line.productId === product.id && line.quantity === quantity),
+      );
+    return same ? doubted : null;
+  });
+  /** What leaves, with the price that goes with each one. */
+  private readonly leaving = computed(() =>
+    this.basket.lines().map(({ product, quantity }) => {
+      const held = this.held()?.find(({ productId }) => productId === product.id);
+      return { ...product, price: held?.seenPrice ?? product.price, quantity };
+    }),
+  );
   protected readonly lines = computed(() =>
-    this.basket.lines().map(({ product: { name, barcode, price }, quantity }) => ({
+    this.leaving().map(({ name, barcode, price, quantity }) => ({
       ...{ name, barcode, quantity, unitPrice: price },
     })),
   );
+  protected readonly total = computed(() => totalOf(this.leaving()) ?? 0);
+  protected readonly summary = computed(() => this.basket.summary(this.total()));
 
   /** What was written had nothing wrong. The address alone cannot say it: anyone can open it. */
   private readonly reviewed = signal(false);
@@ -148,9 +192,12 @@ export class MakePurchase {
   /** The purchase is not as it was when this person began to change it. */
   protected readonly changed = signal(false);
   protected readonly working = signal(false);
-  /** An answer was lost: what was sent may have been saved. */
+  /** The answer to a purchase other than the doubted one was lost too. */
+  private lostAnother = false;
+  /** The answer to a change was lost: it may have been saved. */
   private uncertain = false;
   private readonly key = new RequestKey();
+  private sent: Wanted[] = [];
   private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
 
@@ -181,6 +228,10 @@ export class MakePurchase {
       this.complain(problem);
     } else if (!this.lines().length) {
       this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
+    } else if (this.lines().length > MAX_PRODUCTS) {
+      this.complain({
+        text: `Un pedido puede tener hasta ${MAX_PRODUCTS} productos. Sacá algunos.`,
+      });
     } else {
       this.problem.set(null);
       this.reviewed.set(true);
@@ -235,6 +286,7 @@ export class MakePurchase {
   private async create(): Promise<number> {
     const body = { supplierId: Number(this.supplierId()), lines: this.wanted() };
     const headers = this.key.headersFor(body);
+    this.sent = body.lines;
     const created = await firstValueFrom(
       this.http.post<Purchase>('/api/v1/purchases', body, { headers }),
     );
@@ -248,41 +300,93 @@ export class MakePurchase {
     return id;
   }
 
-  private wanted() {
-    return this.basket.lines().map(({ product, quantity }) => ({
-      ...{ productId: product.id, quantity, seenPrice: product.price },
-    }));
+  private wanted(): Wanted[] {
+    return (
+      this.held() ??
+      this.leaving().map(({ id, quantity, price }) => ({
+        ...{ productId: id, quantity, seenPrice: price },
+      }))
+    );
   }
 
   private async explain(error: unknown): Promise<void> {
-    const { code, data } = apiErrorOf(error) ?? {};
-    const refused = (data ?? {}) as Refused;
+    const code = apiErrorOf(error)?.code;
     if (this.changing() && (code === 'VERSION_CONFLICT' || code === 'INVALID_STATUS')) {
       await this.lookAgain(errorMessage(error));
-    } else if (code === 'PRICE_CHANGED' && refused.prices?.length) {
+    } else if (!mayBeDone(error)) {
+      const refusal = this.refusalOf(error);
+      this.complain(this.changing() ? refusal : this.withDoubt(code, refusal));
+    } else if (this.changing()) {
+      this.uncertain = true;
+      this.complain({ text: 'No sabemos si se guardó el cambio. Mandalo de nuevo: no se repite.' });
+    } else {
+      // The first one to be lost stays: another one does not take its place.
+      this.doubted.update((doubted) => doubted ?? this.sent);
+      this.lostAnother ||= this.sent !== this.doubted();
+      this.complain({ text: this.doubt() });
+    }
+  }
+
+  /** Why the server did not take it, with what the screen has to do about it. */
+  private refusalOf(error: unknown): Problem<CatalogProduct> {
+    const { code, data, errors } = apiErrorOf(error) ?? {};
+    const refused = (data ?? {}) as Refused;
+    if (
+      !this.changing() &&
+      (code === 'NOT_FOUND' || errors?.some(({ field }) => field === 'supplierId'))
+    ) {
+      // Suspended, or it stopped selling to other companies.
+      return { text: 'Esta empresa ya no está recibiendo pedidos.' };
+    }
+    if (code === 'PRICE_CHANGED' && refused.prices?.length) {
       this.catalog.reload();
-      this.complain({ text: this.takePrices(refused.prices) });
-    } else if (code === 'PRODUCT_UNAVAILABLE') {
+      return { text: this.takePrices(refused.prices) };
+    }
+    if (code === 'PRODUCT_UNAVAILABLE') {
       this.catalog.reload();
       const product = this.basket
         .lines()
         .map((line) => line.product)
         .find(({ id }) => refused.productIds?.includes(id));
-      this.complain(
-        product
-          ? { text: `«${product.name}» ya no está a la venta.`, product }
-          : { text: errorMessage(error) },
-      );
-    } else if (mayBeDone(error)) {
-      this.uncertain = true;
-      this.complain({
-        text: this.changing()
-          ? 'No sabemos si se guardó el cambio. Mandalo de nuevo: no se repite.'
-          : 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.',
-      });
-    } else {
-      this.complain({ text: errorMessage(error) });
+      if (product) {
+        return { text: `«${product.name}» ya no está a la venta.`, product };
+      }
     }
+    return { text: retryMessage(error, this.uncertain) };
+  }
+
+  /** While a new purchase may have been saved, every refusal has to say so. */
+  private withDoubt(
+    code: string | undefined,
+    refusal: Problem<CatalogProduct>,
+  ): Problem<CatalogProduct> {
+    if (!this.doubted()) {
+      return refusal;
+    }
+    const same = this.sent === this.doubted();
+    if (same && NOT_SENT.includes(code ?? '')) {
+      this.doubted.set(null);
+      this.lostAnother = false;
+      return refusal;
+    }
+    if (ASKS_TO_RELOAD.includes(code ?? '')) {
+      return {
+        text:
+          'Puede que el pedido haya salido. ' +
+          'Actualizá la página y fijate en Pedidos antes de mandarlo de nuevo.',
+      };
+    }
+    const nothingToAdd = code === 'BUSY' || refusal.text === GENERAL_MESSAGE;
+    return { ...refusal, text: nothingToAdd ? this.doubt() : `${this.doubt()} ${refusal.text}` };
+  }
+
+  private doubt(): string {
+    if (this.sent === this.doubted()) {
+      return 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.';
+    }
+    return this.lostAnother
+      ? 'Puede que este pedido y el anterior hayan salido. Fijate en Pedidos antes de mandar de nuevo.'
+      : 'Puede que el pedido anterior haya salido. Fijate en Pedidos antes de mandar este.';
   }
 
   /** What was written stays, unless the purchase can no longer be changed. */

@@ -40,11 +40,28 @@
   @if (act.warning(); as warning) {
     <app-banner appTakeFocus tone="warn" [heading]="warning" />
   }
+  @if (problem(); as problem) {
+    @if (item.actions.includes('dispatch')) {
+      <app-problem-banner [problem]="problem" button="">
+        @for (line of problem.withoutBarcode; track line.productId) {
+          <!-- In another tab: the purchase stays here, ready to dispatch. -->
+          <a [routerLink]="['/stock', line.productId, 'edit']" target="_blank">
+            Cargar el código de {{ line.name }} (se abre en otra pestaña)
+          </a>
+        }
+      </app-problem-banner>
+    }
+  }
+  @if (otherIsSuspended(item)) {
+    <app-banner tone="warn" [heading]="suspendedMessage" />
+  }
   @if (bought && item.status === 'ADJUSTED') {
     <app-banner tone="warn" [heading]="item.supplier + ' no puede mandarte todo.'">
-      <p>
-        Mirá qué te mandan. Si te sirve, confirmalo y el total queda en {{ money(item.total) }}.
-      </p>
+      @if (!otherIsSuspended(item)) {
+        <p>
+          Mirá qué te mandan. Si te sirve, confirmalo y el total queda en {{ money(item.total) }}.
+        </p>
+      }
     </app-banner>
   }
   @if (bought && item.status === 'ON_HOLD') {
@@ -52,7 +69,9 @@
       @if (whyOnHold(); as reason) {
         <p>«{{ reason }}»</p>
       }
-      <p>Corregilo y mandalo de nuevo, o cancelalo. Lo tienen que volver a aceptar.</p>
+      @if (!otherIsSuspended(item)) {
+        <p>Corregilo y mandalo de nuevo, o cancelalo. Lo tienen que volver a aceptar.</p>
+      }
     </app-banner>
   }
 
@@ -189,7 +208,7 @@
         [run]="dispatch"
         (done)="dispatched()"
         (outdated)="act.outdated($event)"
-        (closed)="act.close($event)"
+        (closed)="closeDispatch($event)"
       >
         <p>
           Se descuentan de tu stock y quedan en camino. Un pedido despachado no se puede cancelar.
@@ -200,7 +219,7 @@
 
   @if (item.actions.includes('dispatch')) {
     <app-action-bar note="Lo aceptado ya está reservado. Sale tal cual.">
-      <button appButton type="button" (click)="act.ask('dispatch')">Despachar</button>
+      <button appButton type="button" (click)="askToDispatch()">Despachar</button>
     </app-action-bar>
   } @else if (
     !item.actions.includes('accept') &&

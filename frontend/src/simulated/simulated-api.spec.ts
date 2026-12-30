@@ -388,7 +388,7 @@ describe('simulatedApi', () => {
     await adjust(12);
     expect(await stock()).toMatchObject({ available: start.available - 12 });
     await as(buyer, 'POST', `${address}/confirm-adjustment`, { version: 4 });
-    await as(seller, 'POST', `${address}/dispatch`, undefined, 'four');
+    await as(seller, 'POST', `${address}/dispatch`, { version: 5 }, 'four');
     expect(await stock()).toMatchObject({
       ...{ stock: start.stock - 12, available: start.available - 12 },
     });
@@ -396,6 +396,59 @@ describe('simulatedApi', () => {
     expect(await refused(as(buyer, 'POST', `${address}/cancel`, cancel))).toEqual([
       ...[409, 'INVALID_STATUS'],
     ]);
+  });
+
+  it('does not find a suspended supplier to send a purchase to', async () => {
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/1/suspend', { reason: 'No paga' });
+    await signIn('admin@kiosco.example');
+    const lines = [{ productId: 10, quantity: 1, seenPrice: 1500 }];
+    const send = (supplierId: number) =>
+      ask('POST', '/purchases', { supplierId, lines }, `to ${supplierId}`);
+
+    expect(await refused(send(1))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(send(999))).toEqual([404, 'NOT_FOUND']);
+  });
+
+  it.each(['admin@kiosco.example', 'operador@distribuidora.example'])(
+    'lets %s cancel a purchase that nobody answered',
+    async (email) => {
+      await signIn(email);
+      const { actions, status } = await ask<{ actions: string[]; status: string }>(
+        ...['GET', '/purchases/128'],
+      );
+      expect(status).toBe('SENT');
+      expect(actions).toContain('cancel');
+
+      const cancel = { version: 0, reason: 'Ya no' };
+      expect(await ask('POST', '/purchases/128/cancel', cancel)).toMatchObject({
+        status: 'CANCELLED',
+      });
+    },
+  );
+
+  it.each([
+    ['admin@kiosco.example', 1],
+    ['operador@distribuidora.example', 2],
+  ])('offers %s nothing while the other company is suspended', async (email, other) => {
+    await signIn('plataforma@example.com');
+    await ask('POST', `/platform/companies/${other}/suspend`, { reason: 'No paga' });
+    await signIn(email);
+
+    expect(await ask('GET', '/purchases/128')).toMatchObject({ actions: [] });
+  });
+
+  it('dispatches a purchase only as it was seen, and repeats it for the same key', async () => {
+    await signIn('operador@distribuidora.example');
+    await ask('POST', '/purchases/128/accept', { version: 0 });
+    const dispatch = (version: number, key: string) =>
+      ask<{ id: number }>('POST', '/purchases/128/dispatch', { version }, key);
+
+    expect(await refused(dispatch(0, 'old'))).toEqual([409, 'VERSION_CONFLICT']);
+    const { id } = await dispatch(1, 'seen');
+    // The key is looked at first: the purchase is not in that version any more.
+    expect((await dispatch(1, 'seen')).id).toBe(id);
+    expect(await refused(dispatch(1, 'another'))).toEqual([409, 'VERSION_CONFLICT']);
   });
 
   it('keeps one administrator, and the team closed to the rest', async () => {
@@ -446,7 +499,9 @@ describe('simulatedApi', () => {
     const lines = [{ productId: 10, quantity: 1, seenPrice: 1500 }];
     const other = [409, 'OTHER_COMPANY_SUSPENDED'];
 
-    expect(await refused(ask('POST', '/purchases', { supplierId: 1, lines }, 'a'))).toEqual(other);
+    expect(await refused(ask('POST', '/purchases', { supplierId: 1, lines }, 'a'))).toEqual([
+      ...[404, 'NOT_FOUND'],
+    ]);
     const cancel = { version: 0, reason: 'Ya no' };
     expect(await refused(ask('POST', '/purchases/128/cancel', cancel))).toEqual(other);
   });
