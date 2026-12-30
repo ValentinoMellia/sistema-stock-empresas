@@ -70,6 +70,16 @@ class MailRequestLimit {
 		}
 	}
 
+	/** As if nobody had asked for one. */
+	synchronized void forget(String key) {
+		requests.remove(key);
+	}
+
+	/** The key of the codes of the sign in. */
+	static String signInOf(Long userId) {
+		return "sign-in:" + userId;
+	}
+
 	/**
 	 * Of every key: nobody comes back for most of them, and the map would only grow. Once a minute at
 	 * most, because everybody else waits while it goes through the whole map.

@@ -172,6 +172,21 @@ class PasswordResetTest extends AbstractRegistrationTest {
 		assertThat(mailsTo(EMAIL)).hasSize(1);
 	}
 
+	// Whoever knew the old password could have used up the codes of the hour.
+	@Test
+	void theOwnerDoesNotWaitForTheSignInsWithTheOldPassword() {
+		var thief = new Browser(port);
+		for (int minute = 0; minute < 5; minute++) {
+			startSignIn(thief, PASSWORD);
+			clock.advance(Duration.ofMinutes(1));
+		}
+		assertThat(thief.signIn(EMAIL, PASSWORD).status()).isEqualTo(429);
+
+		assertThat(change(EMAIL, askForCode(EMAIL), NEW_PASSWORD).status()).isEqualTo(204);
+
+		assertThat(enter(browser, startSignIn(browser, NEW_PASSWORD)).status()).isEqualTo(200);
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "4, 204", "5, 401" })
 	void acceptsFiveAttempts(int failures, int status) {

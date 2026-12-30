@@ -98,6 +98,8 @@ class PasswordResetService {
 			log.info("Password reset refused");
 			throw new BusinessException(ErrorCode.INVALID_CODE);
 		}
+		// Whoever knew the old password may have used up the codes of the owner.
+		limit.forget(MailRequestLimit.signInOf(userId.get()));
 		log.info("Password changed. userId={}", userId.get());
 	}
 
