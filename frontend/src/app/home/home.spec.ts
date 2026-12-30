@@ -46,12 +46,6 @@ const BUYING = [
 /** Also for a company that stopped selling: it has to close what it had sent. */
 const DIFFERENCES = 'shipments SENT WITH_DIFFERENCES';
 const SELLING = ['purchases SOLD SENT', 'purchases SOLD ACCEPTED', DIFFERENCES];
-/** The server does not have purchases yet: every list of them answers 404. */
-const NO_PURCHASES = Object.fromEntries(
-  [...BUYING, ...SELLING]
-    .filter((key) => key.startsWith('purchases'))
-    .map((key) => [key, { fails: 404 }]),
-);
 
 describe('Home', () => {
   it('shows who buys what they have to do, and what others have to answer', async () => {
@@ -134,21 +128,8 @@ describe('Home', () => {
     expect(text()).toContain('Tenés 1 cosa para hacer');
   });
 
-  it('shows the shipments to who buys while the server has no purchases', async () => {
-    const { element, has } = await openHome(false, {
-      ...NO_PURCHASES,
-      [BUYING[0]]: pageOf([shipment(57)]),
-    });
-
-    expect(element().querySelector('h1')?.textContent).toBe('Tenés 1 cosa para hacer');
-    const links = [...element().querySelectorAll('td a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/shipments/57/count']);
-    expect(has('Probar de nuevo')).toBe(false);
-  });
-
-  it('shows the shipments to who sells while the server has no purchases', async () => {
-    const { element, has } = await openHome(true, {
-      ...NO_PURCHASES,
+  it('shows who sells both kinds of shipments, the ones it sent first', async () => {
+    const { element } = await openHome(true, {
       [BUYING[0]]: pageOf([shipment(57)]),
       [DIFFERENCES]: pageOf([shipment(54)]),
     });
@@ -156,30 +137,31 @@ describe('Home', () => {
     expect(element().querySelector('h1')?.textContent).toBe('Tenés 2 cosas para hacer');
     const links = [...element().querySelectorAll('td a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['/shipments/54', '/shipments/57/count']);
-    expect(has('Probar de nuevo')).toBe(false);
   });
 
-  it('says that there is nothing to do while the server has no purchases', async () => {
-    const { element, has } = await openHome(true, NO_PURCHASES);
+  it('says to who sells that there is nothing to do', async () => {
+    const { element } = await openHome(true);
 
     expect(element().querySelector('h1')?.textContent).toBe('No tenés nada pendiente');
-    expect(has('Probar de nuevo')).toBe(false);
   });
 
-  it.each([500, 429, 403, 0])('does not take a %i of the purchases as empty', async (status) => {
-    const lists: Record<string, object> = { ...NO_PURCHASES, [BUYING[1]]: { fails: status } };
-    const { text, has, press, answerAll } = await openHome(false, lists);
-    expect(has('Probar de nuevo')).toBe(true);
-    expect(text()).not.toContain('No tenés nada pendiente');
+  it.each([500, 429, 404, 403, 0])(
+    'does not take a %i of the purchases as empty',
+    async (status) => {
+      const lists: Record<string, object> = { [BUYING[1]]: { fails: status } };
+      const { text, has, press, answerAll } = await openHome(false, lists);
+      expect(has('Probar de nuevo')).toBe(true);
+      expect(text()).not.toContain('No tenés nada pendiente');
 
-    lists[BUYING[1]] = pageOf([purchase(127)]);
-    press('Probar de nuevo');
-    await answerAll();
-    expect(text()).toContain('Tenés 1 cosa para hacer');
-  });
+      lists[BUYING[1]] = pageOf([purchase(127)]);
+      press('Probar de nuevo');
+      await answerAll();
+      expect(text()).toContain('Tenés 1 cosa para hacer');
+    },
+  );
 
   it.each([404, 500])('does not take a %i of the shipments as empty', async (status) => {
-    const lists: Record<string, object> = { ...NO_PURCHASES, [BUYING[0]]: { fails: status } };
+    const lists: Record<string, object> = { [BUYING[0]]: { fails: status } };
     const { text, has, press, answerAll } = await openHome(false, lists);
     expect(has('Probar de nuevo')).toBe(true);
     expect(text()).not.toContain('No tenés nada pendiente');
