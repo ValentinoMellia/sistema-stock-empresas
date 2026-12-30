@@ -1,4 +1,5 @@
-import { CONFLICT, openScreen } from '../../testing/screen';
+import { CONFLICT, openScreen, pageOf } from '../../testing/screen';
+import { Home } from '../home/home';
 import { SHIPMENT_ROUTES } from './shipment.routes';
 
 const ROUTES = [{ path: 'shipments', children: SHIPMENT_ROUTES }];
@@ -76,6 +77,16 @@ describe('A shipment, for who receives it', () => {
     expect(has('Rechazar todo')).toBe(false);
   });
 
+  it.each([
+    ['count', 'Contar lo que llegó', 'Rechazar todo'],
+    ['reject', 'Rechazar todo', 'Contar lo que llegó'],
+  ])('offers only what the server offers: %s', async (action, offered, missing) => {
+    const { has } = await open('/shipments/57', { ...ON_ITS_WAY, actions: [action] });
+
+    expect(has(offered)).toBe(true);
+    expect(has(missing)).toBe(false);
+  });
+
   it('is rejected with a reason', async () => {
     const { press, write, box, server, asked, text, stable } = await open('/shipments/57');
     press('Rechazar todo');
@@ -88,6 +99,8 @@ describe('A shipment, for who receives it', () => {
     press('Rechazar el envío');
     const request = await asked('/api/v1/shipments/57/reject', 'POST');
     expect(request.request.body).toEqual({ reason: 'Llegó en mal estado', version: 3 });
+    // Only the version protects it from being done twice: the server asks for no key.
+    expect(request.request.headers.has('Idempotency-Key')).toBe(false);
     request.flush({});
     const rejected = { ...ON_ITS_WAY, status: 'REJECTED', actions: [] };
     (await asked('/api/v1/shipments/57')).flush(rejected);
@@ -171,6 +184,29 @@ describe('A shipment, for who receives it', () => {
   });
 });
 
+describe('Counting from the home', () => {
+  it('takes to the screen that counts that shipment', async () => {
+    const routes = [{ path: 'home', component: Home }, ...ROUTES];
+    const screen = await openScreen(routes, '/home', KIOSK);
+    const waiting = { id: 57, otherCompany: 'Distribuidora Norte', total: 27200 };
+    screen.server
+      .match(() => true)
+      .forEach((request) => {
+        const { url, params } = request.request;
+        const mine = url === '/api/v1/shipments' && params.get('status') === 'IN_TRANSIT';
+        request.flush(pageOf(mine ? [{ ...waiting, createdAt: ON_ITS_WAY.createdAt }] : []));
+      });
+    await screen.stable();
+
+    screen.press('Contar, Envío 57 de Distribuidora Norte');
+    (await screen.asked('/api/v1/shipments/57')).flush(ON_ITS_WAY);
+    await screen.stable();
+
+    expect(screen.router.url).toBe('/shipments/57/count');
+    expect(screen.text()).toContain('Contá lo que llegó');
+  });
+});
+
 describe('Counting what arrived', () => {
   it('starts empty and does not say how much was sent', async () => {
     const { text, box } = await open('/shipments/57/count');
@@ -220,6 +256,7 @@ describe('Counting what arrived', () => {
       ],
       version: 3,
     });
+    expect(request.request.headers.has('Idempotency-Key')).toBe(false);
     request.flush({ ...CLOSED });
     (await asked('/api/v1/shipments/57')).flush(CLOSED);
     await stable();

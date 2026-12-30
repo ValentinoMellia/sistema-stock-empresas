@@ -169,12 +169,16 @@
       </button>
     </app-action-bar>
   }
-  @if (item.actions.includes('count')) {
+  @if (item.actions.includes('count') || item.actions.includes('reject')) {
     <app-action-bar note="Tu stock cambia recién cuando cuentes y coincida.">
-      <button appButton="secondary" danger type="button" (click)="act.ask('reject')">
-        Rechazar todo
-      </button>
-      <a appButton routerLink="count" queryParamsHandling="preserve">Contar lo que llegó</a>
+      @if (item.actions.includes('reject')) {
+        <button appButton="secondary" danger type="button" (click)="act.ask('reject')">
+          Rechazar todo
+        </button>
+      }
+      @if (item.actions.includes('count')) {
+        <a appButton routerLink="count" queryParamsHandling="preserve">Contar lo que llegó</a>
+      }
     </app-action-bar>
   }
 }
