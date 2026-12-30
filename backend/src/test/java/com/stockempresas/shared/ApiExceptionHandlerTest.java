@@ -153,12 +153,27 @@ class ApiExceptionHandlerTest {
 		assertThat(output).contains("secret-sql-text", (String) body.get("traceId"));
 	}
 
-	// Two operations that wait for each other are our mistake, not a busy product.
+	// PostgreSQL stopped one of two operations that waited for each other: trying again is enough.
 	@Test
-	void logsALockFailureThatIsNotAWait(CapturedOutput output) {
-		assertProblem(get("/test/deadlock"), HttpStatus.INTERNAL_SERVER_ERROR, "UNEXPECTED_ERROR");
+	void answersBusyToADeadlockAndLeavesAWarning(CapturedOutput output) {
+		var body = assertProblem(get("/test/lock-failure/40P01"), HttpStatus.SERVICE_UNAVAILABLE, "BUSY");
 
-		assertThat(output).contains("deadlock-text");
+		assertThat(body).containsEntry("detail", "Otra operación está en curso y no se guardó nada. Probá de nuevo.")
+			.containsEntry("data", null);
+		assertThat(body.toString()).doesNotContain("secret-sql-text");
+		assertThat(output.toString().lines().filter(line -> line.contains((String) body.get("traceId")))).singleElement()
+			.asString()
+			.contains(" WARN ", "Deadlock");
+		assertThat(output).doesNotContain("secret-sql-text", "Request failed");
+	}
+
+	// 40001 is a transaction that could not be serialized: no operation asks for that.
+	@Test
+	void logsAnyOtherLockFailureAsOurs(CapturedOutput output) {
+		var body = assertProblem(get("/test/lock-failure/40001"), HttpStatus.INTERNAL_SERVER_ERROR, "UNEXPECTED_ERROR");
+
+		assertThat(body.toString()).doesNotContain("secret-sql-text");
+		assertThat(output).contains("secret-sql-text", (String) body.get("traceId"));
 	}
 
 	@Test
@@ -257,9 +272,10 @@ class ApiExceptionHandlerTest {
 			throw new IllegalStateException("secret-sql-text");
 		}
 
-		@GetMapping("/test/deadlock")
-		void deadlock() {
-			throw new CannotAcquireLockException("deadlock-text", new LockAcquisitionException("", new SQLException()));
+		@GetMapping("/test/lock-failure/{state}")
+		void lockFailure(@PathVariable String state) {
+			throw new CannotAcquireLockException("secret-sql-text",
+					new LockAcquisitionException("", new SQLException("", state)));
 		}
 
 		@GetMapping("/test/denied")

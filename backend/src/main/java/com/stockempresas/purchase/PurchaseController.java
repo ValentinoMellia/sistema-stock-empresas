@@ -22,6 +22,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.PageQuery;
+import com.stockempresas.shared.ReasonRequest;
 import com.stockempresas.shipment.ShipmentDispatch;
 import com.stockempresas.shipment.ShipmentResponse;
 

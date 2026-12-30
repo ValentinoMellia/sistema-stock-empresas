@@ -266,6 +266,28 @@ class DispatchShipmentTest extends AbstractApiTest {
 		assertOneShipment();
 	}
 
+	// Each company chooses its own keys, so the one of another is neither found nor refused.
+	@Test
+	void givesEachCompanyItsOwnShipmentWithTheSameKey() {
+		Long another = visibleCompany("Mayorista Norte", "30999999993");
+		Long juice = insertProduct(another, "JUICE", "Jugo", "96385074", 30, "900.00");
+		var norte = signedIn("admin30999999993@prueba.example");
+
+		var ours = dispatch(KEY, tenAndFive());
+		var theirs = dispatch(norte, KEY, body(kiosk, line(juice, 4)));
+
+		assertThat(List.of(ours, theirs)).extracting(Answer::status).containsExactly(201, 201);
+		assertThat(theirs.body().get("id")).isNotEqualTo(ours.body().get("id"));
+		assertThat(lines(theirs)).extracting(line -> line.get("name")).containsExactly("Jugo");
+		// And each one gets its own again.
+		assertThat(dispatch(KEY, tenAndFive()).body()).isEqualTo(ours.body());
+		assertThat(dispatch(norte, KEY, body(kiosk, line(juice, 4))).body()).isEqualTo(theirs.body());
+		assertThat(rows("SELECT concat_ws('|', id, origin_id, request_key) FROM shipment ORDER BY id"))
+			.containsExactlyInAnyOrder(join(ours.body().get("id"), companyId, KEY), join(theirs.body().get("id"), another, KEY));
+		assertProducts("SODA|90|0|0,CHIPS|45|0|0,JUICE|26|0|0");
+		assertThat(counts()).isEqualTo("2|3|2|3");
+	}
+
 	@Test
 	void sendsTwoShipmentsWithTheProductsInOppositeOrder() {
 		var answers = overlapping("SELECT id FROM product FOR UPDATE",
@@ -551,6 +573,27 @@ class DispatchShipmentTest extends AbstractApiTest {
 		try (var other = blocking("SELECT 1 FROM product WHERE id = " + chips + " FOR UPDATE")) {
 			assertBusyWithin(timed(tenAndFive()), 3, 4.5, output);
 		}
+		assertNothingChanged();
+		assertThat(dispatch(KEY, tenAndFive()).status()).isEqualTo(201);
+		assertOneShipment();
+	}
+
+	// The other transaction has the chips and asks for the soda, which the shipment has while it waits for the chips.
+	// It would take 10 seconds to notice, so PostgreSQL always stops the shipment, which looks after one.
+	@Test
+	void answersBusyWhenPostgresStopsItForADeadlock(CapturedOutput output, @Autowired TransactionTemplate transaction) {
+		var answer = transaction.execute(status -> {
+			jdbc.execute("SET LOCAL deadlock_timeout = '10s'");
+			jdbc.queryForList("SELECT id FROM product WHERE id = ? FOR UPDATE", chips);
+			var running = CompletableFuture.supplyAsync(() -> dispatch(KEY, tenAndFive()));
+			waitUntilBlocked(1);
+			jdbc.queryForList("SELECT id FROM product WHERE id = ? FOR UPDATE", soda);
+			return running;
+		}).join();
+
+		assertThat(answer.error()).isEqualTo("503 BUSY");
+		assertThat(answer.body()).containsEntry("data", null);
+		assertThat(output).contains("Deadlock. traceId=" + answer.body().get("traceId")).doesNotContain("Request failed");
 		assertNothingChanged();
 		assertThat(dispatch(KEY, tenAndFive()).status()).isEqualTo(201);
 		assertOneShipment();

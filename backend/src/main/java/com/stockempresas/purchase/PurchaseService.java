@@ -25,6 +25,7 @@ import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.InvalidFieldException;
+import com.stockempresas.shared.ReasonRequest;
 import com.stockempresas.shipment.ReservedGoods;
 import com.stockempresas.shipment.ShipmentResponse;
 import com.stockempresas.shipment.ShipmentService;

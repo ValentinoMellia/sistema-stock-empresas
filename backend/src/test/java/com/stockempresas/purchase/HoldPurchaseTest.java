@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
@@ -167,39 +170,42 @@ class HoldPurchaseTest extends AbstractAnswerTest {
 		assertOnHold();
 	}
 
-	@Test
-	void doesOneThingWhenOneStopsItAndTheOtherSendsItAtOnce() {
+	// The units of the other purchase are still reserved: releasing twice would take them.
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void releasesOnceWhenOneStopsItAndTheOtherSendsItAtOnce(boolean stopsFirst,
+			@Autowired TransactionTemplate transaction) {
+		acceptAnother();
 		var carla = anotherSeller();
+		Supplier<Answer> stop = () -> act(browser, purchase, "hold", version(1));
+		Supplier<Answer> send = () -> carla.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
+				PURCHASES + "/" + purchase + "/dispatch", version(1));
 
-		var answers = overlapping("SELECT id FROM purchase FOR UPDATE",
-				() -> act(browser, purchase, "hold", version(1)),
-				() -> carla.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
-						PURCHASES + "/" + purchase + "/dispatch", version(1)));
+		var answers = stopsFirst ? inOrder(transaction, stop, send) : inOrder(transaction, send, stop);
 
-		boolean stopped = answers.getFirst().status() == 200;
-		assertThat(answers).extracting(Answer::status).containsExactly(stopped ? 200 : 409, stopped ? 409 : 201);
-		assertThat(answers).filteredOn(answer -> answer.status() == 409).extracting(Answer::error)
-			.containsExactly("409 VERSION_CONFLICT");
-		assertProducts(stopped ? BEFORE : "SODA|290|0|0,CHIPS|45|0|0");
-		assertPurchase(stopped ? "ON_HOLD|2" : "DISPATCHED|2");
-		assertThat(rows("SELECT count(*)::text FROM shipment")).containsExactly(stopped ? "0" : "1");
+		assertProducts(stopsFirst ? RESERVED : "SODA|290|10|0,CHIPS|45|5|0");
+		assertThat(answers.getFirst().status()).isEqualTo(stopsFirst ? 200 : 201);
+		assertThat(answers.getLast().error()).isEqualTo("409 VERSION_CONFLICT");
+		assertPurchase(stopsFirst ? "ON_HOLD|2" : "DISPATCHED|2");
+		assertEvents("SENT", "ACCEPTED", stopsFirst ? "PUT_ON_HOLD" : "DISPATCHED");
+		assertThat(rows("SELECT count(*)::text FROM shipment")).containsExactly(stopsFirst ? "0" : "1");
 	}
 
-	// Releasing twice would take the units of another purchase.
-	@Test
-	void releasesOnceWhenOneStopsItAndTheOtherCancelsAtOnce() {
-		Long other = send(line(soda, 10, "1500.00"), line(chips, 5, "700.00"));
-		assertThat(act(browser, other, "accept", version(0)).status()).isEqualTo(200);
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void releasesOnceWhenOneStopsItAndTheOtherCancelsAtOnce(boolean stopsFirst,
+			@Autowired TransactionTemplate transaction) {
+		acceptAnother();
+		Supplier<Answer> stop = () -> act(browser, purchase, "hold", version(1));
+		Supplier<Answer> cancel = () -> act(pedro, purchase, "cancel", "{\"version\":1,\"reason\":\"" + REASON + "\"}");
 
-		var answers = overlapping("SELECT id FROM purchase FOR UPDATE",
-				() -> act(browser, purchase, "hold", version(1)),
-				() -> act(pedro, purchase, "cancel", "{\"version\":1,\"reason\":\"" + REASON + "\"}"));
+		var answers = stopsFirst ? inOrder(transaction, stop, cancel) : inOrder(transaction, cancel, stop);
 
-		assertOneWon(answers);
-		boolean stopped = answers.getFirst().status() == 200;
 		assertProducts(RESERVED);
-		assertPurchase(stopped ? "ON_HOLD|2" : "CANCELLED|2");
-		assertEvents("SENT", "ACCEPTED", stopped ? "PUT_ON_HOLD" : "CANCELLED");
+		assertThat(answers.getFirst().status()).isEqualTo(200);
+		assertThat(answers.getLast().error()).isEqualTo("409 VERSION_CONFLICT");
+		assertPurchase(stopsFirst ? "ON_HOLD|2" : "CANCELLED|2");
+		assertEvents("SENT", "ACCEPTED", stopsFirst ? "PUT_ON_HOLD" : "CANCELLED");
 	}
 
 	@Test
@@ -225,6 +231,24 @@ class HoldPurchaseTest extends AbstractAnswerTest {
 		finally {
 			logging.setLogLevel("org.hibernate.SQL", null);
 		}
+	}
+
+	private void acceptAnother() {
+		Long other = send(line(soda, 10, "1500.00"), line(chips, 5, "700.00"));
+		assertThat(act(browser, other, "accept", version(0)).status()).isEqualTo(200);
+	}
+
+	/** As overlapping, but the first one is already waiting when the second arrives: PostgreSQL lets them in by turn. */
+	private List<Answer> inOrder(TransactionTemplate transaction, Supplier<Answer> first, Supplier<Answer> second) {
+		var answers = transaction.execute(status -> {
+			jdbc.queryForList("SELECT id FROM purchase WHERE id = ? FOR UPDATE", purchase);
+			var one = CompletableFuture.supplyAsync(first);
+			waitUntilBlocked(1);
+			var other = CompletableFuture.supplyAsync(second);
+			waitUntilBlocked(2);
+			return List.of(one, other);
+		});
+		return answers.stream().map(CompletableFuture::join).toList();
 	}
 
 	private Answer hold(int version, String reason) {

@@ -21,6 +21,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.PageQuery;
+import com.stockempresas.shared.ReasonRequest;
 
 /**
  * The shipments, for the company that sends and the one that receives. Each operation goes to who can run it: the
@@ -98,7 +99,7 @@ class ShipmentController {
 				+ "Quién puede: operador, supervisor o administrador de la empresa que recibe.")
 	@PostMapping("/{id}/reject")
 	ShipmentDetail reject(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
-			@Valid @RequestBody RejectRequest request) {
+			@Valid @RequestBody ReasonRequest request) {
 		service.reject(user, id, request);
 		return queries.find(user, id);
 	}
@@ -121,7 +122,7 @@ class ShipmentController {
 				+ "Quién puede: operador, supervisor o administrador de la empresa que mandó.")
 	@PostMapping("/{id}/reject-difference")
 	ShipmentDetail rejectDifference(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
-			@Valid @RequestBody RejectRequest request) {
+			@Valid @RequestBody ReasonRequest request) {
 		service.rejectDifference(user, id, request);
 		return queries.find(user, id);
 	}
