@@ -485,22 +485,28 @@ class PasswordResetTest extends AbstractRegistrationTest {
 		await().atMost(Duration.ofSeconds(20)).until(() -> background.getActiveCount() == 0);
 	}
 
-	/** More than what fits, counting the threads. */
+	/** The threads first: one that is free would take a task of the queue, and leave a place in it. */
 	private void fillTheQueue(CountDownLatch free) {
-		for (int task = 0; task < 200; task++) {
+		Runnable busy = () -> {
 			try {
-				background.execute(() -> {
-					try {
-						free.await();
-					}
-					catch (InterruptedException ex) {
-						Thread.currentThread().interrupt();
-					}
-				});
+				free.await();
 			}
-			catch (TaskRejectedException ex) {
-				return;
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
 			}
+		};
+		int threads = background.getCorePoolSize();
+		for (int task = 0; task < threads; task++) {
+			background.execute(busy);
+		}
+		await().atMost(Duration.ofSeconds(20)).until(() -> background.getActiveCount() == threads);
+		try {
+			for (int task = 0; task < 200; task++) {
+				background.execute(busy);
+			}
+		}
+		catch (TaskRejectedException ex) {
+			// Full.
 		}
 	}
 
