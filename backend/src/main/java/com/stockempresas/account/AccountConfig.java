@@ -10,7 +10,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
-@EnableConfigurationProperties(LockoutProperties.class)
+@EnableConfigurationProperties({ LockoutProperties.class, PlatformAdminProperties.class })
 class AccountConfig {
 
 	/**

@@ -1,6 +1,6 @@
 /**
  * Companies, people and their sessions: registration, sign in with its optional second step, invitations,
- * roles, what the own company does, and how one company sees another.
+ * roles, what the own company does, how one company sees another, and what the platform does with all of them.
  *
  * <p>Depends on "mail" to send codes and invitations, and on "shared". The other modules ask here through
  * {@link com.stockempresas.account.CompanyDirectory}, {@link com.stockempresas.account.CompanyService},

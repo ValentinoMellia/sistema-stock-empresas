@@ -85,6 +85,12 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 			and u.role = Role.ADMIN and u.active = true and u.emailConfirmedAt is not null""")
 	boolean hasAnotherActiveAdministrator(Long companyId, Long id);
 
+	/** Only the ids: whoever asks writes them in the log. */
+	@Query("""
+			select u.id from AppUser u
+			where u.role = Role.PLATFORM_ADMIN and u.active = true and u.email <> :email order by u.id""")
+	List<Long> findOtherActivePlatformAdministrators(String email);
+
 	/** Active or not. */
 	@Query("select u from AppUser u where u.company.id = :companyId")
 	Page<AppUser> findByCompanyId(Long companyId, Pageable pageable);

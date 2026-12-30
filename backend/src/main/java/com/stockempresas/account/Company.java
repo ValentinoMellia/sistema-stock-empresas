@@ -2,6 +2,7 @@ package com.stockempresas.account;
 
 import java.time.Instant;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -37,6 +38,10 @@ class Company {
 
 	private String suspensionReason;
 
+	/** The database writes it. */
+	@Column(insertable = false, updatable = false)
+	private Instant createdAt;
+
 	protected Company() {
 	}
 
@@ -53,12 +58,27 @@ class Company {
 		this.delivers = delivers;
 	}
 
+	/** The table asks for both or none. */
+	void suspend(Instant now, String reason) {
+		suspendedAt = now;
+		suspensionReason = reason;
+	}
+
+	void reactivate() {
+		suspendedAt = null;
+		suspensionReason = null;
+	}
+
 	Long id() {
 		return id;
 	}
 
 	String name() {
 		return name;
+	}
+
+	String cuit() {
+		return cuit;
 	}
 
 	CompanyType type() {
@@ -79,6 +99,10 @@ class Company {
 
 	String suspensionReason() {
 		return suspensionReason;
+	}
+
+	Instant createdAt() {
+		return createdAt;
 	}
 
 }

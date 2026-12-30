@@ -136,6 +136,44 @@ class StopSellingTest extends AbstractPurchaseTest {
 		assertSells(false);
 	}
 
+	// The session was right when the request arrived. Whoever buys is of another company, and only stops seeing this one.
+	@ParameterizedTest
+	@CsvSource({ "PURCHASE, 404 NOT_FOUND", "PUBLICATION, 403 COMPANY_SUSPENDED", "SHIPMENT, 403 COMPANY_SUSPENDED",
+			"NETWORK, 403 COMPANY_SUSPENDED", "INVITATION, 403 COMPANY_SUSPENDED" })
+	void refusesWhatArrivesWhileTheCompanyIsBeingSuspended(Sale sale, String error) {
+		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
+		var sol = signedIn("sol@prueba.example");
+		prepare(sale);
+		var before = sales();
+
+		var answers = overlapping("LOCK TABLE company IN SHARE MODE",
+				() -> sol.send("POST", "/api/v1/platform/companies/" + companyId + "/suspend",
+						"{\"reason\":\"Falta de pago\"}"),
+				() -> {
+					waitUntilBlocked(1);
+					return start(sale);
+				});
+
+		assertThat(answers.getFirst().status()).isEqualTo(200);
+		assertThat(answers.getLast().error()).isEqualTo(error);
+		assertThat(sales()).isEqualTo(before);
+	}
+
+	// Only an administrator can do these two.
+	@ParameterizedTest
+	@CsvSource({ "NETWORK, role = 'SUPERVISOR'", "NETWORK, active = false", "INVITATION, role = 'SUPERVISOR'",
+			"INVITATION, active = false" })
+	void refusesWhoeverStoppedBeingAnAdministratorWhileWaiting(Sale sale, String change) {
+		prepare(sale);
+		var before = sales();
+
+		var answers = overlapping("UPDATE app_user SET " + change + " WHERE id = " + userId
+				+ "; SELECT id FROM company FOR UPDATE", () -> start(sale));
+
+		assertThat(answers).extracting(Answer::error).containsExactly("403 NOT_ALLOWED");
+		assertThat(sales()).isEqualTo(before);
+	}
+
 	@Test
 	void keepsSellingWhenAPurchaseArrivedFirst() {
 		var answers = overlapping("LOCK TABLE purchase_line IN EXCLUSIVE MODE", this::send, () -> {

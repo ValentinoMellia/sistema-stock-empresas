@@ -1,5 +1,6 @@
 package com.stockempresas.account;
 
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -7,6 +8,7 @@ import jakarta.persistence.QueryHint;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
@@ -36,6 +38,19 @@ interface CompanyRepository extends Repository<Company, Long> {
 	@Query("select c from Company c where c.id = :id")
 	Company findByIdForShare(Long id);
 
+	/**
+	 * The companies that a registration is about to delete, before looking at them: a suspension in progress would be
+	 * lost with the row. It leaves out the confirmed ones, which stay. The people go first, already locked: a company
+	 * without confirming has nobody who can sign in and lock it in the other order.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("""
+			select c from Company c
+			where c.id in (select u.company.id from AppUser u where u in :people and u.emailConfirmedAt is null)
+			order by c.id""")
+	List<Company> findUnconfirmedForUpdate(List<AppUser> people);
+
 	Company save(Company company);
 
 	void delete(Company company);
@@ -63,5 +78,8 @@ interface CompanyRepository extends Repository<Company, Long> {
 			and (:sells is null or c.sellsToCompanies = :sells)
 			and (locate(lower(:q), lower(c.name)) > 0 or c.cuit = :q)""")
 	Page<Company> search(Long exceptId, String q, Boolean sells, Pageable pageable);
+
+	/** Only for the platform: it does not look at who is visible. */
+	Page<Company> findAll(Specification<Company> specification, Pageable pageable);
 
 }
