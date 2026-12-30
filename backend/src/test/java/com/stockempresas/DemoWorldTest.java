@@ -179,6 +179,30 @@ class DemoWorldTest extends AbstractMigrationTest {
 	}
 
 	@Test
+	void hasTwoNetworksWithEveryKindOfMemberAndNewsSeenAndUnseen() {
+		assertThat(count("network")).isEqualTo(2);
+		assertThat(jdbc.queryForList("SELECT DISTINCT status FROM network_member", String.class))
+				.containsExactlyInAnyOrder("INVITED", "ACTIVE", "REJECTED", "LEFT");
+		var news = "SELECT count(*) FROM network_member m JOIN network n ON n.id = m.network_id "
+				+ "JOIN catalog_change c ON c.company_id = n.company_id AND c.visible "
+				+ "WHERE m.status = 'ACTIVE' AND c.id ";
+		assertThat(jdbc.queryForObject(news + "<= m.last_seen_id", Long.class)).isPositive();
+		assertThat(jdbc.queryForObject(news + "> m.last_seen_id", Long.class)).isPositive();
+	}
+
+	// A database that somebody has been using: the scripts neither fail nor bring anything back.
+	@Test
+	void runningTheScriptsOnAUsedDatabaseChangesNothing() {
+		jdbc.update("DELETE FROM network_member");
+		jdbc.update("UPDATE product SET stock = reserved, price = NULL, published = false");
+		var before = DemoWorld.snapshot(jdbc);
+
+		DemoWorld.runAll(dataSource);
+
+		assertThat(DemoWorld.snapshot(jdbc)).isEqualTo(before);
+	}
+
+	@Test
 	void runningTheWorldScriptsAgainLeavesTheSameRows() {
 		var before = DemoWorld.snapshot(jdbc);
 

@@ -18,12 +18,13 @@ class DemoNetworkTest extends AbstractMigrationTest {
 
 	// The grocery stays outside, so there is someone to invite.
 	@Test
-	void loadsTheNetworkOfTheDistributorWithTheKioskAsItsOnlyMember() {
+	void keepsTheFirstNetworkAndTheKioskInIt() {
 		assertThat(jdbc.queryForList("""
 				SELECT concat_ws('|', owner.name, n.name, member.name, m.status, m.since IS NOT NULL)
 				FROM network n JOIN company owner ON owner.id = n.company_id
 				LEFT JOIN network_member m ON m.network_id = n.id
 				LEFT JOIN company member ON member.id = m.company_id
+				WHERE member.cuit = '30710000022' AND owner.cuit = '30710000014'
 				""", String.class))
 				.containsExactly("Distribuidora del Centro|Avisos del Centro|Kiosco La Esquina|ACTIVE|t");
 	}
@@ -57,7 +58,7 @@ class DemoNetworkTest extends AbstractMigrationTest {
 	void runningTheScriptAgainLeavesTheSameRows() {
 		var networks = jdbc.queryForList("SELECT * FROM network");
 		var members = jdbc.queryForList("SELECT * FROM network_member");
-		assertThat(members).hasSize(1);
+		assertThat(members).hasSize(11);
 
 		runTheScript();
 
