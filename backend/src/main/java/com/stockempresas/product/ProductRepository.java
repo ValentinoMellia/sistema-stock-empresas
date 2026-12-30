@@ -51,6 +51,16 @@ interface ProductRepository extends Repository<Product, Long> {
 	@Query("select p from Product p where p.companyId = :companyId and p.id in :ids order by p.id")
 	List<Product> findAllByIdAndCompanyIdForUpdate(Collection<Long> ids, Long companyId);
 
+	/** The same, by barcode, for what a company receives. The codes that it does not have are just not there. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("select p from Product p where p.companyId = :companyId and p.barcode in :barcodes order by p.id")
+	List<Product> findAllByBarcodeForUpdate(Long companyId, Collection<String> barcodes);
+
+	/** The codes that look like the ones of CreateProductStep, whoever wrote them. */
+	@Query("select p.code from Product p where p.companyId = :companyId and p.code like 'AUTO-%'")
+	List<String> findAutomaticCodes(Long companyId);
+
 	@Query("select p.barcode as barcode, p.name as name from Product p where p.companyId = :companyId and p.barcode in :barcodes")
 	List<NameRow> findNames(Long companyId, Collection<String> barcodes);
 

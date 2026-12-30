@@ -14,7 +14,7 @@ record ShipmentDetail(Long id, ShipmentSide side, String origin, String destinat
 
 	/** The own name is what the receiver calls the product with that barcode. */
 	record Line(Long id, String name, String ownName, String barcode, BigDecimal unitPrice, int sentQuantity,
-			Integer receivedQuantity, String differenceReason) {
+			Integer receivedQuantity, DifferenceReason differenceReason) {
 
 		static Line of(ShipmentLine line, String ownName) {
 			return new Line(line.id(), line.name(), ownName, line.barcode(), line.unitPrice(), line.sentQuantity(),

@@ -3,6 +3,8 @@ package com.stockempresas.shipment;
 import java.math.BigDecimal;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -28,6 +30,9 @@ class ShipmentLine {
 
 	private Long originProductId;
 
+	/** The product of the receiver where the units entered. Null until then. */
+	private Long destinationProductId;
+
 	private String name;
 
 	/** Null when the product had none. */
@@ -41,7 +46,8 @@ class ShipmentLine {
 	/** The latest count. Null until the goods are counted. */
 	private Integer receivedQuantity;
 
-	private String differenceReason;
+	@Enumerated(EnumType.STRING)
+	private DifferenceReason differenceReason;
 
 	protected ShipmentLine() {
 	}
@@ -55,6 +61,16 @@ class ShipmentLine {
 		this.barcode = item.barcode();
 		this.unitPrice = item.price();
 		this.sentQuantity = item.quantity();
+	}
+
+	/** The numbers must be checked already. */
+	void count(int quantity, DifferenceReason reason) {
+		this.receivedQuantity = quantity;
+		this.differenceReason = reason;
+	}
+
+	void enterIn(Long productId) {
+		this.destinationProductId = productId;
 	}
 
 	Long id() {
@@ -85,7 +101,7 @@ class ShipmentLine {
 		return receivedQuantity;
 	}
 
-	String differenceReason() {
+	DifferenceReason differenceReason() {
 		return differenceReason;
 	}
 

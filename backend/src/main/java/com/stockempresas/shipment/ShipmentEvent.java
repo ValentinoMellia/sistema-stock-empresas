@@ -1,13 +1,17 @@
 package com.stockempresas.shipment;
 
 import java.time.Instant;
+import java.util.List;
 
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.SequenceGenerator;
 
 /** One step in the timeline of a shipment, and who did it. */
@@ -31,6 +35,11 @@ class ShipmentEvent {
 
 	private Instant createdAt;
 
+	/** Only when the step was counting: one for each line, also when everything matched. */
+	@ElementCollection
+	@CollectionTable(name = "shipment_count", joinColumns = @JoinColumn(name = "event_id"))
+	private List<ShipmentCount> counts = List.of();
+
 	protected ShipmentEvent() {
 	}
 
@@ -39,6 +48,11 @@ class ShipmentEvent {
 		this.type = type;
 		this.userId = userId;
 		this.createdAt = createdAt;
+	}
+
+	ShipmentEvent(Long shipmentId, ShipmentEventType type, Long userId, Instant createdAt, List<ShipmentCount> counts) {
+		this(shipmentId, type, userId, createdAt);
+		this.counts = counts;
 	}
 
 	Long id() {

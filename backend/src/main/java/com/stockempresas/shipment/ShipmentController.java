@@ -25,10 +25,13 @@ class ShipmentController {
 
 	private final ShipmentDispatch shipments;
 
+	private final ShipmentCounting counting;
+
 	private final ShipmentQueryService queries;
 
-	ShipmentController(ShipmentDispatch shipments, ShipmentQueryService queries) {
+	ShipmentController(ShipmentDispatch shipments, ShipmentCounting counting, ShipmentQueryService queries) {
 		this.shipments = shipments;
+		this.counting = counting;
 		this.queries = queries;
 	}
 
@@ -49,6 +52,12 @@ class ShipmentController {
 			@RequestHeader(IdempotencyKey.HEADER) String key,
 			@Validated(DispatchRequest.InOrder.class) @RequestBody DispatchRequest request) {
 		return shipments.dispatch(user, request.key(key, user.id()), request);
+	}
+
+	@PostMapping("/{id}/count")
+	ShipmentDetail count(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Validated(DispatchRequest.InOrder.class) @RequestBody CountRequest request) {
+		return counting.count(user, id, request);
 	}
 
 }

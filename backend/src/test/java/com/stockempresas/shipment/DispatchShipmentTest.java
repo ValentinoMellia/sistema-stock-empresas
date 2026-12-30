@@ -491,6 +491,31 @@ class DispatchShipmentTest extends AbstractApiTest {
 			.containsExactly("1600.00", "700.00");
 	}
 
+	// The same with the barcode: what counts is the one that was saved while the shipment waited.
+	@Test
+	void asksForTheBarcodeThatIsRemovedWhileItWaitsForTheProduct() {
+		var answer = overlapping("UPDATE product SET barcode = NULL WHERE id = " + chips, () -> dispatch(KEY, tenAndFive()))
+			.getFirst();
+
+		assertBarcodeRequired(answer, chips);
+		assertNothingChanged();
+	}
+
+	@Test
+	void sendsWithTheBarcodeThatIsLoadedWhileItWaitsForTheProduct() {
+		removeBarcode(chips);
+
+		var answer = overlapping("UPDATE product SET barcode = '96385074' WHERE id = " + chips,
+				() -> dispatch(KEY, tenAndFive()))
+			.getFirst();
+
+		assertThat(answer.status()).isEqualTo(201);
+		assertThat(lines(answer).getLast()).containsEntry("barcode", "96385074");
+		assertThat(rows("SELECT barcode FROM shipment_line ORDER BY origin_product_id"))
+			.containsExactly("2000000000015", "96385074");
+		assertOneShipment();
+	}
+
 	// The edition was opened before the shipment, with version 0, and is saved after it.
 	@Test
 	void doesNotMakeAnOpenEditionFail() {
