@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,11 +55,13 @@ class PurchaseService {
 
 	private final CompanyDirectory directory;
 
+	private final EntityManager entities;
+
 	private final Clock clock;
 
 	PurchaseService(PurchaseRepository purchases, PurchaseLineRepository lines, PurchaseEventRepository events,
 			PurchaseProducts products, StockService stock, ShipmentService shipments, CompanyService companies,
-			CompanyDirectory directory, Clock clock) {
+			CompanyDirectory directory, EntityManager entities, Clock clock) {
 		this.purchases = purchases;
 		this.lines = lines;
 		this.events = events;
@@ -65,6 +70,7 @@ class PurchaseService {
 		this.shipments = shipments;
 		this.companies = companies;
 		this.directory = directory;
+		this.entities = entities;
 		this.clock = clock;
 	}
 
@@ -80,16 +86,15 @@ class PurchaseService {
 		if (repeated.isPresent()) {
 			return repeated.get();
 		}
-		requireValid(user, request);
-		var asked = request.linesByProduct();
-		var published = findPublished(request.supplierId(), asked);
-		requireSeenPrices(published, asked);
+		var asked = PurchaseRequest.byProduct(request.lines());
+		requireSupplier(user, request.supplierId());
+		var published = findOnSale(request.supplierId(), asked);
 		// The database keeps microseconds.
 		var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		var purchase = purchases.save(new Purchase(user.companyId(), request.supplierId(), key, now));
 		// The database lets only one of two equal requests go on.
 		purchases.flush();
-		published.forEach(product -> lines.save(new PurchaseLine(purchase, product, asked.get(product.id()).quantity())));
+		saveLines(purchase, published, asked);
 		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.SENT, user.id(), now));
 		return purchase.id();
 	}
@@ -99,6 +104,28 @@ class PurchaseService {
 	@Transactional(readOnly = true)
 	Optional<Long> repeated(SignedInUser user, IdempotencyKey key) {
 		return findRepeated(user, key);
+	}
+
+	/**
+	 * The buyer changes what it asked for and sends it again, with the prices, the names and the barcodes of today. The
+	 * key keeps what was sent the first time. Nothing was reserved, so the stock is not touched.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void modify(SignedInUser user, Long id, ModifyRequest request) {
+		var purchase = lockFor(PurchaseAction.MODIFY, user, id, request.version());
+		var asked = PurchaseRequest.byProduct(request.lines());
+		var published = findOnSale(purchase.supplierId(), asked);
+		// The database does not take a product twice in a purchase, not even for a moment.
+		lines.deleteByPurchaseId(purchase.id());
+		saveLines(purchase, published, asked);
+		var next = purchase.status().state().afterModify();
+		if (next == purchase.status()) {
+			// The lines alone do not change the version, and an answer to the old ones has to fail.
+			entities.lock(purchase, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+		}
+		move(user, purchase, next);
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.MODIFIED, user.id(), clock.instant()));
 	}
 
 	/**
@@ -157,6 +184,20 @@ class PurchaseService {
 		var purchase = lockFor(PurchaseAction.CANCEL, user, id, request.version());
 		move(user, purchase, purchase.status().state().afterCancel());
 		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.CANCELLED, user.id(), request.reason(),
+				clock.instant()));
+	}
+
+	/**
+	 * The supplier stops what it accepted, for the buyer to correct it. The units are given back with what was accepted,
+	 * so that is forgotten only after: the purchase has to be accepted again.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void hold(SignedInUser user, Long id, HoldRequest request) {
+		var purchase = lockFor(PurchaseAction.HOLD, user, id, request.version());
+		move(user, purchase, purchase.status().state().afterHold());
+		lines.findByPurchaseIdOrderById(purchase.id()).forEach(PurchaseLine::forgetAnswer);
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.PUT_ON_HOLD, user.id(), request.reason(),
 				clock.instant()));
 	}
 
@@ -251,16 +292,24 @@ class PurchaseService {
 		});
 	}
 
-	private void requireValid(SignedInUser user, PurchaseRequest request) {
-		if (request.repeatsAProduct()) {
-			throw new InvalidFieldException("lines", "Cada producto puede estar una sola vez");
-		}
-		if (request.supplierId().equals(user.companyId())) {
+	private void requireSupplier(SignedInUser user, Long supplierId) {
+		if (supplierId.equals(user.companyId())) {
 			throw new InvalidFieldException("supplierId", "Tiene que ser otra empresa");
 		}
-		if (!companies.findVisible(request.supplierId()).sellsToCompanies()) {
+		if (!companies.findVisible(supplierId).sellsToCompanies()) {
 			throw new InvalidFieldException("supplierId", "Esta empresa no vende a otras");
 		}
+	}
+
+	/** What was asked, as it is sold today and at the prices that the person saw. */
+	private List<PublishedProduct> findOnSale(Long supplierId, Map<Long, PurchaseRequest.Line> asked) {
+		var published = findPublished(supplierId, asked);
+		requireSeenPrices(published, asked);
+		return published;
+	}
+
+	private void saveLines(Purchase purchase, List<PublishedProduct> published, Map<Long, PurchaseRequest.Line> asked) {
+		published.forEach(product -> lines.save(new PurchaseLine(purchase, product, asked.get(product.id()).quantity())));
 	}
 
 	/** A product of another company is answered as a missing one: its existence is not told. */
