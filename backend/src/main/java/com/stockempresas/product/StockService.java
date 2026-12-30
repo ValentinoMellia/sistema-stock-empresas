@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
@@ -119,14 +120,10 @@ public class StockService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(propagation = Propagation.MANDATORY)
 	public List<DispatchedItem> dispatch(SignedInUser user, Long shipmentId, List<DispatchItem> items) {
-		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
-		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), user.companyId());
-		if (locked.size() < quantities.size()) {
-			throw new BusinessException(ErrorCode.NOT_FOUND);
-		}
+		var locked = lockAll(user.companyId(), items, () -> new BusinessException(ErrorCode.NOT_FOUND));
 		requireBarcode(locked);
-		requireStock(locked, quantities);
-		return takeOut(user, shipmentId, locked, quantities, Product::sell);
+		requireStock(locked);
+		return takeOut(user, shipmentId, locked, Product::sell);
 	}
 
 	/**
@@ -136,21 +133,17 @@ public class StockService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(propagation = Propagation.MANDATORY)
 	public List<DispatchedItem> dispatchReserved(SignedInUser user, Long shipmentId, List<DispatchItem> items) {
-		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
-		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), user.companyId());
 		// The database does not let it happen. If it did, the purchase would leave without all its products.
-		if (locked.size() < quantities.size()) {
-			throw new IllegalStateException("A product to send is missing");
-		}
+		var locked = lockAll(user.companyId(), items, () -> new IllegalStateException("A product to send is missing"));
 		requireBarcode(locked);
-		return takeOut(user, shipmentId, locked, quantities, Product::sellReserved);
+		return takeOut(user, shipmentId, locked, Product::sellReserved);
 	}
 
 	/** Discounts each product, already locked and checked, and writes its movement. */
-	private List<DispatchedItem> takeOut(SignedInUser user, Long shipmentId, List<Product> locked,
-			Map<Long, Integer> quantities, ObjIntConsumer<Product> discount) {
-		var dispatched = locked.stream().map(product -> {
-			int quantity = quantities.get(product.id());
+	private List<DispatchedItem> takeOut(SignedInUser user, Long shipmentId, LockedProducts locked,
+			ObjIntConsumer<Product> discount) {
+		var dispatched = locked.products().stream().map(product -> {
+			int quantity = locked.quantityOf(product);
 			discount.accept(product, quantity);
 			movements.save(StockMovement.ofShipment(shipmentId, product, MovementType.SHIPMENT_DISPATCHED, -quantity,
 					user.id(), now()));
@@ -168,14 +161,10 @@ public class StockService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void reserve(SignedInUser user, List<DispatchItem> items) {
-		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
-		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), user.companyId());
 		// The database does not let it happen. If it did, the purchase would be accepted without its units.
-		if (locked.size() < quantities.size()) {
-			throw new IllegalStateException("A product to reserve is missing");
-		}
-		requireStock(locked, quantities);
-		locked.forEach(product -> product.reserve(quantities.get(product.id())));
+		var locked = lockAll(user.companyId(), items, () -> new IllegalStateException("A product to reserve is missing"));
+		requireStock(locked);
+		locked.products().forEach(product -> product.reserve(locked.quantityOf(product)));
 	}
 
 	/**
@@ -186,13 +175,9 @@ public class StockService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void release(Long supplierId, List<DispatchItem> items) {
-		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
-		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), supplierId);
 		// The database does not let it happen. If it did, those units would stay reserved for nobody.
-		if (locked.size() < quantities.size()) {
-			throw new IllegalStateException("A product to release is missing");
-		}
-		locked.forEach(product -> product.release(quantities.get(product.id())));
+		var locked = lockAll(supplierId, items, () -> new IllegalStateException("A product to release is missing"));
+		locked.products().forEach(product -> product.release(locked.quantityOf(product)));
 	}
 
 	/**
@@ -219,14 +204,11 @@ public class StockService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void giveBack(SignedInUser user, Long senderId, Long shipmentId, List<DispatchItem> items) {
-		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
-		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), senderId);
 		// The database does not let it happen. If it did, those units would be lost without an error.
-		if (locked.size() < quantities.size()) {
-			throw new IllegalStateException("A product of shipment " + shipmentId + " is missing");
-		}
-		for (var product : locked) {
-			enter(user, product, quantities.get(product.id()), MovementType.SHIPMENT_RETURNED, shipmentId);
+		var locked = lockAll(senderId, items,
+				() -> new IllegalStateException("A product of shipment " + shipmentId + " is missing"));
+		for (var product : locked.products()) {
+			enter(user, product, locked.quantityOf(product), MovementType.SHIPMENT_RETURNED, shipmentId);
 		}
 		movements.flush();
 	}
@@ -258,8 +240,8 @@ public class StockService {
 	}
 
 	/** The kiosk matches what it receives by barcode: without one, each shipment would create another product. */
-	private void requireBarcode(List<Product> locked) {
-		var missing = locked.stream().filter(product -> product.barcode() == null).map(Product::id).toList();
+	private void requireBarcode(LockedProducts locked) {
+		var missing = locked.products().stream().filter(product -> product.barcode() == null).map(Product::id).toList();
 		if (!missing.isEmpty()) {
 			throw new BusinessException(ErrorCode.BARCODE_REQUIRED, ErrorCode.BARCODE_REQUIRED.detail(),
 					Map.of("productIds", missing));
@@ -267,10 +249,11 @@ public class StockService {
 	}
 
 	/** Looks at every product before failing, so the screen can show all that is missing at once. */
-	private void requireStock(List<Product> locked, Map<Long, Integer> quantities) {
-		var missing = locked.stream()
-			.filter(product -> quantities.get(product.id()) > product.available())
-			.map(product -> StockShortage.Line.of(product, quantities.get(product.id())))
+	private void requireStock(LockedProducts locked) {
+		var missing = locked.products()
+			.stream()
+			.filter(product -> locked.quantityOf(product) > product.available())
+			.map(product -> StockShortage.Line.of(product, locked.quantityOf(product)))
 			.toList();
 		if (!missing.isEmpty()) {
 			throw new BusinessException(ErrorCode.NOT_ENOUGH_STOCK, ErrorCode.NOT_ENOUGH_STOCK.detail(),
@@ -296,6 +279,16 @@ public class StockService {
 	private Product lock(SignedInUser user, Long productId) {
 		return products.findByIdAndCompanyIdForUpdate(productId, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/** Locks every product of the company, always by id. Who calls says what it means that one is missing. */
+	private LockedProducts lockAll(Long companyId, List<DispatchItem> items, Supplier<RuntimeException> missing) {
+		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
+		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), companyId);
+		if (locked.size() < quantities.size()) {
+			throw missing.get();
+		}
+		return new LockedProducts(locked, quantities);
 	}
 
 	/** Goes after locking the product, so the second click sees the movement of the first one. */
@@ -330,6 +323,15 @@ public class StockService {
 			}
 			throw ex;
 		}
+	}
+
+	/** The products of an operation, by id, and how many units of each one it moves. */
+	private record LockedProducts(List<Product> products, Map<Long, Integer> quantities) {
+
+		int quantityOf(Product product) {
+			return quantities.get(product.id());
+		}
+
 	}
 
 }
