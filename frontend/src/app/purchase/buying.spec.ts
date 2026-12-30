@@ -454,18 +454,37 @@ describe('Making a purchase', () => {
     },
   );
 
-  it.each([
-    ['TOO_MANY_REQUESTS', 'Esperá un momento y probá de nuevo.'],
-    ['INVALID_CSRF', 'Actualizá la página y probá de nuevo.'],
-  ])('says the doubt and then what to do about %s', async (code, what) => {
-    const { press, asked, element } = await loseTheAnswer();
-    press('Mandar pedido');
-    (await asked('/api/v1/purchases', 'POST')).flush({ code }, CONFLICT);
+  it.each([['TOO_MANY_REQUESTS', 'Esperá un momento y probá de nuevo.']])(
+    'says the doubt and then what to do about %s',
+    async (code, what) => {
+      const { press, asked, element } = await loseTheAnswer();
+      press('Mandar pedido');
+      (await asked('/api/v1/purchases', 'POST')).flush({ code }, CONFLICT);
 
-    await vi.waitFor(() =>
-      expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(`${DOUBT} ${what}`),
-    );
-  });
+      await vi.waitFor(() =>
+        expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(
+          `${DOUBT} ${what}`,
+        ),
+      );
+    },
+  );
+
+  it.each(['INVALID_CSRF', 'KEY_REUSED'])(
+    'does not ask to reload and repeat it when in doubt the retry gets %s',
+    async (code) => {
+      const { press, asked, element } = await loseTheAnswer();
+      press('Mandar pedido');
+      (await asked('/api/v1/purchases', 'POST')).flush({ code }, CONFLICT);
+
+      await vi.waitFor(() =>
+        expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(
+          'Puede que el pedido haya salido. ' +
+            'Actualizá la página y fijate en Pedidos antes de mandarlo de nuevo.',
+        ),
+      );
+      expect(element().textContent).not.toContain('no se repite');
+    },
+  );
 
   it('ends the doubt when the retry is refused for sure', async () => {
     const { press, asked, text, stable } = await loseTheAnswer();

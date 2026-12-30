@@ -55,6 +55,9 @@ interface Wanted {
   seenPrice: number;
 }
 
+/** Their message asks to reload the page, which loses the key and what was written. */
+const ASKS_TO_RELOAD = ['INVALID_CSRF', 'KEY_REUSED'];
+
 /** The catalog of a company is the purchase: the quantities are written in it. Also changes one. */
 @Component({
   selector: 'app-make-purchase',
@@ -361,6 +364,13 @@ export class MakePurchase {
     if (same && NOT_SENT.includes(code ?? '')) {
       this.doubted.set(null);
       return refusal;
+    }
+    if (ASKS_TO_RELOAD.includes(code ?? '')) {
+      return {
+        text:
+          'Puede que el pedido haya salido. ' +
+          'Actualizá la página y fijate en Pedidos antes de mandarlo de nuevo.',
+      };
     }
     const nothingToAdd = code === 'BUSY' || refusal.text === GENERAL_MESSAGE;
     return { ...refusal, text: nothingToAdd ? this.doubt() : `${this.doubt()} ${refusal.text}` };
