@@ -39,8 +39,9 @@ class PasswordResetController {
 
 	/** Any reason to refuse is the same 401 INVALID_CODE. A password that breaks the rules is a 400 and spends nothing. */
 	@Operation(summary = "Elegir la contraseña nueva",
-			description = "Con el código recibido. Cierra todas las sesiones de la persona y no inicia otra. Quién "
-				+ "puede: cualquiera, sin ingresar.")
+			description = "Con el código recibido. Cierra todas las sesiones de la persona, no inicia otra y le avisa "
+				+ "por mail. Un código equivocado, uno vencido y un mail sin cuenta dan el mismo 401 INVALID_CODE. "
+				+ "Quién puede: cualquiera, sin ingresar.")
 	@PostMapping("/confirmations")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void confirm(@Valid @RequestBody PasswordResetRequest request) {

@@ -37,7 +37,7 @@ class ApiDocsConfig {
 	private static final Map<HttpStatus, String> ERRORS = Map.of(HttpStatus.BAD_REQUEST, "Hay un dato mal o falta.",
 			HttpStatus.UNAUTHORIZED,
 			"Falta ingresar, venció la sesión o los datos de ingreso no sirven. También si, con la sesión abierta, la "
-					+ "empresa quedó suspendida o el usuario desactivado.",
+					+ "empresa quedó suspendida, el usuario desactivado o cambió la contraseña.",
 			HttpStatus.FORBIDDEN,
 			"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado "
 					+ "y, si cambia algo, el encabezado CSRF. Al ingresar, también si la empresa está suspendida.",
