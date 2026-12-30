@@ -193,7 +193,7 @@ describe('Choosing the new password', () => {
     await stable();
 
     expect(button(element(), 'Cambiar mi contraseña').disabled).toBe(true);
-    send(element()); // What Enter does.
+    send(element()); // Sent without the button, before it is drawn as disabled.
     server.expectNone(CONFIRMATIONS);
   });
 

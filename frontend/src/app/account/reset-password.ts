@@ -100,7 +100,7 @@ export class ResetPassword {
   );
 
   private async change(): Promise<TreeValidationResult> {
-    // Enter sends the form without going through the button.
+    // In case the form is sent before the button is drawn as disabled.
     if (this.resending()) {
       return undefined;
     }
