@@ -74,6 +74,11 @@ abstract class PurchaseState {
 		throw refused();
 	}
 
+	/** Where the purchase goes once its buyer changes what it asks for. */
+	PurchaseStatus afterModify() {
+		throw refused();
+	}
+
 	private BusinessException refused() {
 		return new BusinessException(ErrorCode.INVALID_STATUS);
 	}

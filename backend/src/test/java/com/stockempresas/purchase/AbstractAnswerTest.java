@@ -141,7 +141,7 @@ abstract class AbstractAnswerTest extends AbstractPurchaseTest {
 		jdbc.execute("""
 				CREATE FUNCTION test_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
 				IF %s THEN PERFORM setval('test_probe', (%s)); RAISE EXCEPTION 'test failure'; END IF;
-				RETURN NEW; END $$""".formatted(condition, seen));
+				RETURN coalesce(NEW, OLD); END $$""".formatted(condition, seen));
 		jdbc.execute("CREATE TRIGGER test_failure BEFORE " + when + " FOR EACH ROW EXECUTE FUNCTION test_failure()");
 	}
 

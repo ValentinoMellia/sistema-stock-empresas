@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,11 +55,13 @@ class PurchaseService {
 
 	private final CompanyDirectory directory;
 
+	private final EntityManager entities;
+
 	private final Clock clock;
 
 	PurchaseService(PurchaseRepository purchases, PurchaseLineRepository lines, PurchaseEventRepository events,
 			PurchaseProducts products, StockService stock, ShipmentService shipments, CompanyService companies,
-			CompanyDirectory directory, Clock clock) {
+			CompanyDirectory directory, EntityManager entities, Clock clock) {
 		this.purchases = purchases;
 		this.lines = lines;
 		this.events = events;
@@ -65,6 +70,7 @@ class PurchaseService {
 		this.shipments = shipments;
 		this.companies = companies;
 		this.directory = directory;
+		this.entities = entities;
 		this.clock = clock;
 	}
 
@@ -98,6 +104,28 @@ class PurchaseService {
 	@Transactional(readOnly = true)
 	Optional<Long> repeated(SignedInUser user, IdempotencyKey key) {
 		return findRepeated(user, key);
+	}
+
+	/**
+	 * The buyer changes what it asked for and sends it again, with the prices, the names and the barcodes of today. The
+	 * key keeps what was sent the first time. Nothing was reserved, so the stock is not touched.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void modify(SignedInUser user, Long id, ModifyRequest request) {
+		var purchase = lockFor(PurchaseAction.MODIFY, user, id, request.version());
+		var asked = PurchaseRequest.byProduct(request.lines());
+		var published = findOnSale(purchase.supplierId(), asked);
+		// The database does not take a product twice in a purchase, not even for a moment.
+		lines.deleteByPurchaseId(purchase.id());
+		saveLines(purchase, published, asked);
+		var next = purchase.status().state().afterModify();
+		if (next == purchase.status()) {
+			// The lines alone do not change the version, and an answer to the old ones has to fail.
+			entities.lock(purchase, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+		}
+		move(user, purchase, next);
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.MODIFIED, user.id(), clock.instant()));
 	}
 
 	/**

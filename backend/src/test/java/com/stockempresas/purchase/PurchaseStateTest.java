@@ -25,7 +25,7 @@ class PurchaseStateTest {
 		assertThat(state.afterReject()).isEqualTo(PurchaseStatus.REJECTED);
 		assertThat(state.afterAdjust()).isEqualTo(PurchaseStatus.ADJUSTED);
 		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).containsExactly("accept", "adjust", "cancel", "reject");
-		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).containsExactly("cancel");
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).containsExactly("cancel", "lines");
 	}
 
 	@Test
@@ -105,6 +105,28 @@ class PurchaseStateTest {
 		assertRefused(() -> state.require(PurchaseAction.HOLD));
 		assertRefused(state::afterHold);
 		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).doesNotContain("hold");
+	}
+
+	// The buyer does not have to sell to others.
+	@ParameterizedTest
+	@EnumSource(names = { "SENT", "ON_HOLD" })
+	void changesTheLinesWhileNothingIsAcceptedAndSendsThemAgain(PurchaseStatus status) {
+		var state = status.state();
+
+		state.require(PurchaseAction.MODIFY);
+		assertThat(state.afterModify()).isEqualTo(PurchaseStatus.SENT);
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, false)).containsExactly("cancel", "lines");
+		assertThat(state.actionsFor(PurchaseSide.SOLD, true)).doesNotContain("lines");
+	}
+
+	@ParameterizedTest
+	@EnumSource(mode = Mode.EXCLUDE, names = { "SENT", "ON_HOLD" })
+	void changesTheLinesOfNothingElse(PurchaseStatus status) {
+		var state = status.state();
+
+		assertRefused(() -> state.require(PurchaseAction.MODIFY));
+		assertRefused(state::afterModify);
+		assertThat(state.actionsFor(PurchaseSide.BOUGHT, true)).doesNotContain("lines");
 	}
 
 	// Neither of the two has to sell to others.
