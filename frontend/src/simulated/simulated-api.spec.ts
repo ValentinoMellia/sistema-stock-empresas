@@ -353,6 +353,18 @@ describe('simulatedApi', () => {
     ]);
   });
 
+  it('does not find a suspended supplier to send a purchase to', async () => {
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/1/suspend', { reason: 'No paga' });
+    await signIn('admin@kiosco.example');
+    const lines = [{ productId: 10, quantity: 1, seenPrice: 1500 }];
+    const send = (supplierId: number) =>
+      ask('POST', '/purchases', { supplierId, lines }, `to ${supplierId}`);
+
+    expect(await refused(send(1))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(send(999))).toEqual([404, 'NOT_FOUND']);
+  });
+
   it('keeps one administrator, and the team closed to the rest', async () => {
     await signIn('operador@distribuidora.example');
     expect(await refused(ask('GET', '/users'))).toEqual([403, 'NOT_ALLOWED']);
@@ -401,7 +413,9 @@ describe('simulatedApi', () => {
     const lines = [{ productId: 10, quantity: 1, seenPrice: 1500 }];
     const other = [409, 'OTHER_COMPANY_SUSPENDED'];
 
-    expect(await refused(ask('POST', '/purchases', { supplierId: 1, lines }, 'a'))).toEqual(other);
+    expect(await refused(ask('POST', '/purchases', { supplierId: 1, lines }, 'a'))).toEqual([
+      ...[404, 'NOT_FOUND'],
+    ]);
     const cancel = { version: 0, reason: 'Ya no' };
     expect(await refused(ask('POST', '/purchases/128/cancel', cancel))).toEqual(other);
   });

@@ -195,11 +195,15 @@ export const PURCHASES: Operation[] = [
     run: (call) => {
       const { data, me, company, body } = call;
       const supplier = data.companies.find(({ id }) => id === body.supplierId);
-      if (!supplier?.sells || supplier.id === company.id) {
-        throw wrong('supplierId', 'Elegí una empresa que venda');
+      if (body.supplierId === company.id) {
+        throw wrong('supplierId', 'Tiene que ser otra empresa');
       }
-      if (supplier.suspended) {
-        throw new Refusal(409, 'OTHER_COMPANY_SUSPENDED');
+      // A suspended company does not exist for the others.
+      if (!supplier || supplier.suspended) {
+        throw new Refusal(404, 'NOT_FOUND');
+      }
+      if (!supplier.sells) {
+        throw wrong('supplierId', 'Esta empresa no vende a otras');
       }
       const purchase: Purchase = {
         ...{ id: nextId(data), buyerId: company.id, supplierId: supplier.id, status: 'SENT' },
