@@ -16,6 +16,8 @@ El control de stock no es nuevo. Lo que aporta esta solución:
 
 ## Cómo levantarlo
 
+Este Compose es para probar en la propia máquina, no para publicarlo: carga siempre las cuentas públicas de la demo y, salvo que se apague, Swagger.
+
 Hace falta Docker con Docker Compose. Desde la carpeta del repositorio:
 
 ```bash
@@ -132,6 +134,7 @@ GitHub Actions corre las dos en cada pull request.
 - Con el límite de pedidos agotado, cerrar sesión también hay que reintentarlo.
 - Buscar pedidos o envíos por el nombre de la otra empresa fallaría si coincidieran más de 32.000 empresas.
 - Una dirección mal formada que rechaza el servidor antes de llegar a la aplicación responde 400 con otro formato de error.
+- La Content-Security-Policy de la web hoy solo impide mostrarla dentro de un marco.
 
 ## Uso de IA
 
