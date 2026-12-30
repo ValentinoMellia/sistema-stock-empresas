@@ -115,6 +115,13 @@ const STILL_MISSING: Partial<Record<PurchaseStatus, string[]>> = {
   ACCEPTED: ['Salió', 'Recibido'],
 };
 
+/**
+ * The server offers nothing over one that is not finished, where one of the two can always cancel:
+ * the other company is suspended. It does not say it in any other way.
+ */
+export const otherIsSuspended = ({ status, actions }: Purchase): boolean =>
+  !actions.length && ['SENT', 'ADJUSTED', 'ACCEPTED', 'ON_HOLD'].includes(status);
+
 export function stepsOf({ status, shipment, events }: Purchase): Step[] {
   const done = events.map(({ type, user, reason, createdAt }) => ({
     label: PURCHASE_EVENTS.get(type) ?? EVENTS.get(type) ?? 'Cambió',

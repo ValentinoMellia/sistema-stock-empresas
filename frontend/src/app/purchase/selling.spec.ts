@@ -219,6 +219,7 @@ describe('Dispatching a purchase', () => {
     press('Despachar');
     const request = await asked(`${PURCHASE}/dispatch`, 'POST');
     expect(request.request.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(request.request.body).toEqual({ version: 3 });
     request.flush({ id: 57 }, CREATED);
     await vi.waitFor(() => expect(router.url).toBe('/shipments/57'));
     server.expectNone(`${PURCHASE}/dispatch`);
@@ -237,6 +238,41 @@ describe('Dispatching a purchase', () => {
     expect(second.request.headers.get('Idempotency-Key')).toBe(
       first.request.headers.get('Idempotency-Key'),
     );
+  });
+
+  it('keeps the key when it is tried again over a newer version', async () => {
+    const { press, asked, element, stable } = await open(ACCEPTED);
+    press('Despachar');
+    press('Despachar');
+    const first = await asked(`${PURCHASE}/dispatch`, 'POST');
+    first.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(element().querySelector('dialog [role=alert]')).toBeTruthy());
+    press('Volver');
+    (await asked(PURCHASE)).flush({ ...ACCEPTED, version: 4 });
+    await stable();
+    press('Despachar');
+    press('Despachar');
+
+    const second = await asked(`${PURCHASE}/dispatch`, 'POST');
+    expect(second.request.body).toEqual({ version: 4 });
+    expect(second.request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('only dispatches what was in sight when the dialog was opened', async () => {
+    const { press, asked, stable } = await open(ACCEPTED);
+    press('Pausar pedido');
+    press('Pausar pedido');
+    (await asked(`${PURCHASE}/hold`, 'POST')).flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    const reading = await asked(PURCHASE);
+    press('Despachar');
+    reading.flush({ ...ACCEPTED, version: 4 });
+    await stable();
+    press('Despachar');
+
+    const { body } = (await asked(`${PURCHASE}/dispatch`, 'POST')).request;
+    expect(body).toEqual({ version: 3 });
   });
 
   it('can be put on hold without saying why', async () => {
@@ -277,6 +313,80 @@ describe('Dispatching a purchase', () => {
     expect(has('Despachar')).toBe(false);
   });
 
+  async function refuseForBarcode(productIds?: number[]) {
+    const screen = await open(ACCEPTED);
+    screen.press('Despachar');
+    screen.press('Despachar');
+    const refused = { code: 'BARCODE_REQUIRED', data: productIds && { productIds } };
+    (await screen.asked(`${PURCHASE}/dispatch`, 'POST')).flush(refused, CONFLICT);
+    await screen.stable();
+    await vi.waitFor(() => expect(screen.dialog()).toBeNull());
+    return screen;
+  }
+  const links = (element: Element) =>
+    [...element.querySelectorAll<HTMLAnchorElement>('app-banner a')].map((a) => ({
+      text: a.textContent!.replace(/\s+/g, ' ').trim(),
+      href: a.getAttribute('href'),
+      target: a.target,
+    }));
+  const linkTo = (id: number, name: string) => ({
+    text: `Cargar el código de ${name} (se abre en otra pestaña)`,
+    href: `/stock/${id}/edit`,
+    target: '_blank',
+  });
+
+  it('names the product without a barcode, with a link to load it', async () => {
+    const { element, text, router } = await refuseForBarcode([102]);
+
+    expect(text()).toContain(
+      '«Gaseosa cola» no tiene código de barras. Cargáselo antes de mandarlo.',
+    );
+    expect(links(element())).toEqual([linkTo(102, 'Gaseosa cola')]);
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
+    expect(router.url).toBe('/purchases/128');
+  });
+
+  it('names all the products without a barcode', async () => {
+    const { element, text } = await refuseForBarcode([101, 102]);
+
+    expect(text()).toContain(
+      '«Alfajor triple» y «Gaseosa cola» no tienen código de barras. ' +
+        'Cargáselos antes de mandarlos.',
+    );
+    expect(links(element())).toEqual([linkTo(101, 'Alfajor triple'), linkTo(102, 'Gaseosa cola')]);
+  });
+
+  it.each([[[]], [undefined]])(
+    'says the general message of the code when the products are %j',
+    async (productIds) => {
+      const { element, text } = await refuseForBarcode(productIds);
+
+      expect(text()).toContain('Cargale el código de barras antes de mandarlo.');
+      expect(links(element())).toEqual([]);
+    },
+  );
+
+  it('forgets the missing barcode when it is tried again, with the same key', async () => {
+    const screen = await open(ACCEPTED);
+    const { press, asked, text, router } = screen;
+    press('Despachar');
+    press('Despachar');
+    const first = await asked(`${PURCHASE}/dispatch`, 'POST');
+    first.flush({ code: 'BARCODE_REQUIRED', data: { productIds: [102] } }, CONFLICT);
+    await vi.waitFor(() => expect(text()).toContain('no tiene código de barras'));
+
+    press('Despachar');
+    await screen.stable();
+    expect(text()).not.toContain('no tiene código de barras');
+    press('Despachar');
+    const second = await asked(`${PURCHASE}/dispatch`, 'POST');
+    expect(second.request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+    second.flush({ id: 57 }, CREATED);
+    await vi.waitFor(() => expect(router.url).toBe('/shipments/57'));
+  });
+
   it('does not offer what the server does not', async () => {
     const { has, text } = await open({ ...ACCEPTED, actions: [] });
 
@@ -284,5 +394,39 @@ describe('Dispatching a purchase', () => {
       expect(has(name)).toBe(false),
     );
     expect(text()).toContain('Alfajor triple');
+  });
+});
+
+describe('Cancelling a purchase, for who sells', () => {
+  // What the server offers to who sells; "hold" is what it will add to an accepted one.
+  it.each([
+    ['SENT', ['accept', 'adjust', 'cancel', 'reject']],
+    ['SENT', ['cancel']],
+    ['ADJUSTED', ['cancel']],
+    ['ON_HOLD', ['cancel']],
+    ['ACCEPTED', ['cancel', 'dispatch']],
+    ['ACCEPTED', ['cancel']],
+    ['ACCEPTED', ['cancel', 'dispatch', 'hold']],
+    ['ACCEPTED', ['cancel', 'hold']],
+  ])('is offered once when it is %s with %j', async (status, actions) => {
+    const { element } = await open({ ...(status === 'SENT' ? SENT : ACCEPTED), status, actions });
+
+    const offered = [...element().querySelectorAll('button')].filter(
+      (button) => button.textContent!.trim() === 'Cancelar pedido',
+    );
+    expect(offered).toHaveLength(1);
+    element()
+      .querySelectorAll('app-action-bar')
+      .forEach((bar) => expect(bar.querySelector('button, a')).toBeTruthy());
+  });
+
+  it('is done with a reason over an accepted one', async () => {
+    const { press, write, asked } = await open({ ...ACCEPTED, actions: ['cancel', 'dispatch'] });
+    press('Cancelar pedido');
+    write('Motivo', 'Se rompieron');
+    press('Cancelar pedido');
+
+    const { body } = (await asked(`${PURCHASE}/cancel`, 'POST')).request;
+    expect(body).toEqual({ reason: 'Se rompieron', version: 3 });
   });
 });

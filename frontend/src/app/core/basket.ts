@@ -49,20 +49,20 @@ export class Basket<T extends Item> {
   readonly total = computed(() =>
     totalOf(this.lines().map(({ product, quantity }) => ({ price: product.price, quantity }))),
   );
-  readonly summary = computed(() => {
-    const { length } = this.lines();
-    const total = this.total();
-    return length
-      ? `${length === 1 ? '1 producto' : `${length} productos`}, ${unitsText(this.units())}.` +
-          (total === null ? '' : ` Total: ${moneyText(total)}`)
-      : '';
-  });
-
   /** "limit" says what is wrong with a quantity that is a number, or nothing. */
   constructor(
     private readonly listed: () => readonly T[],
     private readonly limit: (product: T, quantity: number) => string,
   ) {}
+
+  /** "total" is for a screen that sends other prices than the ones here. */
+  summary(total = this.total()): string {
+    const { length } = this.lines();
+    return length
+      ? `${length === 1 ? '1 producto' : `${length} productos`}, ${unitsText(this.units())}.` +
+          (total === null ? '' : ` Total: ${moneyText(total)}`)
+      : '';
+  }
 
   textOf(product: T): string {
     return this.chosen().get(product.id)?.text ?? '';

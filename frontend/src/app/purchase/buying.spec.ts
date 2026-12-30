@@ -1,5 +1,6 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { OTHER_SUSPENDED_MESSAGE } from '../core/error-messages';
 import { CONFLICT, CREATED, openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { COMPANY_ROUTES, PURCHASE_ROUTES } from './purchase.routes';
 
@@ -167,6 +168,40 @@ describe('Making a purchase', () => {
     await stable();
 
     server.expectNone((request) => request.url === '/api/v1/companies/1/catalog');
+  });
+
+  /** One of each of so many products. */
+  async function reviewOneOfEach(count: number) {
+    const screen = await openScreen(ROUTES, '/companies/1', KIOSK);
+    (await screen.asked('/api/v1/companies/1')).flush(NORTH);
+    const products = Array.from({ length: count }, (_, i) => ({ ...SODA, id: i + 1 }));
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(pageOf(products));
+    await screen.stable();
+    // At once: drawing the list after each one takes too long.
+    screen
+      .element()
+      .querySelectorAll<HTMLInputElement>('td input')
+      .forEach((input) => {
+        input.value = '1';
+        input.dispatchEvent(new Event('input'));
+      });
+    screen.press('Revisar pedido');
+    await screen.stable();
+    return screen;
+  }
+
+  it('does not go on to review more than 100 products', async () => {
+    const { text, has } = await reviewOneOfEach(101);
+
+    expect(text()).toContain('Un pedido puede tener hasta 100 productos. Sacá algunos.');
+    expect(has('Mandar pedido')).toBe(false);
+  });
+
+  it('sends exactly 100 products', async () => {
+    const { press, asked } = await reviewOneOfEach(100);
+    press('Mandar pedido');
+
+    expect((await asked('/api/v1/purchases', 'POST')).request.body.lines).toHaveLength(100);
   });
 
   it('shows the total before sending, and sends it once', async () => {
@@ -387,6 +422,277 @@ describe('Making a purchase', () => {
     );
   });
 
+  const DOUBT = 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.';
+
+  /** Sends, and the answer never arrives. */
+  async function loseTheAnswer() {
+    const screen = await openReview();
+    screen.press('Mandar pedido');
+    const first = await screen.asked('/api/v1/purchases', 'POST');
+    first.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(screen.text()).toContain(DOUBT));
+    await screen.stable();
+    return { ...screen, first };
+  }
+
+  it.each(['BUSY', 'SOMETHING_NEW'])(
+    'keeps saying that it may have left when the retry gets %s',
+    async (code) => {
+      const { press, asked, element, stable, first } = await loseTheAnswer();
+      press('Mandar pedido');
+      (await asked('/api/v1/purchases', 'POST')).flush({ code }, CONFLICT);
+      await stable();
+
+      await vi.waitFor(() =>
+        expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(DOUBT),
+      );
+      press('Mandar pedido');
+      const third = await asked('/api/v1/purchases', 'POST');
+      expect(third.request.headers.get('Idempotency-Key')).toBe(
+        first.request.headers.get('Idempotency-Key'),
+      );
+    },
+  );
+
+  it.each([['TOO_MANY_REQUESTS', 'Esperá un momento y probá de nuevo.']])(
+    'says the doubt and then what to do about %s',
+    async (code, what) => {
+      const { press, asked, element } = await loseTheAnswer();
+      press('Mandar pedido');
+      (await asked('/api/v1/purchases', 'POST')).flush({ code }, CONFLICT);
+
+      await vi.waitFor(() =>
+        expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(
+          `${DOUBT} ${what}`,
+        ),
+      );
+    },
+  );
+
+  it.each(['INVALID_CSRF', 'KEY_REUSED'])(
+    'does not ask to reload and repeat it when in doubt the retry gets %s',
+    async (code) => {
+      const { press, asked, element } = await loseTheAnswer();
+      press('Mandar pedido');
+      (await asked('/api/v1/purchases', 'POST')).flush({ code }, CONFLICT);
+
+      await vi.waitFor(() =>
+        expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(
+          'Puede que el pedido haya salido. ' +
+            'Actualizá la página y fijate en Pedidos antes de mandarlo de nuevo.',
+        ),
+      );
+      expect(element().textContent).not.toContain('no se repite');
+    },
+  );
+
+  it('ends the doubt when the retry is refused for sure', async () => {
+    const { press, asked, text, stable } = await loseTheAnswer();
+    press('Mandar pedido');
+    const data = { prices: [{ productId: 7, seenPrice: 1500, currentPrice: 1650 }] };
+    (await asked('/api/v1/purchases', 'POST')).flush({ code: 'PRICE_CHANGED', data }, CONFLICT);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SWEET, { ...SODA, price: 1650 }]));
+    await vi.waitFor(() => expect(text()).toContain('ahora sale'));
+    await stable();
+
+    press('Mandar pedido');
+    (await asked('/api/v1/purchases', 'POST')).flush({ code: 'BUSY' }, CONFLICT);
+    await vi.waitFor(() => expect(text()).toContain('no se guardó nada'));
+    expect(text()).not.toContain(DOUBT);
+  });
+
+  const DEARER = pageOf([SWEET, { ...SODA, price: 1650 }]);
+
+  /** The answer is lost, and the catalog is searched again after a price went up. */
+  async function seeANewPriceInDoubt() {
+    const screen = await loseTheAnswer();
+    screen.press('Seguir eligiendo');
+    await screen.stable();
+    screen.write('Buscar por nombre', 'a');
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(DEARER);
+    await screen.stable();
+    return screen;
+  }
+
+  async function sendAgain(screen: Awaited<ReturnType<typeof seeANewPriceInDoubt>>) {
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    return (await screen.asked('/api/v1/purchases', 'POST')).request;
+  }
+
+  it('sends the same again, with the total it shows, though a price went up', async () => {
+    const screen = await seeANewPriceInDoubt();
+    expect(screen.text()).toContain('Total: $ 34.200');
+    screen.press('Revisar pedido');
+    await screen.stable();
+    expect(screen.text()).toContain('Total: $ 34.200');
+    expect(screen.text()).not.toContain('$ 35.700');
+
+    screen.press('Mandar pedido');
+    const { request } = await screen.asked('/api/v1/purchases', 'POST');
+    expect(request.body).toEqual(screen.first.request.body);
+    expect(request.headers.get('Idempotency-Key')).toBe(
+      screen.first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('is another purchase, at the new prices, once a quantity changes', async () => {
+    const screen = await seeANewPriceInDoubt();
+    screen.write('Cantidad de Gaseosa cola', '20');
+    await screen.stable();
+    expect(screen.text()).toContain('Total: $ 52.200');
+
+    const request = await sendAgain(screen);
+    expect(request.body.lines[1]).toEqual({ productId: 7, quantity: 20, seenPrice: 1650 });
+    expect(request.headers.get('Idempotency-Key')).not.toBe(
+      screen.first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('is the same purchase again when the quantity goes back to what it was', async () => {
+    const screen = await seeANewPriceInDoubt();
+    screen.write('Cantidad de Gaseosa cola', '20');
+    screen.write('Cantidad de Gaseosa cola', '10');
+
+    expect((await sendAgain(screen)).body).toEqual(screen.first.request.body);
+  });
+
+  it('takes the new prices once the server says that nothing was saved', async () => {
+    const screen = await seeANewPriceInDoubt();
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    const data = { prices: [{ productId: 7, seenPrice: 1500, currentPrice: 1650 }] };
+    const refused = await screen.asked('/api/v1/purchases', 'POST');
+    refused.flush({ code: 'PRICE_CHANGED', data }, CONFLICT);
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(DEARER);
+    await vi.waitFor(() => expect(screen.text()).toContain('ahora sale'));
+    await screen.stable();
+    expect(screen.text()).toContain('Total: $ 35.700');
+
+    screen.press('Mandar pedido');
+    const { request } = await screen.asked('/api/v1/purchases', 'POST');
+    expect(request.body.lines[1]).toEqual({ productId: 7, quantity: 10, seenPrice: 1650 });
+  });
+
+  it('still holds the first one when another quantity is refused', async () => {
+    const screen = await seeANewPriceInDoubt();
+    screen.write('Cantidad de Gaseosa cola', '20');
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    const refused = await screen.asked('/api/v1/purchases', 'POST');
+    refused.flush({ code: 'PRODUCT_UNAVAILABLE', data: { productIds: [8] } }, CONFLICT);
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(DEARER);
+    await screen.stable();
+    screen.press('Seguir eligiendo');
+    await screen.stable();
+    screen.write('Cantidad de Gaseosa cola', '10');
+
+    expect((await sendAgain(screen)).body).toEqual(screen.first.request.body);
+  });
+
+  const EARLIER =
+    'Puede que el pedido anterior haya salido. Fijate en Pedidos antes de mandar este.';
+
+  /** After a lost answer, asks for something else. */
+  async function sendAnother() {
+    const screen = await loseTheAnswer();
+    screen.press('Seguir eligiendo');
+    await screen.stable();
+    screen.write('Cantidad de Gaseosa cola', '20');
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    const another = await screen.asked('/api/v1/purchases', 'POST');
+    const alert = () => screen.element().querySelector('[role=alert]')?.textContent?.trim();
+    return { ...screen, another, alert };
+  }
+
+  it.each(['BUSY', 'SOMETHING_NEW'])(
+    'warns about the first one when another gets %s',
+    async (code) => {
+      const { another, alert } = await sendAnother();
+      another.flush({ code }, CONFLICT);
+
+      await vi.waitFor(() => expect(alert()).toBe(EARLIER));
+    },
+  );
+
+  it('warns about both when the answer to another is lost too', async () => {
+    const both =
+      'Puede que este pedido y el anterior hayan salido. ' +
+      'Fijate en Pedidos antes de mandar de nuevo.';
+    const { another, alert, press, asked, stable } = await sendAnother();
+    another.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(alert()).toBe(both));
+    await stable();
+
+    press('Mandar pedido');
+    (await asked('/api/v1/purchases', 'POST')).flush({ code: 'BUSY' }, CONFLICT);
+    await stable();
+    await vi.waitFor(() => expect(alert()).toBe(both));
+  });
+
+  it('warns about the first one and says why another was refused', async () => {
+    const { another, alert, asked } = await sendAnother();
+    another.flush({ code: 'PRODUCT_UNAVAILABLE', data: { productIds: [8] } }, CONFLICT);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SODA]));
+
+    await vi.waitFor(() =>
+      expect(alert()).toContain(`${EARLIER} «Alfajor triple» ya no está a la venta.`),
+    );
+  });
+
+  const GONE = 'Esta empresa ya no está recibiendo pedidos.';
+
+  it.each([
+    [{ code: 'NOT_FOUND' }, NOT_FOUND],
+    [
+      { code: 'VALIDATION_ERROR', errors: [{ field: 'supplierId', message: 'No vende' }] },
+      { status: 400, statusText: 'Bad Request' },
+    ],
+  ])('says that the supplier stopped taking purchases for %j', async (body, status) => {
+    const { press, asked, element } = await openReview();
+    press('Mandar pedido');
+    (await asked('/api/v1/purchases', 'POST')).flush(body, status);
+
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(GONE),
+    );
+  });
+
+  it('does not blame the supplier for another refused field', async () => {
+    const { press, asked, element } = await openReview();
+    press('Mandar pedido');
+    const body = { code: 'VALIDATION_ERROR', errors: [{ field: 'lines', message: 'Revisá' }] };
+    (await asked('/api/v1/purchases', 'POST')).flush(body, { status: 400, statusText: 'Bad' });
+
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent).toContain('Hay datos'),
+    );
+    expect(element().textContent).not.toContain(GONE);
+  });
+
+  it.each(['/companies/1', '/purchases/128/edit'])(
+    'does not take a refused search as a supplier that left, in %s',
+    async (address) => {
+      const { write, asked, text, has } = await openCatalog(address);
+      write('Buscar por nombre', 'cola');
+      const refused = { code: 'VALIDATION_ERROR', errors: [{ field: 'q', message: 'Texto' }] };
+      (await asked('/api/v1/companies/1/catalog')).flush(refused, {
+        status: 400,
+        statusText: 'Bad Request',
+      });
+
+      await vi.waitFor(() => expect(text()).toContain('Hay datos para corregir.'));
+      expect(text()).not.toContain('No encontramos lo que buscás.');
+      expect(text()).not.toContain('no está recibiendo pedidos');
+      expect(has('Revisar pedido')).toBe(true);
+    },
+  );
+
   it('starts from what was asked when it is changed', async () => {
     const { box, write, press, asked, router, stable } = await openCatalog('/purchases/128/edit');
     expect(box('Cantidad de Alfajor triple').value).toBe('24');
@@ -559,6 +865,22 @@ describe('A purchase, for who buys', () => {
     expect(has('Cancelar pedido')).toBe(true);
   });
 
+  it.each([
+    ['SENT', ['cancel']],
+    ['SENT', ['cancel', 'lines']],
+    ['ADJUSTED', ['cancel', 'confirm-adjustment']],
+    ['ACCEPTED', ['cancel']],
+    ['ON_HOLD', ['cancel']],
+    ['ON_HOLD', ['cancel', 'lines']],
+  ])('offers to cancel once when it is %s with %j', async (status, actions) => {
+    const { element } = await openPurchase({ ...SENT, status, actions });
+
+    const offered = [...element().querySelectorAll('button')].filter(
+      (button) => button.textContent!.trim() === 'Cancelar pedido',
+    );
+    expect(offered).toHaveLength(1);
+  });
+
   it('is cancelled with a reason', async () => {
     const { press, write, server, asked, text, stable } = await openPurchase(SENT);
     press('Cancelar pedido');
@@ -605,6 +927,28 @@ describe('A purchase, for who buys', () => {
     expect(banner).toContain('Distribuidora Norte pausó tu pedido');
     expect(banner).toContain('Se rompieron 4');
     expect(has('Corregir y mandar')).toBe(true);
+  });
+
+  it.each(['SENT', 'ADJUSTED', 'ACCEPTED', 'ON_HOLD'])(
+    'says that the other company is suspended when nothing is offered over a %s one',
+    async (status) => {
+      const event = { ...SENT.events[0], id: 2, type: 'PUT_ON_HOLD', reason: 'Se rompieron 4' };
+      const events = [...SENT.events, ...(status === 'ON_HOLD' ? [event] : [])];
+      const { text } = await openPurchase({ ...SENT, status, events, actions: [] });
+
+      expect(text()).toContain(OTHER_SUSPENDED_MESSAGE);
+      expect(text()).not.toContain('confirmalo');
+      expect(text()).not.toContain('Corregilo');
+      if (status === 'ON_HOLD') {
+        expect(text()).toContain('Se rompieron 4');
+      }
+    },
+  );
+
+  it('does not say it over one that is finished', async () => {
+    const { text } = await openPurchase({ ...SENT, status: 'CANCELLED', actions: [] });
+
+    expect(text()).not.toContain(OTHER_SUSPENDED_MESSAGE);
   });
 
   it('follows the shipment after it left', async () => {

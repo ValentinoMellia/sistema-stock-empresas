@@ -1,7 +1,10 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { apiErrorOf, minutesToWait } from './api-error.model';
 
 export const GENERAL_MESSAGE = 'No pudimos completar la operación. Probá de nuevo.';
+
+/** Also said by the screens that have nothing to offer until the other company comes back. */
+export const OTHER_SUSPENDED_MESSAGE =
+  'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.';
 
 /**
  * The only place that turns a code of the API into words. The screens can add what they know,
@@ -24,6 +27,7 @@ const MESSAGES = new Map([
   ['BAD_CREDENTIALS', 'El mail o la contraseña no coinciden.'],
   ['EMAIL_NOT_CONFIRMED', 'Falta confirmar tu mail.'],
   ['INVALID_CODE', 'El código no coincide o venció. Pedí otro.'],
+  ['COMPANY_SUSPENDED', 'Tu empresa está suspendida.'],
   ['MAIL_UNAVAILABLE', 'No pudimos mandar el mail. Probá de nuevo en unos minutos.'],
   ['CUIT_TAKEN', 'Ya hay una empresa registrada con ese CUIT.'],
   [
@@ -36,10 +40,14 @@ const MESSAGES = new Map([
   ['CODE_TAKEN', 'Ya tenés un producto con ese código.'],
   ['BARCODE_TAKEN', 'Ya tenés un producto con ese código de barras.'],
   ['PRICE_REQUIRED', 'Ponele un precio antes de publicarlo.'],
+  ['BARCODE_REQUIRED', 'Cargale el código de barras antes de mandarlo.'],
   ['NOT_ENOUGH_STOCK', 'No alcanza el stock. Bajá la cantidad.'],
   ['STOCK_CHANGED', 'El stock cambió mientras lo corregías. Mirá cuánto hay ahora.'],
   ['BELOW_RESERVED', 'No puede quedar menos stock que el reservado para pedidos.'],
   // Purchases and network
+  ['OTHER_COMPANY_SUSPENDED', OTHER_SUSPENDED_MESSAGE],
+  // Trying again would not help.
+  ['OTHER_COMPANY_LIMIT', 'No pudimos completar la operación. Hablalo con la otra empresa.'],
   [
     'PRICE_CHANGED',
     'Cambió un precio mientras armabas el pedido. Revisá el total antes de mandar.',
@@ -51,12 +59,6 @@ const MESSAGES = new Map([
 
 export function errorMessage(error: unknown): string {
   const code = apiErrorOf(error)?.code;
-  if (code === 'COMPANY_SUSPENDED') {
-    // The API uses the same code for my company (403) and for the other one (409).
-    return (error as HttpErrorResponse).status === 409
-      ? 'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.'
-      : 'Tu empresa está suspendida.';
-  }
   // "A moment" would not be true: a limit can ask for almost an hour.
   const minutes = code === 'TOO_MANY_REQUESTS' ? (minutesToWait(error) ?? 0) : 0;
   if (minutes > 1) {

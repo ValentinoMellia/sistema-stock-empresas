@@ -86,3 +86,10 @@ export function stepsOf({ status, events }: Shipment): Step[] {
 
 export const missingOf = ({ sentQuantity, receivedQuantity }: ShipmentLine): number =>
   sentQuantity - (receivedQuantity ?? sentQuantity);
+
+/**
+ * The server offers nothing where there is always something to do: the other company is suspended.
+ * It does not say it in any other way.
+ */
+export const isPaused = ({ side, status, actions }: Shipment): boolean =>
+  !actions.length && status === (side === 'RECEIVED' ? 'IN_TRANSIT' : 'WITH_DIFFERENCES');

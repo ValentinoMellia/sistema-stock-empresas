@@ -8,6 +8,7 @@ const answer = (code: string, status = 409) =>
 const CODES = [
   'ALREADY_INVITED',
   'BAD_CREDENTIALS',
+  'BARCODE_REQUIRED',
   'BARCODE_TAKEN',
   'BELOW_RESERVED',
   'BUSY',
@@ -28,6 +29,8 @@ const CODES = [
   'NOT_ENOUGH_STOCK',
   'NOT_FOUND',
   'OPEN_PURCHASES',
+  'OTHER_COMPANY_LIMIT',
+  'OTHER_COMPANY_SUSPENDED',
   'PRICE_CHANGED',
   'PRICE_REQUIRED',
   'PRODUCT_UNAVAILABLE',
@@ -86,8 +89,16 @@ describe('errorMessage', () => {
     expect(errorMessage(tooMany(wait))).toBe('Esperá un momento y probá de nuevo.');
   });
 
-  it('tells my suspended company (403) from the other one (409)', () => {
+  it('does not ask to try again when the other company cannot take more', () => {
+    expect(errorMessage(answer('OTHER_COMPANY_LIMIT'))).toBe(
+      'No pudimos completar la operación. Hablalo con la otra empresa.',
+    );
+  });
+
+  it('tells my suspended company from the other one by the code', () => {
     expect(errorMessage(answer('COMPANY_SUSPENDED', 403))).toBe('Tu empresa está suspendida.');
-    expect(errorMessage(answer('COMPANY_SUSPENDED', 409))).toContain('La otra empresa');
+    expect(errorMessage(answer('OTHER_COMPANY_SUSPENDED'))).toBe(
+      'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.',
+    );
   });
 });
