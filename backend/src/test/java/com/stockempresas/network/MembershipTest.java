@@ -119,7 +119,9 @@ class MembershipTest extends AbstractNetworkTest {
 		var anonymous = new Browser(port);
 		anonymous.get("/api/v1/session");
 
-		assertThat(act(platform, "accept").error()).isEqualTo("403 NOT_ALLOWED");
+		for (String action : List.of("accept", "reject", "leave")) {
+			assertThat(act(platform, action).error()).as(action).isEqualTo("403 NOT_ALLOWED");
+		}
 		assertThat(act(anonymous, "accept").error()).isEqualTo("401 SESSION_REQUIRED");
 		assertThat(kiosk.sendWithoutCsrf("POST", MEMBERSHIPS + "/" + network + "/accept", "").error())
 			.isEqualTo("403 INVALID_CSRF");

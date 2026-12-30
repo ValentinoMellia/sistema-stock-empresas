@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
@@ -19,10 +20,12 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import com.stockempresas.Browser.Answer;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** What /v3/api-docs says about the API. */
+/** What /v3/api-docs says about the API, and the permissions that every operation in it has. */
 @TestPropertySource(properties = "API_DOCS=true")
 class ApiSpecificationTest extends AbstractApiTest {
 
@@ -31,6 +34,24 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 	/** Such as INVALID_STATUS or BUSY, as ErrorCode writes them. */
 	private static final Pattern ERROR_CODE = Pattern.compile("\\b(?:[A-Z]+(?:_[A-Z]+)+|BUSY)\\b");
+
+	/** Written by hand, the same as in SecurityConfig: opening one more operation has to make a test fail. */
+	private static final Set<String> PUBLIC = Set.of("POST /api/v1/session", "POST /api/v1/session/code",
+			"POST /api/v1/session/code/resend", "POST /api/v1/registrations", "POST /api/v1/email-confirmations",
+			"POST /api/v1/email-confirmations/resend", "POST /api/v1/invitations/check",
+			"POST /api/v1/invitations/accept", "POST /api/v1/password-resets",
+			"POST /api/v1/password-resets/confirmations");
+
+	/**
+	 * Has every field that some operation asks for, so each one gets past its validation and reaches the
+	 * permission. A new one that asks for another field answers 400 until it is added here.
+	 */
+	private static final String VALID_BODY = """
+			{"name": "Gaseosa", "email": "nuevo@prueba.example", "role": "OPERATOR", "companyId": 1,
+			"lastSeenId": 0, "code": "A1", "barcode": "7790000000010", "price": 1, "version": 0, "published": true,
+			"type": "INBOUND", "quantity": 1, "newStock": 1, "seenStock": 0, "reason": "Motivo", "supplierId": 1,
+			"destinationId": 1, "lines": [{"productId": 1, "lineId": 1, "quantity": 1, "seenPrice": 1}]}
+			""";
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -56,6 +77,73 @@ class ApiSpecificationTest extends AbstractApiTest {
 		mapped.removeIf(operation -> operation.contains(OF_THE_TESTS));
 
 		assertThat(operations().keySet()).isNotEmpty().containsExactlyElementsOf(mapped);
+	}
+
+	// AbstractApiTest raises the limits of requests, so no 429 gets in the way.
+	@Test
+	void asksToSignInForEveryOperationThatIsNotPublic() {
+		assertThat(operations().keySet()).containsAll(PUBLIC);
+		// Gives the CSRF token: without it, a change would be refused for another reason.
+		browser.get("/api/v1/session");
+		assertThat(browser.cookie("XSRF-TOKEN")).isNotBlank();
+		var before = DemoWorld.snapshot(jdbc);
+
+		var answers = new TreeMap<String, String>();
+		operations().keySet().stream().filter(name -> !PUBLIC.contains(name)).forEach(name -> {
+			var method = name.substring(0, name.indexOf(' '));
+			answers.put(name, outcome(browser.send(method, address(name), "{}")));
+		});
+
+		assertThat(answers).isNotEmpty()
+			.allSatisfy((name, answer) -> assertThat(answer).as(name).isEqualTo("401 SESSION_REQUIRED"));
+		assertThat(DemoWorld.snapshot(jdbc)).isEqualTo(before);
+	}
+
+	@Test
+	void refusesEveryChangeWithoutTheCsrfToken() {
+		assertThat(browser.signIn(EMAIL, PASSWORD).status()).isEqualTo(200);
+		var before = DemoWorld.snapshot(jdbc);
+
+		var answers = new TreeMap<String, String>();
+		operations().keySet().stream().filter(name -> !name.startsWith("GET ")).forEach(name -> {
+			var method = name.substring(0, name.indexOf(' '));
+			answers.put(name, outcome(browser.sendWithoutCsrf(method, address(name), "{}")));
+		});
+
+		assertThat(answers).isNotEmpty()
+			.allSatisfy((name, answer) -> assertThat(answer).as(name).isEqualTo("403 INVALID_CSRF"));
+		assertThat(DemoWorld.snapshot(jdbc)).isEqualTo(before);
+		// Signing out is one of them: the session is still there.
+		assertThat(browser.get("/api/v1/session").status()).isEqualTo(200);
+	}
+
+	/** The platform account has no company, so only a missing @PreAuthorize would let it in. */
+	@Test
+	void keepsThePlatformAccountOutOfTheOperationsOfACompany() {
+		var platform = signedInAsPlatform();
+		var before = DemoWorld.snapshot(jdbc);
+
+		var answers = new TreeMap<String, String>();
+		operations().keySet()
+			.stream()
+			// The session is of every account, and /platform is its own.
+			.filter(name -> !PUBLIC.contains(name) && !name.contains(" /api/v1/session")
+					&& !name.contains(" /api/v1/platform/"))
+			.forEach(name -> {
+				var method = name.substring(0, name.indexOf(' '));
+				// Only the removal of a member asks for something in the address.
+				var query = method.equals("DELETE") ? "?status=ACTIVE" : "";
+				var body = name.equals("PUT /api/v1/company/settings")
+						// Its "type" is the one of the company, not the one of a stock movement.
+						? "{\"type\": \"RETAILER\", \"sellsToCompanies\": true, \"delivers\": true}"
+						: VALID_BODY;
+				answers.put(name, outcome(platform.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), method,
+						address(name) + query, body)));
+			});
+
+		assertThat(answers).isNotEmpty()
+			.allSatisfy((name, answer) -> assertThat(answer).as(name).isEqualTo("403 NOT_ALLOWED"));
+		assertThat(DemoWorld.snapshot(jdbc)).isEqualTo(before);
 	}
 
 	@Test
@@ -257,16 +345,14 @@ class ApiSpecificationTest extends AbstractApiTest {
 	@Test
 	void offersSortOnlyWhereTheListCanBeOrdered() {
 		browser.signIn(EMAIL, PASSWORD);
-		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
-		var platform = new Browser(port);
-		platform.signIn("sol@prueba.example", PASSWORD);
+		var platform = signedInAsPlatform();
 		var lists = operations().entrySet()
 			.stream()
 			.filter(operation -> operation.getKey().startsWith("GET ") && names(operation.getValue()).contains("page"))
 			.toList();
 
 		assertThat(lists).hasSizeGreaterThan(5).allSatisfy(list -> {
-			var path = list.getKey().substring("GET ".length()).replaceAll("\\{[^}]+}", "999999");
+			var path = address(list.getKey());
 			var who = path.contains("/platform/") ? platform : browser;
 			var answer = who.get(path + "?sort=zzz").response();
 			// Anything else, such as a 403 or a 404, would pass without having looked at "sort".
@@ -330,6 +416,23 @@ class ApiSpecificationTest extends AbstractApiTest {
 				method -> operations.put(method.getKey().toUpperCase() + " " + path.getKey(), method.getValue())));
 		operations.keySet().removeIf(operation -> operation.contains(OF_THE_TESTS));
 		return operations;
+	}
+
+	private Browser signedInAsPlatform() {
+		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
+		var platform = new Browser(port);
+		assertThat(platform.signIn("sol@prueba.example", PASSWORD).status()).isEqualTo(200);
+		return platform;
+	}
+
+	/** The path of "GET /api/v1/products/{id}", with an id that does not exist. */
+	private static String address(String name) {
+		return name.substring(name.indexOf(' ') + 1).replaceAll("\\{[^}]+}", "999999");
+	}
+
+	/** An answer that is not an error may have no body to read a code from. */
+	private static String outcome(Answer answer) {
+		return answer.status() < 400 ? String.valueOf(answer.status()) : answer.error();
 	}
 
 	private JsonNode operation(String name) {
