@@ -146,7 +146,7 @@ export class MakePurchase {
     () => this.list()?.content ?? [],
     (_product, quantity) => (quantity > MOST_STOCK ? 'Puede ser hasta 1.000.000.' : ''),
   );
-  /** A new purchase whose answer was lost, as it was sent. */
+  /** A new purchase whose answer was lost, as it was sent: it may have been saved. */
   private readonly doubted = signal<Wanted[] | null>(null);
   /**
    * The doubted one, while the same products and quantities are chosen: it goes again with its
@@ -188,7 +188,7 @@ export class MakePurchase {
   /** The purchase is not as it was when this person began to change it. */
   protected readonly changed = signal(false);
   protected readonly working = signal(false);
-  /** An answer was lost: what was sent may have been saved. */
+  /** The answer to a change was lost: it may have been saved. */
   private uncertain = false;
   private readonly key = new RequestKey();
   private sent: Wanted[] = [];
@@ -308,8 +308,7 @@ export class MakePurchase {
     const refused = (data ?? {}) as Refused;
     // Only about what was doubted: another purchase being refused says nothing about it.
     const settles = !this.doubted() || this.sent === this.doubted();
-    if (!this.changing() && settles && NOT_SENT.includes(code ?? '')) {
-      this.uncertain = false;
+    if (settles && NOT_SENT.includes(code ?? '')) {
       this.doubted.set(null);
     }
     if (this.changing() && (code === 'VERSION_CONFLICT' || code === 'INVALID_STATUS')) {
@@ -334,10 +333,11 @@ export class MakePurchase {
           ? { text: `«${product.name}» ya no está a la venta.`, product }
           : { text: errorMessage(error) },
       );
-    } else if (mayBeDone(error) || (this.uncertain && !this.changing())) {
+    } else if (mayBeDone(error) || this.doubted()) {
       // Whatever the retry got, the first one may have left: changing it now would send another.
-      this.uncertain = true;
-      if (!this.changing() && mayBeDone(error)) {
+      if (this.changing()) {
+        this.uncertain = true;
+      } else if (mayBeDone(error)) {
         this.doubted.set(this.sent);
       }
       this.complain({
