@@ -18,6 +18,9 @@ import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { Arrival, TOO_LATE } from './enter-code';
 
+/** Tells this screen that the person has just chosen a new password. */
+export const PASSWORD_CHANGED = 'password-changed';
+
 @Component({
   selector: 'app-sign-in',
   imports: [Banner, Button, Field, FormField, FormRoot, RouterLink],
@@ -45,6 +48,8 @@ import { Arrival, TOO_LATE } from './enter-code';
           tone="info"
           heading="Se venció el tiempo para escribir el código. Volvé a ingresar."
         />
+      } @else if (passwordChanged) {
+        <app-banner tone="ok" heading="Ya cambiaste tu contraseña. Ingresá con la nueva." />
       } @else if (session.expired()) {
         <app-banner tone="info" heading="Tu sesión venció. Volvé a ingresar." />
       }
@@ -80,7 +85,9 @@ export class SignIn {
   protected readonly blocked = signal(false);
   /** How many minutes the limit asks to wait, if it says. */
   protected readonly wait = signal<number | undefined>(undefined);
-  protected readonly tooLate = this.router.currentNavigation()?.extras.info === TOO_LATE;
+  private readonly arrivedWith = this.router.currentNavigation()?.extras.info;
+  protected readonly tooLate = this.arrivedWith === TOO_LATE;
+  protected readonly passwordChanged = this.arrivedWith === PASSWORD_CHANGED;
   protected readonly signInForm = form(
     signal({ email: '', password: '' }),
     (person) => {

@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Session } from '../core/session';
-import { SignIn } from './sign-in';
+import { PASSWORD_CHANGED, SignIn } from './sign-in';
 
 @Component({ template: '' })
 class Screen {}
@@ -143,6 +143,38 @@ describe('SignIn', () => {
     await stable();
     expect(password.closest('app-field')?.textContent).toContain('Falta la contraseña');
     expect(element.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('says that the password changed, until signing in fails', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'sign-in', component: SignIn }]),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    await TestBed.inject(Router).navigateByUrl('/sign-in', { info: PASSWORD_CHANGED });
+    harness.detectChanges();
+    const element = harness.routeNativeElement!;
+    const [email, password] = element.querySelectorAll('input');
+    expect(element.querySelector('[role=status]')?.textContent).toContain(
+      'Ya cambiaste tu contraseña. Ingresá con la nueva.',
+    );
+
+    for (const box of [email, password]) {
+      box.value = 'ana@example.com';
+      box.dispatchEvent(new Event('input'));
+    }
+    element.querySelector('button')!.click();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/session')
+      .flush({ code: 'BAD_CREDENTIALS' }, { status: 401, statusText: 'Error' });
+
+    await vi.waitFor(() =>
+      expect(element.querySelector('[role=alert]')?.textContent).toContain('no coinciden'),
+    );
+    expect(element.textContent).not.toContain('Ya cambiaste');
   });
 
   it('says why it asks again when the session ended by itself', async () => {
