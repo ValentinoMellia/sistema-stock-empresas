@@ -183,7 +183,10 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 		assertThat(lists).hasSizeGreaterThan(5).allSatisfy(list -> {
 			var path = list.getKey().substring("GET ".length()).replaceAll("\\{[^}]+}", "999999");
-			var refused = browser.get(path + "?sort=zzz").response().body().contains("Esta lista no se puede ordenar");
+			var answer = browser.get(path + "?sort=zzz").response();
+			// Anything else, such as a 403 or a 404, would pass without having looked at "sort".
+			assertThat(answer.statusCode()).as(list.getKey()).isEqualTo(400);
+			var refused = answer.body().contains("Esta lista no se puede ordenar");
 			assertThat(names(list.getValue()).contains("sort")).as(list.getKey()).isEqualTo(!refused);
 		});
 	}

@@ -2,9 +2,13 @@ package com.stockempresas;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.PropertiesLoaderUtils;
 
 /** The documentation is off unless API_DOCS turns it on. */
 class ApiDocsOffTest extends AbstractApiTest {
@@ -27,10 +31,14 @@ class ApiDocsOffTest extends AbstractApiTest {
 
 	/** The jar of Swagger UI also carries the original page, which Spring Boot would serve by itself. */
 	@Test
-	void doesNotServeThePageFromItsJar() {
+	void doesNotServeThePageFromItsJar() throws IOException {
 		browser.signIn(EMAIL, PASSWORD);
+		var jar = PropertiesLoaderUtils.loadAllProperties("META-INF/maven/org.webjars/swagger-ui/pom.properties");
+		var page = "swagger-ui/" + jar.getProperty("version") + "/index.html";
 
-		assertThat(browser.get("/webjars/swagger-ui/5.36.0/index.html").response().statusCode()).isEqualTo(404);
+		// With a version that the jar does not have, the 404 would prove nothing.
+		assertThat(new ClassPathResource("META-INF/resources/webjars/" + page).exists()).isTrue();
+		assertThat(browser.get("/webjars/" + page).response().statusCode()).isEqualTo(404);
 	}
 
 	@Test
