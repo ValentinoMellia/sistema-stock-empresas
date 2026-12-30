@@ -13,4 +13,10 @@ record SuspendCompanyRequest(@NotBlank(message = "Falta el motivo") @Size(max = 
 		reason = reason == null ? null : reason.strip();
 	}
 
+	/** Spring MVC writes the request in its debug log. */
+	@Override
+	public String toString() {
+		return "SuspendCompanyRequest[hidden]";
+	}
+
 }

@@ -32,6 +32,11 @@ class PlatformAdminSetup implements ApplicationRunner {
 	/** The table asks for one. Nobody sees it. */
 	private static final String NO_PHONE = "0000000000";
 
+	/** The public account of compose.yaml. Its password, which anyone can read, only works with its email. */
+	private static final String DEMO_EMAIL = "admin@plataforma.example";
+
+	private static final String DEMO_PASSWORD = "demo-password-2026";
+
 	private final PlatformAdminProperties account;
 
 	private final AppUserRepository users;
@@ -56,12 +61,20 @@ class PlatformAdminSetup implements ApplicationRunner {
 
 	@Override
 	public void run(ApplicationArguments args) {
-		if (!StringUtils.hasText(account.email()) || !StringUtils.hasText(account.password())) {
-			log.warn("Platform administrator not created: PLATFORM_ADMIN_EMAIL or PLATFORM_ADMIN_PASSWORD is missing");
+		if (!StringUtils.hasText(account.email())) {
+			log.warn("Platform administrator not created: PLATFORM_ADMIN_EMAIL is missing");
 			return;
 		}
 		// The same rules as whoever registers.
 		var person = new NewPerson(NAME, account.email(), NO_PHONE, account.password());
+		// Changing the email creates another account, and the previous one goes on working.
+		users.findOtherActivePlatformAdministrators(person.email())
+			.forEach(id -> log.warn("Another platform administrator is still active. userId={}", id));
+		if (!StringUtils.hasText(person.password())
+				|| DEMO_PASSWORD.equals(person.password()) && !DEMO_EMAIL.equals(person.email())) {
+			log.warn("Platform administrator not created: PLATFORM_ADMIN_PASSWORD is missing");
+			return;
+		}
 		List<String> wrong = validator.validate(person)
 			.stream()
 			.map(violation -> violation.getPropertyPath().toString())
@@ -80,7 +93,11 @@ class PlatformAdminSetup implements ApplicationRunner {
 		users.waitForOtherRegistrationsOf(person.email());
 		Optional<AppUser> known = users.findByEmail(person.email());
 		if (known.isPresent()) {
-			if (known.get().role() != Role.PLATFORM_ADMIN) {
+			if (known.get().role() == Role.PLATFORM_ADMIN) {
+				log.info("Platform administrator already created: its password did not change. userId={}",
+						known.get().id());
+			}
+			else {
 				log.warn("Platform administrator not created: the email belongs to someone of a company. userId={}",
 						known.get().id());
 			}

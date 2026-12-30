@@ -176,6 +176,12 @@ class SuspendCompanyTest extends AbstractApiTest {
 			.doesNotContain("Falta de pago", "Distribuidora de prueba", "sol@prueba.example");
 	}
 
+	// Spring MVC writes the request in its debug log.
+	@Test
+	void theRequestDoesNotShowItsReason() {
+		assertThat(new SuspendCompanyRequest("Falta de pago")).asString().doesNotContain("Falta de pago");
+	}
+
 	private Answer suspend(String reason) {
 		return send(sol, companyId, "suspend", "{\"reason\":\"" + reason + "\"}");
 	}

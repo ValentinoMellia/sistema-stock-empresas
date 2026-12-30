@@ -68,7 +68,7 @@ class PlatformAdminSetupTest extends AbstractApiTest {
 	}
 
 	@Test
-	void startingAgainChangesNothing() {
+	void startingAgainChangesNothing(CapturedOutput output) {
 		start();
 		var before = accounts();
 
@@ -76,6 +76,41 @@ class PlatformAdminSetupTest extends AbstractApiTest {
 
 		assertThat(accounts()).isEqualTo(before);
 		assertThat(browser.signIn(SOL, FIRST_PASSWORD).status()).isEqualTo(200);
+		assertThat(output.toString())
+			.contains("Platform administrator already created: its password did not change. userId=" + idOf(SOL))
+			.doesNotContain(SOL, FIRST_PASSWORD, "another-password-2", "is still active");
+	}
+
+	// compose.yaml gives the public password when nobody writes another one.
+	@Test
+	void thePasswordOfTheDemoOnlyWorksWithItsAccount(CapturedOutput output) {
+		startWith(SOL, "demo-password-2026");
+
+		assertThat(accounts()).hasSize(1);
+		assertThat(output.toString()).contains("Platform administrator not created: PLATFORM_ADMIN_PASSWORD is missing")
+			.doesNotContain(SOL, "demo-password-2026");
+
+		startWith(" Admin@plataforma.example", "demo-password-2026");
+
+		assertThat(browser.signIn("admin@plataforma.example", "demo-password-2026").status()).isEqualTo(200);
+	}
+
+	// Whoever changes the email may think that the previous account is gone. It also warns if the new one is not created.
+	@ParameterizedTest
+	@CsvSource({ "another-password-2, 200", "demo-password-2026, 401" })
+	void warnsThatAnotherAdministratorIsStillActive(String password, int signIn, CapturedOutput output) {
+		start();
+		Long previous = idOf(SOL);
+		Long inactive = insertUser(null, "eva@prueba.example", "PLATFORM_ADMIN");
+		jdbc.update("UPDATE app_user SET active = false WHERE id = ?", inactive);
+
+		startWith("ana@prueba.example", password);
+
+		assertThat(browser.signIn("ana@prueba.example", password).status()).isEqualTo(signIn);
+		assertThat(browser.signIn(SOL, FIRST_PASSWORD).status()).isEqualTo(200);
+		assertThat(output.toString())
+			.containsOnlyOnce("Another platform administrator is still active. userId=" + previous + System.lineSeparator())
+			.doesNotContain("still active. userId=" + inactive, SOL, "ana@prueba.example", password);
 	}
 
 	@Test
@@ -138,6 +173,10 @@ class PlatformAdminSetupTest extends AbstractApiTest {
 	private void startWith(String email, String password) {
 		new PlatformAdminSetup(new PlatformAdminProperties(email, password), users, passwords, transaction, validator, clock)
 			.run(new DefaultApplicationArguments());
+	}
+
+	private Long idOf(String email) {
+		return jdbc.queryForObject("SELECT id FROM app_user WHERE email = ?", Long.class, email);
 	}
 
 	private List<Map<String, Object>> accounts() {
