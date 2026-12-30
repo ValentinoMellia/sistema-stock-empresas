@@ -4,6 +4,7 @@ import { Component, computed, inject, input, signal, viewChildren } from '@angul
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { doesNotExist } from '../core/api-error.model';
+import { OTHER_SUSPENDED_MESSAGE } from '../core/error-messages';
 import { unitsText } from '../core/formats';
 import { wholeNumber } from '../core/basket';
 import { ActionBar } from '../ui/action-bar';
@@ -18,7 +19,7 @@ import { focusLater } from '../ui/focus-later';
 import { PageError, PageState } from '../ui/page-state';
 import { Option, Select } from '../ui/select';
 import { TakeFocus } from '../ui/take-focus';
-import { REASONS, Shipment, ShipmentLine } from './shipment.model';
+import { REASONS, Shipment, ShipmentLine, isPaused } from './shipment.model';
 
 const REASON_OPTIONS: Option[] = [
   { value: '', label: 'Elegí qué pasó' },
@@ -67,6 +68,8 @@ export class CountShipment {
   protected readonly missing = computed(() => doesNotExist(this.shipment.error()));
 
   protected readonly units = unitsText;
+  protected readonly isPaused = isPaused;
+  protected readonly suspendedMessage = OTHER_SUSPENDED_MESSAGE;
   protected readonly reasonOptions = REASON_OPTIONS;
   protected readonly step = signal<'count' | 'review'>('count');
   protected readonly asking = signal(false);

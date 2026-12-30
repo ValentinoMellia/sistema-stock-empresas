@@ -28,18 +28,23 @@
   @if (act.warning(); as warning) {
     <app-banner appTakeFocus tone="warn" [heading]="warning" />
   }
+  @if (isPaused(item)) {
+    <app-banner tone="warn" [heading]="suspendedMessage" />
+  }
   @if (sent && item.status === 'WITH_DIFFERENCES') {
     <app-banner tone="warn" [heading]="item.destination + ' contó menos.'">
-      <p>
-        Si aceptás, a {{ item.destination }} se le suman {{ units(ifAccepted().received) }} y a vos
-        te vuelven {{ ifAccepted().back | number }}.
-        @if (ifAccepted().total !== null) {
-          El total queda en {{ money(ifAccepted().total!) }}.
-        }
-      </p>
-      <p>
-        Si no aceptás, escribís por qué y vuelven a contar. Mientras tanto no cambia ningún stock.
-      </p>
+      @if (!isPaused(item)) {
+        <p>
+          Si aceptás, a {{ item.destination }} se le suman {{ units(ifAccepted().received) }} y a
+          vos te vuelven {{ ifAccepted().back | number }}.
+          @if (ifAccepted().total !== null) {
+            El total queda en {{ money(ifAccepted().total!) }}.
+          }
+        </p>
+        <p>
+          Si no aceptás, escribís por qué y vuelven a contar. Mientras tanto no cambia ningún stock.
+        </p>
+      }
     </app-banner>
   }
 

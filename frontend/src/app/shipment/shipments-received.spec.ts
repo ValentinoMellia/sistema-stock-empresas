@@ -28,6 +28,7 @@ const ON_ITS_WAY = {
   events: [LEFT],
 };
 const CLOSED = { ...ON_ITS_WAY, status: 'RECEIVED', actions: [], version: 4 };
+const SUSPENDED = 'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.';
 
 /** Lets the screen ask for what it is going to ask. Waiting to be stable would wait for the answer. */
 const askedByNow = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -85,6 +86,21 @@ describe('A shipment, for who receives it', () => {
 
     expect(has(offered)).toBe(true);
     expect(has(missing)).toBe(false);
+  });
+
+  it('says why nothing can be done while the other company is suspended', async () => {
+    const { text, has } = await open('/shipments/57', { ...ON_ITS_WAY, actions: [] });
+
+    expect(text()).toContain(SUSPENDED);
+    expect(has('Contar lo que llegó')).toBe(false);
+  });
+
+  it('has no bar, nor its note, once it is closed', async () => {
+    const { text, element } = await open('/shipments/57', CLOSED);
+
+    expect(element().querySelector('app-action-bar')).toBeNull();
+    expect(text()).not.toContain('Tu stock cambia recién');
+    expect(text()).not.toContain(SUSPENDED);
   });
 
   it('is rejected with a reason', async () => {
@@ -217,6 +233,14 @@ describe('Counting what arrived', () => {
     expect(text()).not.toContain('24');
   });
 
+  it('says that the other company is suspended, not that somebody else did it', async () => {
+    const { text, has } = await open('/shipments/57/count', { ...ON_ITS_WAY, actions: [] });
+
+    expect(text()).toContain(SUSPENDED);
+    expect(text()).not.toContain('otra persona');
+    expect(has('Revisar lo contado')).toBe(false);
+  });
+
   it('asks for all the products, where a zero is not the same as nothing', async () => {
     const { press, write, box, text, stable } = await open('/shipments/57/count');
     write('Cuántas llegaron de Alfajor', '0');
@@ -341,6 +365,8 @@ describe('Counting what arrived', () => {
     await stable();
 
     expect(text()).toContain('Este envío ya no se puede contar');
+    expect(text()).toContain('otra persona lo haya contado o rechazado');
+    expect(text()).not.toContain(SUSPENDED);
     expect(has('Revisar lo contado')).toBe(false);
     expect(has('Ver cómo quedó')).toBe(true);
   });
