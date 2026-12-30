@@ -83,7 +83,10 @@ class InvitationService {
 		return invitations.findAllPending(user.companyId(), PAGES.create(page));
 	}
 
-	/** The mail goes after the commit: if it fails, the invitation stays and inviting again renews it. */
+	/**
+	 * The mail goes after the commit: if it fails (503), the invitation stays and inviting again renews it.
+	 * Too many to one address is a 429.
+	 */
 	@PreAuthorize("hasRole('ADMIN')")
 	void invite(SignedInUser user, InvitationRequest request) {
 		String email = request.email();
@@ -117,7 +120,7 @@ class InvitationService {
 		}
 	}
 
-	/** Every reason answers the same. */
+	/** Every reason answers the same: 404 INVALID_INVITATION. */
 	UserInvitation check(String token) {
 		return invitations.findByTokenHash(hash(token))
 			.filter(this::works)

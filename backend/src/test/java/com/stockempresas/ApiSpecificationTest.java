@@ -1,0 +1,200 @@
+package com.stockempresas;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import java.util.TreeSet;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** What /v3/api-docs says about the API. */
+@TestPropertySource(properties = "API_DOCS=true")
+class ApiSpecificationTest extends AbstractApiTest {
+
+	/** AbstractAccountTest declares controllers to try permissions, and every context finds them. */
+	private static final String OF_THE_TESTS = " /test/";
+
+	@Autowired
+	@Qualifier("requestMappingHandlerMapping")
+	private RequestMappingHandlerMapping mappings;
+
+	private JsonNode specification;
+
+	@BeforeEach
+	void readTheSpecification() {
+		specification = new JsonMapper().readTree(browser.get("/v3/api-docs").response().body());
+	}
+
+	@Test
+	void hasEveryOperationOfTheApiAndNoOther() {
+		var mapped = new TreeSet<String>();
+		mappings.getHandlerMethods().forEach((mapping, handler) -> {
+			if (handler.getBeanType().getPackageName().startsWith("com.stockempresas")) {
+				mapping.getMethodsCondition().getMethods().forEach(method -> mapping.getPathPatternsCondition()
+					.getPatternValues().forEach(path -> mapped.add(method.name() + " " + path)));
+			}
+		});
+
+		mapped.removeIf(operation -> operation.contains(OF_THE_TESTS));
+
+		assertThat(operations().keySet()).isNotEmpty().containsExactlyElementsOf(mapped);
+	}
+
+	@Test
+	void showsTheFiltersAndThePageAsSeparateOptionalParameters() {
+		var parameters = operation("GET /api/v1/products").path("parameters");
+
+		assertThat(parameters).extracting(parameter -> parameter.path("name").asString())
+			.containsExactlyInAnyOrder("q", "published", "withoutStock", "page", "size", "sort");
+		assertThat(parameters).allSatisfy(parameter -> {
+			assertThat(parameter.path("in").asString()).isEqualTo("query");
+			assertThat(parameter.path("required").asBoolean(false)).isFalse();
+		});
+	}
+
+	@Test
+	void doesNotShowWhatTheSessionKeeps() {
+		assertThat(operation("POST /api/v1/session/code").path("parameters")).isEmpty();
+		assertThat(operation("POST /api/v1/session/code/resend").path("parameters")).isEmpty();
+		assertThat(specification.toString()).doesNotContain("PendingSignIn");
+	}
+
+	@Test
+	void keepsTheThreeKindsOfLineApart() {
+		var sent = schema(operation("POST /api/v1/shipments").at("/requestBody/content/application~1json/schema"));
+		var created = schema(operation("POST /api/v1/shipments").at("/responses/201/content/application~1json/schema"));
+		var seen = schema(operation("GET /api/v1/shipments/{id}").at("/responses/200/content/application~1json/schema"));
+
+		assertThat(lineFields(sent)).containsExactlyInAnyOrder("productId", "quantity");
+		assertThat(lineFields(created)).containsExactlyInAnyOrder("id", "name", "barcode", "unitPrice", "sentQuantity");
+		assertThat(lineFields(seen)).containsExactlyInAnyOrder("id", "name", "ownName", "barcode", "unitPrice",
+				"sentQuantity", "receivedQuantity", "differenceReason");
+	}
+
+	@Test
+	void documentsTheErrorsOfEveryOperation() {
+		assertThat(operations()).isNotEmpty().allSatisfy((name, operation) -> {
+			var responses = operation.path("responses");
+			assertThat(responses.propertyNames()).as(name)
+				.contains("400", "401", "403", "404", "409", "422", "429", "503")
+				// And only one answer that is not an error: the one of success.
+				.hasSize(9);
+			for (String status : Set.of("400", "401", "403", "404", "409", "422", "429", "503")) {
+				var problem = schema(responses.path(status).at("/content/application~1problem+json/schema"));
+				assertThat(problem.path("properties").propertyNames()).as(name + " " + status)
+					.contains("code", "traceId", "data");
+			}
+		});
+	}
+
+	@Test
+	void explainsTheIdempotencyKeyOnlyWhereItIsAskedFor() {
+		var keys = new LinkedHashMap<String, JsonNode>();
+		operations().forEach((name, operation) -> operation.path("parameters").forEach(parameter -> {
+			if (parameter.path("name").asString().equals("Idempotency-Key")) {
+				keys.put(name, parameter);
+			}
+		}));
+
+		assertThat(keys.keySet()).containsExactlyInAnyOrder("POST /api/v1/products/{id}/movements",
+				"POST /api/v1/products/{id}/corrections", "POST /api/v1/shipments");
+		assertThat(keys.values()).allSatisfy(key -> {
+			assertThat(key.path("in").asString()).isEqualTo("header");
+			assertThat(key.path("required").asBoolean()).isTrue();
+			assertThat(key.at("/schema/format").asString()).isEqualTo("uuid");
+			assertThat(key.path("example").asString()).matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+			assertThat(key.path("description").asString()).contains("misma respuesta", "KEY_REUSED", "422", "400");
+		});
+	}
+
+	/** Asked to the server, so a new list that cannot be ordered and still offers "sort" makes this fail. */
+	@Test
+	void offersSortOnlyWhereTheListCanBeOrdered() {
+		browser.signIn(EMAIL, PASSWORD);
+		var lists = operations().entrySet()
+			.stream()
+			.filter(operation -> operation.getKey().startsWith("GET ") && names(operation.getValue()).contains("page"))
+			.toList();
+
+		assertThat(lists).hasSizeGreaterThan(5).allSatisfy(list -> {
+			var path = list.getKey().substring("GET ".length()).replaceAll("\\{[^}]+}", "999999");
+			var refused = browser.get(path + "?sort=zzz").response().body().contains("Esta lista no se puede ordenar");
+			assertThat(names(list.getValue()).contains("sort")).as(list.getKey()).isEqualTo(!refused);
+		});
+	}
+
+	@Test
+	void describesTheErrorsInSpanish() {
+		var responses = operation("GET /api/v1/products").path("responses");
+
+		assertThat(Stream.of("400", "401", "403", "404", "409", "422", "429", "503")
+			.map(status -> responses.path(status).path("description").asString())).containsExactly(
+					"Hay un dato mal o falta.", "Falta ingresar, venció la sesión o los datos de ingreso no sirven.",
+					"No tiene permiso para hacerlo.", "No existe, o es de otra empresa.",
+					"Choca con cómo está ahora.", "La misma Idempotency-Key con otro contenido.",
+					"Demasiados pedidos: esperar lo que dice Retry-After.",
+					"No se pudo en este momento: probar de nuevo.");
+	}
+
+	private Collection<String> names(JsonNode operation) {
+		return operation.path("parameters").valueStream().map(parameter -> parameter.path("name").asString()).toList();
+	}
+
+	/** ShipmentController is documented apart. */
+	@Test
+	void documentsEveryOperationOfAccountNetworkAndProduct() {
+		var documented = operations().entrySet()
+			.stream()
+			.filter(operation -> !operation.getKey().contains("/api/v1/shipments"))
+			.toList();
+		var tags = new TreeMap<String, String>();
+		specification.path("tags").forEach(tag -> tags.put(tag.path("name").asString(),
+				tag.path("description").asString("")));
+
+		assertThat(documented).isNotEmpty().allSatisfy(operation -> {
+			assertThat(operation.getValue().path("summary").asString("")).as(operation.getKey()).isNotBlank();
+			assertThat(operation.getValue().path("description").asString("")).as(operation.getKey())
+				.contains("Quién puede:");
+			var tag = operation.getValue().at("/tags/0").asString();
+			assertThat(tags.get(tag)).as("tag %s of %s", tag, operation.getKey()).isNotBlank();
+		});
+	}
+
+	/** Each operation by its method and path, such as "GET /api/v1/products". */
+	private Map<String, JsonNode> operations() {
+		var operations = new TreeMap<String, JsonNode>();
+		specification.path("paths").properties().forEach(path -> path.getValue().properties().forEach(
+				method -> operations.put(method.getKey().toUpperCase() + " " + path.getKey(), method.getValue())));
+		operations.keySet().removeIf(operation -> operation.contains(OF_THE_TESTS));
+		return operations;
+	}
+
+	private JsonNode operation(String name) {
+		assertThat(operations()).containsKey(name);
+		return operations().get(name);
+	}
+
+	/** Follows the "$ref" to the components. */
+	private JsonNode schema(JsonNode schema) {
+		assertThat(schema.has("$ref")).as("a reference to a schema: %s", schema).isTrue();
+		return specification.at(schema.path("$ref").asString().substring(1));
+	}
+
+	private Collection<String> lineFields(JsonNode owner) {
+		return schema(owner.at("/properties/lines/items")).path("properties").propertyNames();
+	}
+
+}
