@@ -12,7 +12,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorOf, doesNotExist, isGone, mayBeDone } from '../core/api-error.model';
-import { Basket, Problem } from '../core/basket';
+import { Basket, Problem, totalOf } from '../core/basket';
 import { Company, companyType } from '../core/company';
 import { errorMessage, retryMessage } from '../core/error-messages';
 import { moneyText } from '../core/formats';
@@ -45,6 +45,12 @@ const MAX_PRODUCTS = 100;
 
 /** The server answers these only after finding that no purchase has the key: nothing was saved. */
 const NOT_SENT = ['PRICE_CHANGED', 'PRODUCT_UNAVAILABLE', 'NOT_FOUND', 'VALIDATION_ERROR'];
+
+interface Wanted {
+  productId: number;
+  quantity: number;
+  seenPrice: number;
+}
 
 /** The catalog of a company is the purchase: the quantities are written in it. Also changes one. */
 @Component({
@@ -140,10 +146,37 @@ export class MakePurchase {
     () => this.list()?.content ?? [],
     (_product, quantity) => (quantity > MOST_STOCK ? 'Puede ser hasta 1.000.000.' : ''),
   );
+  /** A new purchase whose answer was lost, as it was sent. */
+  private readonly doubted = signal<Wanted[] | null>(null);
+  /**
+   * The doubted one, while the same products and quantities are chosen: it goes again with its
+   * prices, also if the catalog shows other ones now. With another body it would be saved twice.
+   */
+  private readonly held = computed(() => {
+    const doubted = this.doubted();
+    const chosen = this.basket.lines();
+    const same =
+      doubted?.length === chosen.length &&
+      chosen.every(({ product, quantity }) =>
+        doubted.some((line) => line.productId === product.id && line.quantity === quantity),
+      );
+    return same ? doubted : null;
+  });
+  /** What leaves, with the price that goes with each one. */
+  private readonly leaving = computed(() =>
+    this.basket.lines().map(({ product, quantity }) => {
+      const held = this.held()?.find(({ productId }) => productId === product.id);
+      return { ...product, price: held?.seenPrice ?? product.price, quantity };
+    }),
+  );
   protected readonly lines = computed(() =>
-    this.basket.lines().map(({ product: { name, barcode, price }, quantity }) => ({
+    this.leaving().map(({ name, barcode, price, quantity }) => ({
       ...{ name, barcode, quantity, unitPrice: price },
     })),
+  );
+  protected readonly total = computed(() => totalOf(this.leaving()) ?? 0);
+  protected readonly summary = computed(() =>
+    this.basket.summary().replace(/Total: .*/, `Total: ${moneyText(this.total())}`),
   );
 
   /** What was written had nothing wrong. The address alone cannot say it: anyone can open it. */
@@ -158,6 +191,7 @@ export class MakePurchase {
   /** An answer was lost: what was sent may have been saved. */
   private uncertain = false;
   private readonly key = new RequestKey();
+  private sent: Wanted[] = [];
   private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
 
@@ -246,6 +280,7 @@ export class MakePurchase {
   private async create(): Promise<number> {
     const body = { supplierId: Number(this.supplierId()), lines: this.wanted() };
     const headers = this.key.headersFor(body);
+    this.sent = body.lines;
     const created = await firstValueFrom(
       this.http.post<Purchase>('/api/v1/purchases', body, { headers }),
     );
@@ -259,17 +294,23 @@ export class MakePurchase {
     return id;
   }
 
-  private wanted() {
-    return this.basket.lines().map(({ product, quantity }) => ({
-      ...{ productId: product.id, quantity, seenPrice: product.price },
-    }));
+  private wanted(): Wanted[] {
+    return (
+      this.held() ??
+      this.leaving().map(({ id, quantity, price }) => ({
+        ...{ productId: id, quantity, seenPrice: price },
+      }))
+    );
   }
 
   private async explain(error: unknown): Promise<void> {
     const { code, data, errors } = apiErrorOf(error) ?? {};
     const refused = (data ?? {}) as Refused;
-    if (!this.changing() && NOT_SENT.includes(code ?? '')) {
+    // Only about what was doubted: another purchase being refused says nothing about it.
+    const settles = !this.doubted() || this.sent === this.doubted();
+    if (!this.changing() && settles && NOT_SENT.includes(code ?? '')) {
       this.uncertain = false;
+      this.doubted.set(null);
     }
     if (this.changing() && (code === 'VERSION_CONFLICT' || code === 'INVALID_STATUS')) {
       await this.lookAgain(errorMessage(error));
@@ -296,6 +337,9 @@ export class MakePurchase {
     } else if (mayBeDone(error) || (this.uncertain && !this.changing())) {
       // Whatever the retry got, the first one may have left: changing it now would send another.
       this.uncertain = true;
+      if (!this.changing() && mayBeDone(error)) {
+        this.doubted.set(this.sent);
+      }
       this.complain({
         text: this.changing()
           ? 'No sabemos si se guardó el cambio. Mandalo de nuevo: no se repite.'

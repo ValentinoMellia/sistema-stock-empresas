@@ -468,6 +468,98 @@ describe('Making a purchase', () => {
     expect(text()).not.toContain(DOUBT);
   });
 
+  const DEARER = pageOf([SWEET, { ...SODA, price: 1650 }]);
+
+  /** The answer is lost, and the catalog is searched again after a price went up. */
+  async function seeANewPriceInDoubt() {
+    const screen = await loseTheAnswer();
+    screen.press('Seguir eligiendo');
+    await screen.stable();
+    screen.write('Buscar por nombre', 'a');
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(DEARER);
+    await screen.stable();
+    return screen;
+  }
+
+  async function sendAgain(screen: Awaited<ReturnType<typeof seeANewPriceInDoubt>>) {
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    return (await screen.asked('/api/v1/purchases', 'POST')).request;
+  }
+
+  it('sends the same again, with the total it shows, though a price went up', async () => {
+    const screen = await seeANewPriceInDoubt();
+    expect(screen.text()).toContain('Total: $ 34.200');
+    screen.press('Revisar pedido');
+    await screen.stable();
+    expect(screen.text()).toContain('Total: $ 34.200');
+    expect(screen.text()).not.toContain('$ 35.700');
+
+    screen.press('Mandar pedido');
+    const { request } = await screen.asked('/api/v1/purchases', 'POST');
+    expect(request.body).toEqual(screen.first.request.body);
+    expect(request.headers.get('Idempotency-Key')).toBe(
+      screen.first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('is another purchase, at the new prices, once a quantity changes', async () => {
+    const screen = await seeANewPriceInDoubt();
+    screen.write('Cantidad de Gaseosa cola', '20');
+    await screen.stable();
+    expect(screen.text()).toContain('Total: $ 52.200');
+
+    const request = await sendAgain(screen);
+    expect(request.body.lines[1]).toEqual({ productId: 7, quantity: 20, seenPrice: 1650 });
+    expect(request.headers.get('Idempotency-Key')).not.toBe(
+      screen.first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('is the same purchase again when the quantity goes back to what it was', async () => {
+    const screen = await seeANewPriceInDoubt();
+    screen.write('Cantidad de Gaseosa cola', '20');
+    screen.write('Cantidad de Gaseosa cola', '10');
+
+    expect((await sendAgain(screen)).body).toEqual(screen.first.request.body);
+  });
+
+  it('takes the new prices once the server says that nothing was saved', async () => {
+    const screen = await seeANewPriceInDoubt();
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    const data = { prices: [{ productId: 7, seenPrice: 1500, currentPrice: 1650 }] };
+    const refused = await screen.asked('/api/v1/purchases', 'POST');
+    refused.flush({ code: 'PRICE_CHANGED', data }, CONFLICT);
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(DEARER);
+    await vi.waitFor(() => expect(screen.text()).toContain('ahora sale'));
+    await screen.stable();
+    expect(screen.text()).toContain('Total: $ 35.700');
+
+    screen.press('Mandar pedido');
+    const { request } = await screen.asked('/api/v1/purchases', 'POST');
+    expect(request.body.lines[1]).toEqual({ productId: 7, quantity: 10, seenPrice: 1650 });
+  });
+
+  it('still holds the first one when another quantity is refused', async () => {
+    const screen = await seeANewPriceInDoubt();
+    screen.write('Cantidad de Gaseosa cola', '20');
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    const refused = await screen.asked('/api/v1/purchases', 'POST');
+    refused.flush({ code: 'PRODUCT_UNAVAILABLE', data: { productIds: [8] } }, CONFLICT);
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(DEARER);
+    await screen.stable();
+    screen.press('Seguir eligiendo');
+    await screen.stable();
+    screen.write('Cantidad de Gaseosa cola', '10');
+
+    expect((await sendAgain(screen)).body).toEqual(screen.first.request.body);
+  });
+
   const GONE = 'Esta empresa ya no está recibiendo pedidos.';
 
   it.each([

@@ -120,13 +120,13 @@
     } @else {
       <app-page-state kind="loading" />
     }
-    <app-action-bar [note]="basket.summary()">
+    <app-action-bar [note]="summary()">
       <button appButton type="button" (click)="review()">Revisar pedido</button>
     </app-action-bar>
   } @else {
     <app-priced-lines [lines]="lines()" />
     <app-action-bar
-      [note]="'Total: ' + money(basket.total() ?? 0) + '. Al mandarlo, estos precios quedan fijos.'"
+      [note]="'Total: ' + money(total()) + '. Al mandarlo, estos precios quedan fijos.'"
     >
       <button appButton type="button" [working]="working()" (click)="send()">Mandar pedido</button>
     </app-action-bar>
