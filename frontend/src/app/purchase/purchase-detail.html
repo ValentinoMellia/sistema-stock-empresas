@@ -18,15 +18,19 @@
     @if (item.shipment; as shipment) {
       <a appButton="secondary" [routerLink]="['/shipments', shipment.id]">Ver envío</a>
     }
-    @if (item.actions.includes('hold')) {
+    @if (cancelAbove() || item.actions.includes('hold')) {
       <!-- Not below: in a phone, three buttons would hide half of the purchase. -->
       <div class="others">
-        @if (item.actions.includes('cancel')) {
+        @if (cancelAbove()) {
           <button appButton="secondary" danger type="button" (click)="act.ask('cancel')">
             Cancelar pedido
           </button>
         }
-        <button appButton="secondary" type="button" (click)="act.ask('hold')">Pausar pedido</button>
+        @if (item.actions.includes('hold')) {
+          <button appButton="secondary" type="button" (click)="act.ask('hold')">
+            Pausar pedido
+          </button>
+        }
       </div>
     }
   </div>
@@ -198,9 +202,14 @@
     <app-action-bar note="Lo aceptado ya está reservado. Sale tal cual.">
       <button appButton type="button" (click)="act.ask('dispatch')">Despachar</button>
     </app-action-bar>
-  } @else if (item.actions.length && !item.actions.includes('accept')) {
+  } @else if (
+    !item.actions.includes('accept') &&
+    (item.actions.includes('lines') ||
+      item.actions.includes('confirm-adjustment') ||
+      (item.actions.includes('cancel') && !cancelAbove()))
+  ) {
     <app-action-bar [note]="note()">
-      @if (item.actions.includes('cancel')) {
+      @if (item.actions.includes('cancel') && !cancelAbove()) {
         <button appButton="secondary" danger type="button" (click)="act.ask('cancel')">
           Cancelar pedido
         </button>

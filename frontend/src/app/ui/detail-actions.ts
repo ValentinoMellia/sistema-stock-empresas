@@ -68,8 +68,9 @@ export class DetailActions {
   }
 
   /** Only over what this person saw: if it changed since then, the server refuses it. */
-  send(action: string, body: object = {}): Promise<unknown> {
+  send<T>(action: string, body: object = {}, headers?: Record<string, string>): Promise<T> {
     const version = this.dialog() ? this.seen : this.item.value()?.version;
-    return firstValueFrom(this.http.post(`${this.address()}/${action}`, { ...body, version }));
+    const url = `${this.address()}/${action}`;
+    return firstValueFrom(this.http.post<T>(url, { ...body, version }, { headers }));
   }
 }

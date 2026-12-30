@@ -559,6 +559,22 @@ describe('A purchase, for who buys', () => {
     expect(has('Cancelar pedido')).toBe(true);
   });
 
+  it.each([
+    ['SENT', ['cancel']],
+    ['SENT', ['cancel', 'lines']],
+    ['ADJUSTED', ['cancel', 'confirm-adjustment']],
+    ['ACCEPTED', ['cancel']],
+    ['ON_HOLD', ['cancel']],
+    ['ON_HOLD', ['cancel', 'lines']],
+  ])('offers to cancel once when it is %s with %j', async (status, actions) => {
+    const { element } = await openPurchase({ ...SENT, status, actions });
+
+    const offered = [...element().querySelectorAll('button')].filter(
+      (button) => button.textContent!.trim() === 'Cancelar pedido',
+    );
+    expect(offered).toHaveLength(1);
+  });
+
   it('is cancelled with a reason', async () => {
     const { press, write, server, asked, text, stable } = await openPurchase(SENT);
     press('Cancelar pedido');

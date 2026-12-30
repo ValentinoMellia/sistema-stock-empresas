@@ -219,6 +219,7 @@ describe('Dispatching a purchase', () => {
     press('Despachar');
     const request = await asked(`${PURCHASE}/dispatch`, 'POST');
     expect(request.request.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(request.request.body).toEqual({ version: 3 });
     request.flush({ id: 57 }, CREATED);
     await vi.waitFor(() => expect(router.url).toBe('/shipments/57'));
     server.expectNone(`${PURCHASE}/dispatch`);
@@ -237,6 +238,41 @@ describe('Dispatching a purchase', () => {
     expect(second.request.headers.get('Idempotency-Key')).toBe(
       first.request.headers.get('Idempotency-Key'),
     );
+  });
+
+  it('keeps the key when it is tried again over a newer version', async () => {
+    const { press, asked, element, stable } = await open(ACCEPTED);
+    press('Despachar');
+    press('Despachar');
+    const first = await asked(`${PURCHASE}/dispatch`, 'POST');
+    first.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(element().querySelector('dialog [role=alert]')).toBeTruthy());
+    press('Volver');
+    (await asked(PURCHASE)).flush({ ...ACCEPTED, version: 4 });
+    await stable();
+    press('Despachar');
+    press('Despachar');
+
+    const second = await asked(`${PURCHASE}/dispatch`, 'POST');
+    expect(second.request.body).toEqual({ version: 4 });
+    expect(second.request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('only dispatches what was in sight when the dialog was opened', async () => {
+    const { press, asked, stable } = await open(ACCEPTED);
+    press('Pausar pedido');
+    press('Pausar pedido');
+    (await asked(`${PURCHASE}/hold`, 'POST')).flush({ code: 'VERSION_CONFLICT' }, CONFLICT);
+    const reading = await asked(PURCHASE);
+    press('Despachar');
+    reading.flush({ ...ACCEPTED, version: 4 });
+    await stable();
+    press('Despachar');
+
+    const { body } = (await asked(`${PURCHASE}/dispatch`, 'POST')).request;
+    expect(body).toEqual({ version: 3 });
   });
 
   it('can be put on hold without saying why', async () => {
@@ -284,5 +320,39 @@ describe('Dispatching a purchase', () => {
       expect(has(name)).toBe(false),
     );
     expect(text()).toContain('Alfajor triple');
+  });
+});
+
+describe('Cancelling a purchase, for who sells', () => {
+  // What the server offers to who sells; "hold" is what it will add to an accepted one.
+  it.each([
+    ['SENT', ['accept', 'adjust', 'cancel', 'reject']],
+    ['SENT', ['cancel']],
+    ['ADJUSTED', ['cancel']],
+    ['ON_HOLD', ['cancel']],
+    ['ACCEPTED', ['cancel', 'dispatch']],
+    ['ACCEPTED', ['cancel']],
+    ['ACCEPTED', ['cancel', 'dispatch', 'hold']],
+    ['ACCEPTED', ['cancel', 'hold']],
+  ])('is offered once when it is %s with %j', async (status, actions) => {
+    const { element } = await open({ ...(status === 'SENT' ? SENT : ACCEPTED), status, actions });
+
+    const offered = [...element().querySelectorAll('button')].filter(
+      (button) => button.textContent!.trim() === 'Cancelar pedido',
+    );
+    expect(offered).toHaveLength(1);
+    element()
+      .querySelectorAll('app-action-bar')
+      .forEach((bar) => expect(bar.querySelector('button, a')).toBeTruthy());
+  });
+
+  it('is done with a reason over an accepted one', async () => {
+    const { press, write, asked } = await open({ ...ACCEPTED, actions: ['cancel', 'dispatch'] });
+    press('Cancelar pedido');
+    write('Motivo', 'Se rompieron');
+    press('Cancelar pedido');
+
+    const { body } = (await asked(`${PURCHASE}/cancel`, 'POST')).request;
+    expect(body).toEqual({ reason: 'Se rompieron', version: 3 });
   });
 });

@@ -1,8 +1,7 @@
 import { DecimalPipe } from '@angular/common';
-import { HttpClient, httpResource } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
 import { doesNotExist } from '../core/api-error.model';
 import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
@@ -47,7 +46,6 @@ export class PurchaseDetail {
   readonly id = input.required<string>();
 
   private readonly address = computed(() => `/api/v1/purchases/${encodeURIComponent(this.id())}`);
-  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   protected readonly purchase = httpResource<Purchase>(() => this.address());
   private readonly current = computed(() =>
@@ -92,6 +90,15 @@ export class PurchaseDetail {
         .at(-1)?.reason,
   );
 
+  /** Next to other things to do, "cancel" goes up: the bar below keeps to two buttons. */
+  protected readonly cancelAbove = computed(() => {
+    const { actions } = this.current()!;
+    return (
+      actions.includes('cancel') &&
+      ['accept', 'dispatch', 'hold'].some((other) => actions.includes(other))
+    );
+  });
+
   protected readonly confirmChange = () => this.act.send('confirm-adjustment');
   protected readonly cancel = (reason: string) => this.act.send('cancel', { reason });
   protected readonly reject = (reason: string) => this.act.send('reject', { reason });
@@ -120,9 +127,9 @@ export class PurchaseDetail {
   private readonly key = new RequestKey();
   private shipmentId = 0;
   protected readonly dispatch = async () => {
-    const url = `${this.address()}/dispatch`;
-    const headers = this.key.headersFor({ url });
-    const shipment = await firstValueFrom(this.http.post<{ id: number }>(url, null, { headers }));
+    // Without the version: a purchase leaves only once, whatever the screen was showing.
+    const headers = this.key.headersFor({ url: `${this.address()}/dispatch` });
+    const shipment = await this.act.send<{ id: number }>('dispatch', {}, headers);
     this.shipmentId = shipment.id;
   };
 
