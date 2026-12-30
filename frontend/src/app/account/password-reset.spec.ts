@@ -182,6 +182,31 @@ describe('Choosing the new password', () => {
     await stable();
   });
 
+  const button = (element: HTMLElement, text: string) =>
+    [...element.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
+  const send = (element: HTMLElement) =>
+    element.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+
+  it('does not change the password while another code is on its way', async () => {
+    const { element, server, press, stable } = await filled();
+    press('Pedir otro código');
+    await stable();
+
+    expect(button(element(), 'Cambiar mi contraseña').disabled).toBe(true);
+    send(element()); // What Enter does.
+    server.expectNone(CONFIRMATIONS);
+  });
+
+  it('sends the new password once, and no other code meanwhile', async () => {
+    const { element, server, stable } = await filled();
+    send(element());
+    send(element());
+    await stable();
+
+    expect(button(element(), 'Pedir otro código').disabled).toBe(true);
+    server.expectOne(CONFIRMATIONS);
+  });
+
   it('asks for another code for the mail of the box', async () => {
     const { server, write, press, notice, stable } = await open('/forgot-password/code');
     write('Mail', MAIL);

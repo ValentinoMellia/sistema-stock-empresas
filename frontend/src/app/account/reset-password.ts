@@ -51,10 +51,22 @@ import { PASSWORD_CHANGED, mailRules } from './sign-in';
           help="Al menos 12 caracteres."
           [formField]="resetForm.password"
         />
-        <button appButton type="submit" [working]="resetForm().submitting()">
+        <!-- Another code voids the one being sent: crossed, they would give a false error. -->
+        <button
+          appButton
+          type="submit"
+          [disabled]="resending()"
+          [working]="resetForm().submitting()"
+        >
           Cambiar mi contraseña
         </button>
-        <button appButton="secondary" type="button" [working]="resending()" (click)="resend()">
+        <button
+          appButton="secondary"
+          type="button"
+          [disabled]="resetForm().submitting()"
+          [working]="resending()"
+          (click)="resend()"
+        >
           Pedir otro código
         </button>
       </form>
@@ -86,6 +98,10 @@ export class ResetPassword {
   );
 
   private async change(): Promise<TreeValidationResult> {
+    // Enter sends the form without going through the button.
+    if (this.resending()) {
+      return undefined;
+    }
     const { email, code, password } = this.resetForm().value();
     this.clear();
     try {
