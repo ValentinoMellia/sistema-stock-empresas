@@ -18,7 +18,7 @@ El control de stock no es nuevo. Lo que aporta esta solución:
 
 Este Compose es para probar en la propia máquina, no para publicarlo: carga siempre las cuentas públicas de la demo y, salvo que se apague, Swagger.
 
-Hace falta Docker con Docker Compose. Desde la carpeta del repositorio:
+Solo hace falta Docker con Docker Compose. Desde la carpeta del repositorio:
 
 ```bash
 docker compose up --build
@@ -36,40 +36,72 @@ Para apagarlo, `docker compose down`. Para borrar también los datos, `docker co
 
 ### Cuentas de ejemplo
 
-Todas usan la contraseña `demo-password-2026`. Son cuentas públicas, solo para probar en la propia máquina.
+Todas usan la contraseña `demo-password-2026`. Son cuentas públicas, solo para probar en la propia máquina. Hay doce empresas de ejemplo (cuatro venden a otras) y 40 personas, más la cuenta de la plataforma. Los mails terminan en `.example`; en la tabla, `admin@sur.example` se abrevia `admin@sur`.
 
-| Empresa | Mail | Rol |
+| Empresa | Cuentas | Qué mirar |
 |---|---|---|
-| Distribuidora del Centro (proveedor) | `admin@distribuidora.example` | Administrador |
-| Distribuidora del Centro | `supervisor@distribuidora.example` | Supervisor |
-| Distribuidora del Centro | `operador@distribuidora.example` | Operador |
-| Distribuidora del Centro | `codigo@distribuidora.example` | Operador con verificación en dos pasos (el código llega a la bandeja) |
-| Kiosco La Esquina (comercio) | `admin@kiosco.example` | Administrador |
-| Almacén Don Pepe (comercio) | `admin@almacen.example` | Administrador |
+| Distribuidora del Centro (proveedor) | `admin@distribuidora`, `supervisor@distribuidora`, `operador@distribuidora`, `codigo@distribuidora` | Operador: pedidos para responder, stock reservado, diferencias. Supervisor: correcciones de stock y actividad. Administrador: empleados y su red. `codigo@`: ingreso con código por mail |
+| Kiosco La Esquina (comercio) | `admin@kiosco`, `supervisor@kiosco`, `operador@kiosco` | Envíos para contar, pedidos y novedades de dos redes |
+| Almacén Don Pepe (comercio) | `admin@almacen`, `operador@almacen` | Pedidos aceptados que esperan el despacho, a dos proveedores |
+| Distribuidora del Sur (proveedor) | `admin@sur`, `operador@sur` | Pedidos en varios estados, envíos con diferencias y una invitación a un empleado pendiente |
+| Mayorista La Cañada (proveedor) | `admin@canada` | Una red con miembros en los cuatro estados |
+| Fábrica Sierra Alta (proveedor) | `operador@sierra` | Envíos rechazados y en camino |
+| Minimercado Los Robles | `operador@robles` | Pedido en espera para modificar, ajustado y diferencia aceptada |
+| Despensa Doña Clara | `admin@dona-clara` | Invitación a una red sin responder |
+| Autoservicio El Faro | `admin@faro` | Pedido ajustado para confirmar |
+| Kiosco Plaza Norte | `operador@plaza` | Un producto creado al recibir mercadería |
+| Almacén La Tranquera | `admin@tranquera` | No puede entrar: la empresa está suspendida |
+| Plataforma | `admin@plataforma` | Ver las empresas, suspender y reactivar |
 
 Para ver un pedido completo, conviene abrir la distribuidora en un navegador y el kiosco en otro o en una ventana privada.
 
+Las fechas de los datos de ejemplo se calculan en la primera carga y después no se mueven. Para empezar de cero, `docker compose down -v` borra todos los datos, y el siguiente `up` los vuelve a cargar.
+
+#### Cuenta de la plataforma
+
+Nadie puede registrarse como administrador de la plataforma: la cuenta se crea al arrancar, con `PLATFORM_ADMIN_EMAIL` y `PLATFORM_ADMIN_PASSWORD`. En Compose ya vienen con la cuenta de la tabla.
+
+- Para usar otra, hay que cambiar las dos variables antes de arrancar: la contraseña pública de la demo solo funciona con `admin@plataforma.example`. Con las variables vacías no se crea ninguna.
+- La contraseña se toma solo al crear la cuenta. Después se cambia con «Olvidé mi contraseña».
+- Arrancar con otro mail en `PLATFORM_ADMIN_EMAIL` **crea otra cuenta y no desactiva la anterior**.
+
+### Trazas y métricas (opcional)
+
+Grafana no se levanta por defecto. Para sumarlo:
+
+```bash
+COMPOSE_PROFILES=observability docker compose up --build
+```
+
+En PowerShell:
+
+```powershell
+$env:COMPOSE_PROFILES="observability"; docker compose up --build
+```
+
+Grafana queda en <http://localhost:3000>. Su imagen ocupa 3,8 GB en disco y usa hasta 2 GB de memoria. Es para probar y demostrar, no pide contraseña y solo se ve desde la propia máquina. Hay que usar la variable: con `--profile observability` Grafana arranca, pero la aplicación no le manda nada.
+
+Para buscar un error: **Explore**, elegir **Tempo** y pegar el número. El número es el `traceId` de la respuesta de error, que también aparece en la consola del navegador (F12).
+
+Para apagarlo, el mismo comando con `down`: `COMPOSE_PROFILES=observability docker compose down`. En PowerShell, la variable queda puesta en esa ventana; `Remove-Item Env:COMPOSE_PROFILES` la quita.
+
 ## Qué se construyó
 
-- Registro de una empresa con confirmación por mail, invitación de empleados, roles (operador, supervisor y administrador), bajas y verificación en dos pasos opcional.
+- Registro de una empresa con confirmación por mail, invitación de empleados, roles (operador, supervisor y administrador), bajas, verificación en dos pasos opcional y «Olvidé mi contraseña».
 - Productos con stock y reserva, entradas y salidas, corrección con motivo, historial de movimientos, precios y publicación.
 - Búsqueda de empresas y catálogo de cada proveedor.
 - Pedidos: mandar, aceptar, rechazar, ajustar, modificar, pausar, cancelar y despachar.
 - Envíos: despacho con o sin pedido, conteo, diferencias, rechazo y remito.
 - Red de clientes de un proveedor, con novedades de precios y productos.
 - Límite de pedidos a la API y bloqueo temporal tras varias contraseñas erradas.
+- Tipo de empresa: el administrador cambia el tipo, si vende a otras y si hace entregas. Con ventas abiertas no puede dejar de vender.
+- Administración de la plataforma: ver las empresas registradas, suspenderlas con un motivo y reactivarlas.
+- Actividad del equipo: el supervisor y el administrador ven quién hizo cada envío, pedido, movimiento de stock y cambio de precio, filtrado por persona, fecha y tipo.
+- Trazas y métricas opcionales, con Grafana.
 
 ## Qué quedó para después
 
-**Pendiente dentro del MVP.** Estas tres pantallas ya están en la web, pero el servidor todavía no tiene las operaciones, así que hoy no funcionan:
-
-- Cambiar el tipo de empresa y si vende a otras.
-- Administración de la plataforma: ver las empresas registradas, suspenderlas y reactivarlas.
-- Actividad del equipo: quién hizo cada cosa.
-
-También están pendientes las trazas y métricas.
-
-**Fuera del MVP:** recuperar o cambiar la contraseña, importar remitos desde PDF, conversión entre cajas y unidades, entregar un pedido en varios envíos, listas de precios por cliente, avisos de stock bajo, varios depósitos por empresa, deudas y cobros entre empresas, y facturación electrónica.
+Fuera del MVP: importar remitos desde PDF, conversión entre cajas y unidades, entregar un pedido en varios envíos, listas de precios por cliente, avisos de stock bajo, varios depósitos por empresa, deudas y cobros entre empresas, y facturación electrónica.
 
 ## Decisiones importantes
 
@@ -85,9 +117,12 @@ También están pendientes las trazas y métricas.
 | Permisos con Spring Security en cada service, y la empresa sale siempre de la sesión | Que alguien vea o cambie datos de otra empresa | Filtros globales, o confiar en lo que manda la pantalla |
 | Reintento, circuit breaker y tiempo máximo para el mail | Un servidor de mail caído deja todo esperando | Solo un tiempo máximo |
 | El cambio de precio publica un evento que se guarda en la misma transacción | Que cambie el precio y se pierda la novedad | Avisar después de confirmar |
-| Dos usuarios de base: uno corre las migraciones y otro usa la aplicación | La aplicación no puede modificar la estructura de la base | Un solo usuario dueño de todo |
+| `account` define la pregunta «¿tiene ventas abiertas?» y `purchase` la responde (inversión de dependencias) | Saber si una empresa puede dejar de vender sin que los dos módulos se usen entre sí | Que `account` consulte las tablas de pedidos |
+| Actividad arma una sola lista leyendo las cuatro historias, y ningún módulo depende de ella | Ordenar y paginar juntos envíos, pedidos, stock y precios | Pedir cada historia por separado y unirlas en memoria |
+| OpenTelemetry con el módulo oficial de Spring Boot, y Grafana opcional | Encontrar dónde falló o tardó un pedido a partir de su número | Sumar Grafana al arranque normal: es una descarga grande para quien solo quiere probar |
+| Dos usuarios de base: uno corre las migraciones y otro usa la aplicación | Las consultas de la aplicación no pueden modificar la estructura de la base | Un solo usuario dueño de todo |
 
-Tecnologías: Java 21, Spring Boot 4.2, PostgreSQL 18, Flyway, Angular 22 y nginx.
+Tecnologías: Java 21, Spring Boot 4.2, PostgreSQL 18, Flyway, Angular 22, nginx, OpenTelemetry y Grafana.
 
 ## Los 8 puntos del núcleo
 
@@ -100,7 +135,7 @@ Tecnologías: Java 21, Spring Boot 4.2, PostgreSQL 18, Flyway, Angular 22 y ngin
 | 5. Autenticación con roles y una acción que un rol no puede hacer (403) | [StockService](backend/src/main/java/com/stockempresas/product/StockService.java), corregir stock: `@PreAuthorize("hasRole('SUPERVISOR')")` | [StockCorrectionTest](backend/src/test/java/com/stockempresas/product/StockCorrectionTest.java): `doesNotLetAnOperatorCorrect` | El operador no puede corregir stock; el supervisor sí |
 | 6. Esquema con migraciones versionadas | [db/migration](backend/src/main/resources/db/migration) (Flyway) | [AccountsMigrationTest](backend/src/test/java/com/stockempresas/AccountsMigrationTest.java): `migrationCreatesAccountTablesOnAnEmptyDatabase` | Se aplican solas al levantar |
 | 7. Pruebas de integración contra el mismo motor | [TestcontainersConfiguration](backend/src/test/java/com/stockempresas/TestcontainersConfiguration.java): `postgres:18-alpine`, la misma imagen que Compose | Las pruebas con base de datos la usan | `./mvnw verify` |
-| 8. Un solo comando, con datos y usuarios de ejemplo | [compose.yaml](compose.yaml) y [db/demo](backend/src/main/resources/db/demo) | [DemoDataTest](backend/src/test/java/com/stockempresas/DemoDataTest.java): `loadsThreeCompaniesAndOneUserPerRole`, `everyUserHasTheDocumentedPassword` | `docker compose up --build` |
+| 8. Un solo comando, con datos y usuarios de ejemplo | [compose.yaml](compose.yaml) y [db/demo](backend/src/main/resources/db/demo) | [DemoDataTest](backend/src/test/java/com/stockempresas/DemoDataTest.java): `everyUserHasTheDocumentedPassword`. [DemoWorldTest](backend/src/test/java/com/stockempresas/DemoWorldTest.java): `hasTwelveCompaniesFourOfThemSelling` | `docker compose up --build` |
 
 ## Cómo correr las pruebas
 
@@ -135,6 +170,15 @@ GitHub Actions corre las dos en cada pull request.
 - Buscar pedidos o envíos por el nombre de la otra empresa fallaría si coincidieran más de 32.000 empresas.
 - Una dirección mal formada que rechaza el servidor antes de llegar a la aplicación responde 400 con otro formato de error.
 - La Content-Security-Policy de la web hoy solo impide mostrarla dentro de un marco.
+- El servidor recibe también la clave del usuario dueño de la base, para correr las migraciones al arrancar.
+- Para publicarlo detrás de un proxy con HTTPS habría que marcar la cookie como `Secure` y revisar el límite de pedidos por conexión.
+- Los códigos que se mandan por mail viven en memoria: si el servidor se reinicia, hay que pedir otro.
+- Un pedido abierto con una empresa suspendida impide dejar de vender hasta que la reactiven.
+- Si dos administradores guardan a la vez los datos de la empresa, queda lo último.
+- Una operación que ya empezó puede terminar aunque en ese momento suspendan a la empresa.
+- En Actividad, el despacho de un pedido figura en «Envíos» y no en «Pedidos».
+- Actividad oculta el nombre de las personas de la otra empresa, pero el recorrido del envío sí lo muestra.
+- Con decenas de miles de envíos, Actividad sin filtrar por persona se pondría más lenta.
 
 ## Uso de IA
 
