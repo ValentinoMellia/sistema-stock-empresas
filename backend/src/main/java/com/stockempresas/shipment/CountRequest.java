@@ -11,12 +11,16 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+
 import com.stockempresas.shared.InvalidFieldException;
 
 /** What the receiver counted. It is checked as DispatchRequest: first how many lines there are, then each one. */
 record CountRequest(@NotNull(message = "Falta la versión") Long version,
 		@NotEmpty(message = "Falta al menos un producto")
-		@Size(max = 100, groups = DispatchRequest.Amount.class, message = "Puede tener hasta 100 productos")
+		@Size(max = DispatchRequest.MAX_LINES, groups = DispatchRequest.Amount.class,
+				message = "Puede tener hasta 100 productos")
+		@ArraySchema(maxItems = DispatchRequest.MAX_LINES)
 		List<@NotNull(message = "Falta el producto") @Valid Line> lines) {
 
 	/** The reason is only for the lines where something is missing. */

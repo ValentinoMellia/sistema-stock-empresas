@@ -13,14 +13,20 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.groups.Default;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+
 import com.stockempresas.product.DispatchItem;
 import com.stockempresas.shared.IdempotencyKey;
 
 /** What the screen sends. The company that sends, the prices and the total are never here: the server knows them. */
 record DispatchRequest(@NotNull(message = "Falta el destino") Long destinationId,
 		@NotEmpty(message = "Falta al menos un producto")
-		@Size(max = 100, groups = Amount.class, message = "Puede tener hasta 100 productos")
+		@Size(max = DispatchRequest.MAX_LINES, groups = Amount.class, message = "Puede tener hasta 100 productos")
+		@ArraySchema(maxItems = DispatchRequest.MAX_LINES)
 		List<@NotNull(message = "Falta el producto") @Valid Line> lines) {
+
+	/** Declared twice on each list: the specification does not read a limit that has its own group. */
+	static final int MAX_LINES = 100;
 
 	/** The check of how many lines there are. */
 	interface Amount {

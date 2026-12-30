@@ -35,8 +35,12 @@ class ApiDocsConfig {
 
 	/** The errors that any operation can answer, each with what it means. */
 	private static final Map<HttpStatus, String> ERRORS = Map.of(HttpStatus.BAD_REQUEST, "Hay un dato mal o falta.",
-			HttpStatus.UNAUTHORIZED, "Falta ingresar, venció la sesión o los datos de ingreso no sirven.",
-			HttpStatus.FORBIDDEN, "No tiene permiso para hacerlo.",
+			HttpStatus.UNAUTHORIZED,
+			"Falta ingresar, venció la sesión o los datos de ingreso no sirven. También si, con la sesión abierta, la "
+					+ "empresa quedó suspendida o el usuario desactivado.",
+			HttpStatus.FORBIDDEN,
+			"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado "
+					+ "y, si cambia algo, el encabezado CSRF. Al ingresar, también si la empresa está suspendida.",
 			HttpStatus.NOT_FOUND, "No existe, o es de otra empresa.",
 			HttpStatus.CONFLICT, "Choca con cómo está ahora.",
 			HttpStatus.UNPROCESSABLE_CONTENT, "La misma Idempotency-Key con otro contenido.",
@@ -45,7 +49,7 @@ class ApiDocsConfig {
 
 	private static final String IDEMPOTENCY_KEY = """
 			UUID que genera quien llama, uno por cada operación que quiere hacer. Si se repite el pedido con la misma \
-			clave y lo mismo, da la misma respuesta sin mover stock de nuevo. Con otro contenido: 422 KEY_REUSED. \
+			clave y lo mismo, devuelve lo ya creado, sin hacer la operación de nuevo. Con otro contenido: 422 KEY_REUSED. \
 			Si falta o está mal escrita: 400.""";
 
 	static {

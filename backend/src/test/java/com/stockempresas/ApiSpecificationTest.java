@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,9 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 	/** AbstractAccountTest declares controllers to try permissions, and every context finds them. */
 	private static final String OF_THE_TESTS = " /test/";
+
+	/** Such as INVALID_STATUS or BUSY, as ErrorCode writes them. */
+	private static final Pattern ERROR_CODE = Pattern.compile("\\b(?:[A-Z]+(?:_[A-Z]+)+|BUSY)\\b");
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -100,6 +105,65 @@ class ApiSpecificationTest extends AbstractApiTest {
 		});
 	}
 
+	/** The codes of each operation are exactly these, so none is missing and none is promised in vain. */
+	@Test
+	void saysWhoCanUseEachOperationOfShipmentsAndProductsAndItsBusinessErrors() {
+		var codes = new LinkedHashMap<String, Set<String>>();
+		codes.put("GET /api/v1/shipments", Set.of());
+		codes.put("GET /api/v1/shipments/{id}", Set.of());
+		codes.put("POST /api/v1/shipments", Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK", "BARCODE_REQUIRED",
+				"KEY_REUSED", "BUSY"));
+		codes.put("POST /api/v1/shipments/{id}/count",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/shipments/{id}/reject",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "OTHER_COMPANY_LIMIT", "BUSY"));
+		codes.put("POST /api/v1/shipments/{id}/accept-difference",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "OTHER_COMPANY_LIMIT", "BUSY"));
+		codes.put("POST /api/v1/shipments/{id}/reject-difference",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("GET /api/v1/products", Set.of());
+		codes.put("POST /api/v1/products", Set.of("CODE_TAKEN", "BARCODE_TAKEN"));
+		codes.put("GET /api/v1/products/{id}", Set.of());
+		codes.put("PUT /api/v1/products/{id}", Set.of("CODE_TAKEN", "BARCODE_TAKEN", "VERSION_CONFLICT", "BUSY"));
+		codes.put("PUT /api/v1/products/{id}/price", Set.of("VERSION_CONFLICT", "BUSY"));
+		codes.put("PUT /api/v1/products/{id}/publication",
+				Set.of("COMPANY_DOES_NOT_SELL", "PRICE_REQUIRED", "VERSION_CONFLICT", "BUSY"));
+		codes.put("GET /api/v1/products/{id}/price-changes", Set.of());
+		codes.put("GET /api/v1/products/{id}/movements", Set.of());
+		codes.put("POST /api/v1/products/{id}/movements", Set.of("NOT_ENOUGH_STOCK", "KEY_REUSED", "BUSY"));
+		codes.put("POST /api/v1/products/{id}/corrections",
+				Set.of("STOCK_CHANGED", "BELOW_RESERVED", "VERSION_CONFLICT", "KEY_REUSED", "BUSY"));
+
+		assertThat(operations().keySet()
+			.stream()
+			.filter(name -> name.contains("/api/v1/shipments") || name.contains("/api/v1/products")))
+			.containsExactlyInAnyOrderElementsOf(codes.keySet());
+		codes.forEach((name, expected) -> {
+			var description = operation(name).path("description").asString("");
+			assertThat(description).as(name).contains("Quién puede:");
+			assertThat(ERROR_CODE.matcher(description).results().map(MatchResult::group).distinct()).as(name)
+				.containsExactlyInAnyOrderElementsOf(expected);
+		});
+	}
+
+	@Test
+	void showsTheLimitOfLinesOfAShipment() {
+		for (String name : Set.of("POST /api/v1/shipments", "POST /api/v1/shipments/{id}/count")) {
+			var request = schema(operation(name).at("/requestBody/content/application~1json/schema"));
+
+			assertThat(request.at("/properties/lines/maxItems").asInt()).as(name).isEqualTo(100);
+		}
+	}
+
+	@Test
+	void showsTheTypesThatTheTwoFactorRequestAccepts() {
+		var request = schema(
+				operation("PUT /api/v1/session/two-factor").at("/requestBody/content/application~1json/schema"));
+
+		assertThat(request.at("/properties/enabled/type").asString("")).isEqualTo("boolean");
+		assertThat(request.at("/properties/password/type").asString("")).isEqualTo("string");
+	}
+
 	@Test
 	void explainsTheIdempotencyKeyOnlyWhereItIsAskedFor() {
 		var keys = new LinkedHashMap<String, JsonNode>();
@@ -110,13 +174,15 @@ class ApiSpecificationTest extends AbstractApiTest {
 		}));
 
 		assertThat(keys.keySet()).containsExactlyInAnyOrder("POST /api/v1/products/{id}/movements",
-				"POST /api/v1/products/{id}/corrections", "POST /api/v1/shipments");
+				"POST /api/v1/products/{id}/corrections", "POST /api/v1/shipments", "POST /api/v1/purchases",
+				"POST /api/v1/purchases/{id}/dispatch");
 		assertThat(keys.values()).allSatisfy(key -> {
 			assertThat(key.path("in").asString()).isEqualTo("header");
 			assertThat(key.path("required").asBoolean()).isTrue();
 			assertThat(key.at("/schema/format").asString()).isEqualTo("uuid");
 			assertThat(key.path("example").asString()).matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
-			assertThat(key.path("description").asString()).contains("misma respuesta", "KEY_REUSED", "422", "400");
+			assertThat(key.path("description").asString()).contains("lo ya creado",
+					"sin hacer la operación de nuevo", "KEY_REUSED", "422", "400");
 		});
 	}
 
@@ -131,7 +197,10 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 		assertThat(lists).hasSizeGreaterThan(5).allSatisfy(list -> {
 			var path = list.getKey().substring("GET ".length()).replaceAll("\\{[^}]+}", "999999");
-			var refused = browser.get(path + "?sort=zzz").response().body().contains("Esta lista no se puede ordenar");
+			var answer = browser.get(path + "?sort=zzz").response();
+			// Anything else, such as a 403 or a 404, would pass without having looked at "sort".
+			assertThat(answer.statusCode()).as(list.getKey()).isEqualTo(400);
+			var refused = answer.body().contains("Esta lista no se puede ordenar");
 			assertThat(names(list.getValue()).contains("sort")).as(list.getKey()).isEqualTo(!refused);
 		});
 	}
@@ -142,8 +211,11 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 		assertThat(Stream.of("400", "401", "403", "404", "409", "422", "429", "503")
 			.map(status -> responses.path(status).path("description").asString())).containsExactly(
-					"Hay un dato mal o falta.", "Falta ingresar, venció la sesión o los datos de ingreso no sirven.",
-					"No tiene permiso para hacerlo.", "No existe, o es de otra empresa.",
+					"Hay un dato mal o falta.",
+					"Falta ingresar, venció la sesión o los datos de ingreso no sirven. También si, con la sesión abierta, la "
+							+ "empresa quedó suspendida o el usuario desactivado.",
+					"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado "
+							+ "y, si cambia algo, el encabezado CSRF. Al ingresar, también si la empresa está suspendida.", "No existe, o es de otra empresa.",
 					"Choca con cómo está ahora.", "La misma Idempotency-Key con otro contenido.",
 					"Demasiados pedidos: esperar lo que dice Retry-After.",
 					"No se pudo en este momento: probar de nuevo.");
@@ -153,12 +225,12 @@ class ApiSpecificationTest extends AbstractApiTest {
 		return operation.path("parameters").valueStream().map(parameter -> parameter.path("name").asString()).toList();
 	}
 
-	/** ShipmentController is documented apart. */
+	/** PurchaseController is documented apart. */
 	@Test
-	void documentsEveryOperationOfAccountNetworkAndProduct() {
+	void documentsEveryOperationOutsidePurchases() {
 		var documented = operations().entrySet()
 			.stream()
-			.filter(operation -> !operation.getKey().contains("/api/v1/shipments"))
+			.filter(operation -> !operation.getKey().contains("/api/v1/purchases"))
 			.toList();
 		var tags = new TreeMap<String, String>();
 		specification.path("tags").forEach(tag -> tags.put(tag.path("name").asString(),
