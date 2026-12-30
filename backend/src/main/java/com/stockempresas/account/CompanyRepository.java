@@ -27,6 +27,15 @@ interface CompanyRepository extends Repository<Company, Long> {
 	@Query("select c from Company c where c.id = :id")
 	Company findByIdForUpdate(Long id);
 
+	/**
+	 * Keeps the company as it is until the transaction ends. Many can hold it at once: they do not wait for each other,
+	 * only for whoever is changing the company, with the same limit.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("select c from Company c where c.id = :id")
+	Company findByIdForShare(Long id);
+
 	Company save(Company company);
 
 	void delete(Company company);
@@ -38,6 +47,12 @@ interface CompanyRepository extends Repository<Company, Long> {
 
 	@Query("select c from Company c where c.id = :id and " + VISIBLE)
 	Optional<Company> findVisible(Long id);
+
+	/** Both things: only if it is visible, and it stays as it is, as in findByIdForShare. */
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("select c from Company c where c.id = :id and " + VISIBLE)
+	Optional<Company> findVisibleForShare(Long id);
 
 	/**
 	 * A part of the name, ignoring case, or the whole CUIT. locate has no wildcards, so "%" and "_"

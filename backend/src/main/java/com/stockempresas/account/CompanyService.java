@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockempresas.shared.BusinessException;
@@ -38,6 +39,32 @@ public class CompanyService {
 		return companies.findVisible(id)
 			.map(CompanyResponse::of)
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/**
+	 * The same, for whoever is about to depend on what it answers: the company does not change until the transaction of
+	 * the caller ends. The company goes before any purchase, shipment or product: another order could leave two
+	 * operations waiting for each other.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public CompanyResponse lockVisible(Long id) {
+		return companies.findVisibleForShare(id)
+			.map(CompanyResponse::of)
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/**
+	 * For what only a company that sells can do. The session says what was true when the request arrived, and an
+	 * administrator may be changing it: this waits, and then the company goes on selling until the transaction of the
+	 * caller ends. It goes first, as lockVisible.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireSelling(SignedInUser user) {
+		if (!companies.findByIdForShare(user.companyId()).sellsToCompanies()) {
+			throw new BusinessException(ErrorCode.COMPANY_DOES_NOT_SELL);
+		}
 	}
 
 }

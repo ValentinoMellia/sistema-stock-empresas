@@ -139,7 +139,7 @@ class ProductService {
 	@Transactional
 	Product changePublication(SignedInUser user, Long id, ChangePublicationRequest request) {
 		if (request.published()) {
-			user.requireSelling();
+			companies.requireSelling(user);
 		}
 		Product product = lock(user, id, request.version());
 		if (product.changePublication(request.published())) {

@@ -2,6 +2,7 @@ package com.stockempresas.purchase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -9,6 +10,8 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -108,6 +111,106 @@ class StopSellingTest extends AbstractPurchaseTest {
 		assertThat(modified.join().status()).isEqualTo(200);
 		assertThat(rows("SELECT status FROM purchase")).containsExactly("SENT");
 		assertSells(true);
+	}
+
+	// The change holds the company and waits to be written. The other request saw a company that sold, and waits for it.
+	@ParameterizedTest
+	@CsvSource({ "PURCHASE, 400 VALIDATION_ERROR", "PUBLICATION, 403 COMPANY_DOES_NOT_SELL",
+			"SHIPMENT, 403 COMPANY_DOES_NOT_SELL", "NETWORK, 403 COMPANY_DOES_NOT_SELL",
+			"INVITATION, 403 COMPANY_DOES_NOT_SELL" })
+	void refusesWhatArrivesWhileTheCompanyStopsSelling(Sale sale, String error) {
+		prepare(sale);
+		var before = sales();
+
+		var answers = overlapping("LOCK TABLE company IN SHARE MODE", () -> sells(false), () -> {
+			waitUntilBlocked(1);
+			return start(sale);
+		});
+
+		assertThat(answers.getFirst().status()).isEqualTo(200);
+		assertThat(answers.getLast().error()).isEqualTo(error);
+		assertThat(sales()).isEqualTo(before);
+		assertSells(false);
+	}
+
+	@Test
+	void keepsSellingWhenAPurchaseArrivedFirst() {
+		var answers = overlapping("LOCK TABLE purchase_line IN EXCLUSIVE MODE", this::send, () -> {
+			waitUntilBlocked(1);
+			return sells(false);
+		});
+
+		assertThat(answers.getFirst().status()).isEqualTo(201);
+		assertThat(answers.getLast().error()).isEqualTo("409 OPEN_PURCHASES");
+		assertThat(rows("SELECT status FROM purchase")).containsExactly("SENT");
+		assertSells(true);
+	}
+
+	// Whoever only needs the company to go on selling does not wait for another one that needs the same.
+	@ParameterizedTest
+	@EnumSource
+	void doesNotWaitForAnotherSale(Sale sale) {
+		prepare(sale);
+
+		var status = transaction.execute(open -> {
+			jdbc.execute("SELECT id FROM company FOR SHARE");
+			return start(sale).status();
+		});
+
+		assertThat(status).isBetween(200, 201);
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	void answersBusyWhenTheCompanyIsNotReleased(Sale sale) {
+		prepare(sale);
+		var before = sales();
+
+		transaction.executeWithoutResult(open -> {
+			jdbc.execute("SELECT id FROM company FOR NO KEY UPDATE");
+			assertThat(CompletableFuture.supplyAsync(() -> start(sale))).succeedsWithin(Duration.ofSeconds(8))
+				.extracting(Answer::error)
+				.isEqualTo("503 BUSY");
+		});
+
+		assertThat(sales()).isEqualTo(before);
+	}
+
+	/** What needs a company that sells and is not part of an open purchase. */
+	private enum Sale {
+
+		PURCHASE, PUBLICATION, SHIPMENT, NETWORK, INVITATION
+
+	}
+
+	private void prepare(Sale sale) {
+		if (sale == Sale.PUBLICATION) {
+			jdbc.update("UPDATE product SET published = false WHERE id = ?", chips);
+		}
+		if (sale == Sale.INVITATION) {
+			jdbc.update("INSERT INTO network (company_id, name) VALUES (?, 'Red de prueba')", companyId);
+		}
+	}
+
+	private Answer start(Sale sale) {
+		return switch (sale) {
+			case PURCHASE -> send();
+			case PUBLICATION -> browser.send("PUT", "/api/v1/products/" + chips + "/publication",
+					"{\"published\":true,\"version\":0}");
+			case SHIPMENT -> browser.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
+					"/api/v1/shipments",
+					"{\"destinationId\":" + kiosk + ",\"lines\":[{\"productId\":" + soda + ",\"quantity\":2}]}");
+			case NETWORK -> browser.send("POST", "/api/v1/network", "{\"name\":\"Red de prueba\"}");
+			case INVITATION -> browser.send("POST", "/api/v1/network/members", "{\"companyId\":" + kiosk + "}");
+		};
+	}
+
+	/** Everything that those requests save. */
+	private String sales() {
+		return rows("""
+				SELECT concat_ws('/', (SELECT count(*) FROM purchase), (SELECT count(*) FROM shipment),
+				(SELECT count(*) FROM network), (SELECT count(*) FROM network_member),
+				(SELECT string_agg(p::text, ',' ORDER BY id) FROM product p))""").getFirst();
 	}
 
 	private Answer sells(boolean sells) {

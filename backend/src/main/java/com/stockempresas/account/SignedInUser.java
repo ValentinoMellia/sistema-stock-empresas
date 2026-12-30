@@ -23,7 +23,11 @@ public record SignedInUser(Long id, String name, Role role, Long companyId, Stri
 		return String.valueOf(id);
 	}
 
-	/** For what only a company that sells to others can do. It is about the company, so no role gives it. */
+	/**
+	 * For what only a company that sells to others can do. It is about the company, so no role gives it. It says what was
+	 * true when the request arrived: enough for an open purchase, which does not let the company stop selling. For the
+	 * rest, use {@link CompanyService#requireSelling}.
+	 */
 	public void requireSelling() {
 		if (!sellsToCompanies) {
 			throw new BusinessException(ErrorCode.COMPANY_DOES_NOT_SELL);
