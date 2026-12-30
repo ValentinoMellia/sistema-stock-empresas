@@ -322,3 +322,37 @@ describe('Dispatching a purchase', () => {
     expect(text()).toContain('Alfajor triple');
   });
 });
+
+describe('Cancelling a purchase, for who sells', () => {
+  // What the server offers to who sells; "hold" is what it will add to an accepted one.
+  it.each([
+    ['SENT', ['accept', 'adjust', 'cancel', 'reject']],
+    ['SENT', ['cancel']],
+    ['ADJUSTED', ['cancel']],
+    ['ON_HOLD', ['cancel']],
+    ['ACCEPTED', ['cancel', 'dispatch']],
+    ['ACCEPTED', ['cancel']],
+    ['ACCEPTED', ['cancel', 'dispatch', 'hold']],
+    ['ACCEPTED', ['cancel', 'hold']],
+  ])('is offered once when it is %s with %j', async (status, actions) => {
+    const { element } = await open({ ...(status === 'SENT' ? SENT : ACCEPTED), status, actions });
+
+    const offered = [...element().querySelectorAll('button')].filter(
+      (button) => button.textContent!.trim() === 'Cancelar pedido',
+    );
+    expect(offered).toHaveLength(1);
+    element()
+      .querySelectorAll('app-action-bar')
+      .forEach((bar) => expect(bar.querySelector('button, a')).toBeTruthy());
+  });
+
+  it('is done with a reason over an accepted one', async () => {
+    const { press, write, asked } = await open({ ...ACCEPTED, actions: ['cancel', 'dispatch'] });
+    press('Cancelar pedido');
+    write('Motivo', 'Se rompieron');
+    press('Cancelar pedido');
+
+    const { body } = (await asked(`${PURCHASE}/cancel`, 'POST')).request;
+    expect(body).toEqual({ reason: 'Se rompieron', version: 3 });
+  });
+});

@@ -90,6 +90,15 @@ export class PurchaseDetail {
         .at(-1)?.reason,
   );
 
+  /** Next to other things to do, "cancel" goes up: the bar below keeps to two buttons. */
+  protected readonly cancelAbove = computed(() => {
+    const { actions } = this.current()!;
+    return (
+      actions.includes('cancel') &&
+      ['accept', 'dispatch', 'hold'].some((other) => actions.includes(other))
+    );
+  });
+
   protected readonly confirmChange = () => this.act.send('confirm-adjustment');
   protected readonly cancel = (reason: string) => this.act.send('cancel', { reason });
   protected readonly reject = (reason: string) => this.act.send('reject', { reason });
