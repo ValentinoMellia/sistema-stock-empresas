@@ -193,7 +193,72 @@ Usé la IA para el código y para el flujo de trabajo. Yo planifiqué, especifiq
 | Herramienta | Para qué |
 |---|---|
 | **Claude Code**, con Claude Opus 5.6 y Sonnet 5.6 | Código: escribir la aplicación, las pruebas y la documentación. Flujo de trabajo: investigar, proponer planes y revisar cada cambio en una sesión distinta de la que lo escribió |
-| **Orca** | Flujo de trabajo: varios agentes en paralelo, cada uno en su rama |
+| **Orca** | Flujo de trabajo: varios agentes en paralelo, cada uno en su rama y en su propia carpeta |
+| **Gentle AI y Engram** | Reglas de trabajo de los agentes y memoria entre sesiones, para que un chat nuevo retome las decisiones ya tomadas |
+| **Jira** | Seguimiento de las tareas. Los agentes actualizan el estado de cada una |
 | **Figma**, con ayuda de la IA | Bocetos de las pantallas |
 
-**Un ejemplo de algo que corregí.** Para reconocer el producto al recibir un envío, la IA propuso reemplazar la cadena de responsabilidad (Chain of Responsibility) por un solo método, porque quedaban dos pasos y es más fácil de explicar. Mantuve la cadena: quiero poder sumar criterios sin tocar los que ya existen. Se ve en [ProductMatcher](backend/src/main/java/com/stockempresas/product/ProductMatcher.java): cada paso es una clase, y el orden se escribe en un solo lugar.
+### Primero el plan, después el código
+
+Antes de programar armé, con la IA, los documentos que después usaron todos los agentes:
+
+1. **Alcance:** un acta con el problema, los roles, las reglas de negocio, lo que entra y lo que no.
+2. **Diseño:** arquitectura, patrones, modelo de datos, estados y contrato de la API. Pedí que me propusieran opciones con su motivo, y elegí yo.
+3. **Tareas:** el plan se dividió en tareas chicas, cada una con sus reglas y las pruebas que la demuestran.
+
+El desarrollo fue por etapas, y cada una empezó con su propio plan:
+
+| Etapa | Contenido |
+|---|---|
+| Base | Base de datos, arranque con un comando, formato de error, ingreso y permisos |
+| A | Productos, stock, catálogo, registro de empresas y empleados |
+| B | Despacho y seguimiento de envíos, red de empresas y novedades |
+| C | Recepción, diferencias y rechazo de envíos. Pedidos completos |
+| D | Tipo de empresa, administración de la plataforma y actividad del equipo |
+| Entrega | Trazas, datos de ejemplo, contraseña olvidada, revisión de permisos, manual y README |
+
+### Cómo organicé los agentes
+
+```mermaid
+flowchart TD
+    V[Yo: alcance, decisiones y pruebas] --> CB[Coordinador del servidor]
+    V --> CF[Coordinador de la web]
+    CB <-->|contrato de la API| CF
+    CB --> P[Planificador: detalla la etapa]
+    CB --> WB[Agentes que escriben el servidor]
+    CF --> WF[Agentes que escriben la web]
+    WB --> R[Revisión de código y de seguridad]
+    WF --> R
+    R -->|hallazgos| CB
+    R -->|hallazgos| CF
+```
+
+- **Un chat por lado.** Un coordinador llevó el servidor y otro la web. Reparten el trabajo, se avisan qué necesita uno del otro y me traen las decisiones. No escriben el código de la aplicación.
+- **Quien escribe no se revisa.** La revisión la hace otra sesión, que no puede editar. Compara el cambio con el plan. La de seguridad va aparte.
+- **En paralelo solo lo que no se pisa.** Cada tarea tiene su rama y su carpeta, y dos agentes no escriben el mismo archivo.
+- **El modelo según el riesgo.** Opus para planificar, revisar y escribir lo delicado, como transacciones, concurrencia y permisos. Sonnet para las tareas acotadas.
+
+### El recorrido de una tarea
+
+1. Plan de la tarea: qué hace, qué no toca y qué prueba lo demuestra.
+2. Prueba que falla primero, y después el código para que pase.
+3. Revisión de código y revisión de seguridad.
+4. Pull request con la suite completa en GitHub Actions.
+5. Merge común, sin aplastar los commits, y tarea cerrada en Jira.
+
+**En Jira** hay 8 épicas y 61 tareas del proyecto. Las historias tienen sus reglas de negocio, validaciones y criterios. Los pull requests indican su tarea, por ejemplo `KAN-111`, así que se puede ir de un requerimiento al código que lo resuelve.
+
+### Qué revisé y probé yo
+
+- **Los planes y el diseño.** Ahí hice los cambios más grandes. Saqué una tabla que guardaba cada operación para no repetirla: la clave viaja en el encabezado del pedido y queda en una columna de lo que se creó. También sumé que un pedido ya aceptado se pueda pausar y modificar.
+- **El código.** Leí los cambios y pregunté lo que no me cerraba, por ejemplo por qué los métodos de una entidad no eran públicos.
+- **Las funcionalidades.** Las usé en el navegador, con las cuentas de cada rol, y desde Swagger para ver las respuestas de la API.
+- **Las trazas.** Después de probar, seguí lo que había pasado: el pedido, la respuesta, lo que quedó en la base y si hubo errores. Al principio, con los registros del servidor; al final sumé [Grafana](#trazas-y-métricas-opcional).
+
+### Ejemplos de cosas que se corrigieron
+
+**La cadena de responsabilidad.** Para reconocer el producto al recibir un envío, la IA propuso reemplazar la cadena de responsabilidad (Chain of Responsibility) por un solo método, porque quedaban dos pasos y es más fácil de explicar. Mantuve la cadena: quiero poder sumar criterios sin tocar los que ya existen. Se ve en [ProductMatcher](backend/src/main/java/com/stockempresas/product/ProductMatcher.java): cada paso es una clase, y el orden se escribe en un solo lugar.
+
+**El código de barras.** Creé un producto a mano, pedí revisar su traza y vi que el código de barras era opcional. No tenía sentido: es lo que une el mismo producto entre dos empresas. Sin él, al recibir un envío el producto se duplicaba y el stock quedaba partido. Lo hice obligatorio en la pantalla y en el servidor.
+
+**El ingreso.** La revisión de seguridad midió que unos pocos pedidos muy grandes dejaban al servidor sin memoria. Se corrigió antes de integrarlo, con un límite de tamaño.
