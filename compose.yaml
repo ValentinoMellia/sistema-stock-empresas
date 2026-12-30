@@ -23,7 +23,9 @@ services:
   backend:
     build: ./backend
     environment:
-      SPRING_PROFILES_ACTIVE: demo
+      # To send traces and metrics to Grafana (see below), start with both profiles:
+      #   SPRING_PROFILES_ACTIVE=demo,observability docker compose --profile observability up --build
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
       SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/stockempresas
       SPRING_DATASOURCE_USERNAME: stock_app
       SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
@@ -69,6 +71,15 @@ services:
     ports:
       # Only the page: the SMTP port stays inside the network of Compose.
       - "127.0.0.1:8025:8025"
+
+  # Optional: traces and metrics. It is about 1 GB to download, so it only starts with its profile.
+  # Its image is for development and demonstrations, not for production. Open http://127.0.0.1:3000.
+  grafana:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: [observability]
+    ports:
+      # Only the page: the port that receives stays inside the network of Compose.
+      - "127.0.0.1:3000:3000"
 
 volumes:
   database-data:
