@@ -19,10 +19,12 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import com.stockempresas.Browser.Answer;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** What /v3/api-docs says about the API. */
+/** What /v3/api-docs says about the API, and the permissions that every operation in it has. */
 @TestPropertySource(properties = "API_DOCS=true")
 class ApiSpecificationTest extends AbstractApiTest {
 
@@ -31,6 +33,13 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 	/** Such as INVALID_STATUS or BUSY, as ErrorCode writes them. */
 	private static final Pattern ERROR_CODE = Pattern.compile("\\b(?:[A-Z]+(?:_[A-Z]+)+|BUSY)\\b");
+
+	/** Written by hand, the same as in SecurityConfig: opening one more operation has to make a test fail. */
+	private static final Set<String> PUBLIC = Set.of("POST /api/v1/session", "POST /api/v1/session/code",
+			"POST /api/v1/session/code/resend", "POST /api/v1/registrations", "POST /api/v1/email-confirmations",
+			"POST /api/v1/email-confirmations/resend", "POST /api/v1/invitations/check",
+			"POST /api/v1/invitations/accept", "POST /api/v1/password-resets",
+			"POST /api/v1/password-resets/confirmations");
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -56,6 +65,44 @@ class ApiSpecificationTest extends AbstractApiTest {
 		mapped.removeIf(operation -> operation.contains(OF_THE_TESTS));
 
 		assertThat(operations().keySet()).isNotEmpty().containsExactlyElementsOf(mapped);
+	}
+
+	// AbstractApiTest raises the limits of requests, so no 429 gets in the way.
+	@Test
+	void asksToSignInForEveryOperationThatIsNotPublic() {
+		assertThat(operations().keySet()).containsAll(PUBLIC);
+		// Gives the CSRF token: without it, a change would be refused for another reason.
+		browser.get("/api/v1/session");
+		assertThat(browser.cookie("XSRF-TOKEN")).isNotBlank();
+		var before = DemoWorld.snapshot(jdbc);
+
+		var answers = new TreeMap<String, String>();
+		operations().keySet().stream().filter(name -> !PUBLIC.contains(name)).forEach(name -> {
+			var method = name.substring(0, name.indexOf(' '));
+			answers.put(name, outcome(browser.send(method, address(name), "{}")));
+		});
+
+		assertThat(answers).isNotEmpty()
+			.allSatisfy((name, answer) -> assertThat(answer).as(name).isEqualTo("401 SESSION_REQUIRED"));
+		assertThat(DemoWorld.snapshot(jdbc)).isEqualTo(before);
+	}
+
+	@Test
+	void refusesEveryChangeWithoutTheCsrfToken() {
+		assertThat(browser.signIn(EMAIL, PASSWORD).status()).isEqualTo(200);
+		var before = DemoWorld.snapshot(jdbc);
+
+		var answers = new TreeMap<String, String>();
+		operations().keySet().stream().filter(name -> !name.startsWith("GET ")).forEach(name -> {
+			var method = name.substring(0, name.indexOf(' '));
+			answers.put(name, outcome(browser.sendWithoutCsrf(method, address(name), "{}")));
+		});
+
+		assertThat(answers).isNotEmpty()
+			.allSatisfy((name, answer) -> assertThat(answer).as(name).isEqualTo("403 INVALID_CSRF"));
+		assertThat(DemoWorld.snapshot(jdbc)).isEqualTo(before);
+		// Signing out is one of them: the session is still there.
+		assertThat(browser.get("/api/v1/session").status()).isEqualTo(200);
 	}
 
 	@Test
@@ -266,7 +313,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 			.toList();
 
 		assertThat(lists).hasSizeGreaterThan(5).allSatisfy(list -> {
-			var path = list.getKey().substring("GET ".length()).replaceAll("\\{[^}]+}", "999999");
+			var path = address(list.getKey());
 			var who = path.contains("/platform/") ? platform : browser;
 			var answer = who.get(path + "?sort=zzz").response();
 			// Anything else, such as a 403 or a 404, would pass without having looked at "sort".
@@ -330,6 +377,16 @@ class ApiSpecificationTest extends AbstractApiTest {
 				method -> operations.put(method.getKey().toUpperCase() + " " + path.getKey(), method.getValue())));
 		operations.keySet().removeIf(operation -> operation.contains(OF_THE_TESTS));
 		return operations;
+	}
+
+	/** The path of "GET /api/v1/products/{id}", with an id that does not exist. */
+	private static String address(String name) {
+		return name.substring(name.indexOf(' ') + 1).replaceAll("\\{[^}]+}", "999999");
+	}
+
+	/** An answer that is not an error may have no body to read a code from. */
+	private static String outcome(Answer answer) {
+		return answer.status() < 400 ? String.valueOf(answer.status()) : answer.error();
 	}
 
 	private JsonNode operation(String name) {
