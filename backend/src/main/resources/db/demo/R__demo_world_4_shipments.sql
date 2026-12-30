@@ -72,8 +72,15 @@ BEGIN
       CONTINUE WHEN bought IS NULL;
     ELSE
       CONTINUE WHEN (SELECT count(*) FROM product WHERE company_id = sender.company_id AND code = ANY (demo.codes)
+          AND created_at < now() - interval '57 days'
           AND barcode IS NOT NULL AND stock - reserved >= demo.quantity) < cardinality(demo.codes);
     END IF;
+    -- What arrives would enter a product of a person with that barcode: then the row is left out.
+    CONTINUE WHEN demo.steps && '{receive,accept}'::text[] AND EXISTS (
+      SELECT 1 FROM product theirs JOIN product sent ON sent.barcode = theirs.barcode
+      WHERE theirs.company_id = receiver.company_id AND theirs.created_at >= now() - interval '57 days'
+        AND sent.company_id = sender.company_id
+        AND (sent.code = ANY (demo.codes) OR sent.id IN (SELECT product_id FROM purchase_line WHERE purchase_id = bought)));
 
     moment := now() - make_interval(days => demo.days_ago);
     INSERT INTO shipment (origin_id, destination_id, status, request_key, request_hash, created_at, purchase_id)

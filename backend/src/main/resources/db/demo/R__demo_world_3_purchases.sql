@@ -3,6 +3,8 @@
 -- on each action: the status, the event, and the units the supplier keeps apart while the purchase is accepted or
 -- adjusted. Part 4 sends some of the accepted ones. The request key comes from the number of the row, so a
 -- second run adds nothing. A row that cannot happen any more (a product not for sale, not enough stock) is left out.
+-- It only uses the products of part 2, dated 58 days back: the application never dates a product in the past, so
+-- one that a person created is newer, and its row is left out.
 
 DO $$
 DECLARE
@@ -68,7 +70,10 @@ BEGIN
     CONTINUE WHEN buyer.id IS NULL OR supplier.id IS NULL
       OR EXISTS (SELECT 1 FROM purchase WHERE buyer_id = buyer.company_id AND request_key = key)
       OR (SELECT count(*) FROM product WHERE company_id = supplier.company_id AND code = ANY (demo.codes)
-            AND published AND stock - reserved >= demo.quantity) < cardinality(demo.codes);
+            AND created_at < now() - interval '57 days' AND published
+            -- A modification asks for two units more.
+            AND stock - reserved >= demo.quantity + CASE WHEN 'modify' = ANY (demo.actions) THEN 2 ELSE 0 END)
+          < cardinality(demo.codes);
 
     moment := now() - make_interval(days => demo.days_ago);
     INSERT INTO purchase (buyer_id, supplier_id, status, request_key, request_hash, created_at)

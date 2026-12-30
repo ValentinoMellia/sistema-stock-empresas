@@ -25,10 +25,14 @@ final class DemoWorld {
 
 	/** Flyway skips an unchanged repeatable script, so a second run has to be done by hand. */
 	static void runAll(DataSource dataSource) {
+		run(dataSource, 1, 5);
+	}
+
+	static void run(DataSource dataSource, int firstPart, int lastPart) {
 		try {
 			var scripts = new PathMatchingResourcePatternResolver().getResources("classpath:db/demo/R__demo_world_*.sql");
 			Arrays.sort(scripts, (a, b) -> a.getFilename().compareTo(b.getFilename()));
-			for (var script : scripts) {
+			for (var script : Arrays.asList(scripts).subList(firstPart - 1, lastPart)) {
 				var populator = new ResourceDatabasePopulator(new ClassPathResource("db/demo/" + script.getFilename()));
 				// The DO blocks have semicolons inside: the whole file goes as one statement.
 				populator.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
