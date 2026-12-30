@@ -122,6 +122,17 @@ class TracingTest extends AbstractApiTest {
 	}
 
 	@Test
+	void keepsTheQueriesWithoutTheirValues() {
+		browser.signIn(EMAIL, PASSWORD);
+		forgetSpans();
+
+		assertThat(browser.get("/api/v1/products?q=zzzqqq").status()).isEqualTo(200);
+		flush();
+
+		assertThat(written(spans.kept)).contains("from product").doesNotContain("zzzqqq");
+	}
+
+	@Test
 	void sendsNothingAnywhereWithoutTheProfile() {
 		assertThat(context.getBeansOfType(OtlpMeterRegistry.class)).isEmpty();
 		assertThat(context.getBeansOfType(OtlpHttpSpanExporter.class)).isEmpty();
