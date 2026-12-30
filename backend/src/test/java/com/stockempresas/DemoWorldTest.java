@@ -46,6 +46,22 @@ class DemoWorldTest extends AbstractMigrationTest {
 	}
 
 	@Test
+	void everyCompanyThatSellsHasFifteenProductsAndTheOthersEight() {
+		assertThat(jdbc.queryForList("""
+				SELECT c.name FROM company c LEFT JOIN product p ON p.company_id = c.id AND p.code NOT LIKE 'AUTO-%'
+				GROUP BY c.id HAVING count(p.id) <> CASE WHEN c.sells_to_companies THEN 15 ELSE 8 END
+				""", String.class)).isEmpty();
+		assertThat(count("product WHERE barcode = '2000000000015'")).isGreaterThanOrEqualTo(4);
+		assertThat(count("product WHERE stock = 0")).isPositive();
+		assertThat(count("product WHERE price IS NULL")).isPositive();
+		assertThat(count("product WHERE NOT published AND price IS NOT NULL")).isPositive();
+		assertThat(jdbc.queryForList("SELECT DISTINCT type FROM catalog_change", String.class))
+				.containsExactlyInAnyOrder("PRICE", "PUBLISHED", "WITHDRAWN");
+		assertThat(count("catalog_change WHERE new_price > old_price")).isPositive();
+		assertThat(count("catalog_change WHERE new_price < old_price")).isPositive();
+	}
+
+	@Test
 	void runningTheWorldScriptsAgainLeavesTheSameRows() {
 		var before = DemoWorld.snapshot(jdbc);
 
