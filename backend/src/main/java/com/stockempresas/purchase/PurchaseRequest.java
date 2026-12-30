@@ -20,6 +20,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.groups.Default;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.InvalidFieldException;
 
@@ -29,8 +31,12 @@ import com.stockempresas.shared.InvalidFieldException;
  */
 record PurchaseRequest(@NotNull(message = "Falta el proveedor") Long supplierId,
 		@NotEmpty(message = "Falta al menos un producto")
-		@Size(max = 100, groups = Amount.class, message = "Puede tener hasta 100 productos")
+		@Size(max = PurchaseRequest.MAX_LINES, groups = Amount.class, message = "Puede tener hasta 100 productos")
+		@ArraySchema(maxItems = PurchaseRequest.MAX_LINES)
 		List<@NotNull(message = "Falta el producto") @Valid Line> lines) {
+
+	/** Declared twice on each list: the specification does not read a limit that has its own group. */
+	static final int MAX_LINES = 100;
 
 	/** What the specification says of "version", the same wherever a purchase carries it. */
 	static final String VERSION = "Cada cambio del pedido la sube. Se manda la que se vio en pantalla: si el pedido ya tiene "

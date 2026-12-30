@@ -188,6 +188,16 @@ class ApiSpecificationTest extends AbstractApiTest {
 	}
 
 	@Test
+	void showsTheLimitOfLinesOfAPurchase() {
+		for (String name : Set.of("POST /api/v1/purchases", "PUT /api/v1/purchases/{id}/lines",
+				"POST /api/v1/purchases/{id}/adjust")) {
+			var request = schema(operation(name).at("/requestBody/content/application~1json/schema"));
+
+			assertThat(request.at("/properties/lines/maxItems").asInt()).as(name).isEqualTo(100);
+		}
+	}
+
+	@Test
 	void explainsTheIdempotencyKeyOnlyWhereItIsAskedFor() {
 		var keys = new LinkedHashMap<String, JsonNode>();
 		operations().forEach((name, operation) -> operation.path("parameters").forEach(parameter -> {

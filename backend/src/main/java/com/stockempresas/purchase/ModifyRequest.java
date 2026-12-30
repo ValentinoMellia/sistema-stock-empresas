@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import com.stockempresas.purchase.PurchaseRequest.Line;
@@ -17,6 +18,8 @@ import com.stockempresas.purchase.PurchaseRequest.Line;
  */
 record ModifyRequest(@Schema(description = PurchaseRequest.VERSION) @NotNull(message = "Falta la versión") Long version,
 		@NotEmpty(message = "Falta al menos un producto")
-		@Size(max = 100, groups = PurchaseRequest.Amount.class, message = "Puede tener hasta 100 productos")
+		@Size(max = PurchaseRequest.MAX_LINES, groups = PurchaseRequest.Amount.class,
+				message = "Puede tener hasta 100 productos")
+		@ArraySchema(maxItems = PurchaseRequest.MAX_LINES)
 		List<@NotNull(message = "Falta el producto") @Valid Line> lines) {
 }
