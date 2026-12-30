@@ -12,9 +12,13 @@
   >
   @if (!item.actions.includes('count')) {
     <h1>Envío {{ item.id }} de {{ item.origin }}</h1>
-    <app-banner appTakeFocus tone="info" heading="Este envío ya no se puede contar.">
-      <p>Puede que tu conteo se haya guardado, o que otra persona lo haya contado o rechazado.</p>
-    </app-banner>
+    @if (isPaused(item)) {
+      <app-banner appTakeFocus tone="warn" [heading]="suspendedMessage" />
+    } @else {
+      <app-banner appTakeFocus tone="info" heading="Este envío ya no se puede contar.">
+        <p>Puede que tu conteo se haya guardado, o que otra persona lo haya contado o rechazado.</p>
+      </app-banner>
+    }
     <a appButton class="see" [routerLink]="['/shipments', item.id]" queryParamsHandling="preserve"
       >Ver cómo quedó</a
     >
