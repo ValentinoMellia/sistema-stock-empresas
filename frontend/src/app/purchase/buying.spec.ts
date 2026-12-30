@@ -169,6 +169,40 @@ describe('Making a purchase', () => {
     server.expectNone((request) => request.url === '/api/v1/companies/1/catalog');
   });
 
+  /** One of each of so many products. */
+  async function reviewOneOfEach(count: number) {
+    const screen = await openScreen(ROUTES, '/companies/1', KIOSK);
+    (await screen.asked('/api/v1/companies/1')).flush(NORTH);
+    const products = Array.from({ length: count }, (_, i) => ({ ...SODA, id: i + 1 }));
+    (await screen.asked('/api/v1/companies/1/catalog')).flush(pageOf(products));
+    await screen.stable();
+    // At once: drawing the list after each one takes too long.
+    screen
+      .element()
+      .querySelectorAll<HTMLInputElement>('td input')
+      .forEach((input) => {
+        input.value = '1';
+        input.dispatchEvent(new Event('input'));
+      });
+    screen.press('Revisar pedido');
+    await screen.stable();
+    return screen;
+  }
+
+  it('does not go on to review more than 100 products', async () => {
+    const { text, has } = await reviewOneOfEach(101);
+
+    expect(text()).toContain('Un pedido puede tener hasta 100 productos. Sacá algunos.');
+    expect(has('Mandar pedido')).toBe(false);
+  });
+
+  it('sends exactly 100 products', async () => {
+    const { press, asked } = await reviewOneOfEach(100);
+    press('Mandar pedido');
+
+    expect((await asked('/api/v1/purchases', 'POST')).request.body.lines).toHaveLength(100);
+  });
+
   it('shows the total before sending, and sends it once', async () => {
     const { text, press, asked, server, router } = await openReview();
     expect(text()).toContain('$ 19.200');

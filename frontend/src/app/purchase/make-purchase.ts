@@ -40,6 +40,9 @@ interface Refused {
   productIds?: number[];
 }
 
+/** The most different products, one line each, that the server takes in one purchase. */
+const MAX_PRODUCTS = 100;
+
 /** The catalog of a company is the purchase: the quantities are written in it. Also changes one. */
 @Component({
   selector: 'app-make-purchase',
@@ -181,6 +184,10 @@ export class MakePurchase {
       this.complain(problem);
     } else if (!this.lines().length) {
       this.complain({ text: 'Escribí la cantidad de al menos un producto.' });
+    } else if (this.lines().length > MAX_PRODUCTS) {
+      this.complain({
+        text: `Un pedido puede tener hasta ${MAX_PRODUCTS} productos. Sacá algunos.`,
+      });
     } else {
       this.problem.set(null);
       this.reviewed.set(true);
