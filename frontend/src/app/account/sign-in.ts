@@ -1,12 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import {
-  FormField,
-  FormRoot,
-  TreeValidationResult,
-  email,
-  form,
-  required,
-} from '@angular/forms/signals';
+import { FormField, FormRoot, TreeValidationResult, form, required } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorOf, minutesToWait } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
@@ -17,6 +10,10 @@ import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { Arrival, TOO_LATE } from './enter-code';
+import { mailRules } from './person-rules';
+
+/** Tells this screen that the person has just chosen a new password. */
+export const PASSWORD_CHANGED = 'password-changed';
 
 @Component({
   selector: 'app-sign-in',
@@ -45,6 +42,8 @@ import { Arrival, TOO_LATE } from './enter-code';
           tone="info"
           heading="Se venció el tiempo para escribir el código. Volvé a ingresar."
         />
+      } @else if (passwordChanged) {
+        <app-banner tone="ok" heading="Ya cambiaste tu contraseña. Ingresá con la nueva." />
       } @else if (session.expired()) {
         <app-banner tone="info" heading="Tu sesión venció. Volvé a ingresar." />
       }
@@ -63,6 +62,7 @@ import { Arrival, TOO_LATE } from './enter-code';
         />
         <button appButton type="submit" [working]="signInForm().submitting()">Ingresar</button>
       </form>
+      <a routerLink="/forgot-password" queryParamsHandling="preserve">Olvidé mi contraseña</a>
       <p>¿Tu empresa todavía no está?</p>
       <a appButton="secondary" routerLink="/register">Registrar mi empresa</a>
       <p>Si trabajás en una empresa que ya está, pedile a tu administrador que te invite.</p>
@@ -80,12 +80,13 @@ export class SignIn {
   protected readonly blocked = signal(false);
   /** How many minutes the limit asks to wait, if it says. */
   protected readonly wait = signal<number | undefined>(undefined);
-  protected readonly tooLate = this.router.currentNavigation()?.extras.info === TOO_LATE;
+  private readonly arrivedWith = this.router.currentNavigation()?.extras.info;
+  protected readonly tooLate = this.arrivedWith === TOO_LATE;
+  protected readonly passwordChanged = this.arrivedWith === PASSWORD_CHANGED;
   protected readonly signInForm = form(
     signal({ email: '', password: '' }),
     (person) => {
-      required(person.email, { message: 'Escribí tu mail.' });
-      email(person.email, { message: 'Tiene que ser como nombre@empresa.com.' });
+      mailRules(person.email);
       required(person.password, { message: 'Escribí tu contraseña.' });
     },
     { submission: { action: () => this.signIn(), onInvalid: focusFirstError } },

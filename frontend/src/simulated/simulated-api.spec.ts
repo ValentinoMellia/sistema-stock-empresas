@@ -6,6 +6,7 @@ import {
 } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
+import { Data } from './data';
 import { forgetEverything, network, simulatedApi } from './simulated-api';
 
 /** The screens are tried against this, so it has to refuse what the real server would refuse. */
@@ -569,5 +570,60 @@ describe('simulatedApi', () => {
     const theirs = await activity();
     expect(theirs.map(({ otherCompany }) => otherCompany)).toContain('Distribuidora del Centro');
     expect(theirs.map(({ otherCompany }) => otherCompany)).not.toContain('Almacén Don Pepe');
+  });
+
+  it('changes a forgotten password only with the code, and says nothing about the account', async () => {
+    const reset = (email: string, code = '123456', password = 'another made-up one') =>
+      ask('POST', '/password-resets/confirmations', { email, code, password });
+    await ask('POST', '/password-resets', { email: 'nobody@example.com' });
+    const person = { name: 'Pepe', email: 'pepe@example.com', phone: '3515550134', password: 'x' };
+    const company = { name: 'Don Pepe', cuit: '20123456786', type: 'RETAILER' };
+    await ask('POST', '/registrations', { company, person });
+
+    // No account, and one that nobody confirmed.
+    expect(await refused(reset('nobody@example.com'))).toEqual([401, 'INVALID_CODE']);
+    expect(await refused(reset(person.email))).toEqual([401, 'INVALID_CODE']);
+    const email = 'admin@kiosco.example';
+    expect(await refused(reset(email, '000000'))).toEqual([401, 'INVALID_CODE']);
+    expect(await refused(reset(email, '123456', 'short'))).toEqual([400, 'VALIDATION_ERROR']);
+    await reset(email);
+    expect(JSON.stringify({ ...localStorage })).not.toContain('another made-up one');
+  });
+
+  it('forgets a half done sign in when the password changes', async () => {
+    const email = 'codigo@distribuidora.example';
+    await signIn(email);
+    const password = 'another made-up one';
+    await ask('POST', '/password-resets/confirmations', { email, code: '123456', password });
+
+    expect(await refused(ask('POST', '/session/code', { code: '123456' }))).toEqual([
+      ...[401, 'INVALID_CODE'],
+    ]);
+  });
+
+  it('does not change the password of who left, nor of a suspended company', async () => {
+    const email = 'admin@kiosco.example';
+    const reset = () =>
+      ask('POST', '/password-resets/confirmations', {
+        email,
+        code: '123456',
+        password: 'another made-up one',
+      });
+    await reset();
+    const stored = Object.keys(localStorage)[0];
+    const change = (edit: (data: Data) => void) => {
+      const data: Data = JSON.parse(localStorage.getItem(stored)!);
+      edit(data);
+      localStorage.setItem(stored, JSON.stringify(data));
+    };
+    const person = (data: Data) => data.people.find((other) => other.email === email)!;
+
+    change((data) => (person(data).active = false));
+    expect(await refused(reset())).toEqual([401, 'INVALID_CODE']);
+    change((data) => {
+      person(data).active = true;
+      data.companies.find(({ id }) => id === person(data).companyId)!.suspended = true;
+    });
+    expect(await refused(reset())).toEqual([401, 'INVALID_CODE']);
   });
 });
