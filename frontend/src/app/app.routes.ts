@@ -1,7 +1,9 @@
 import { Routes } from '@angular/router';
 import { EnterCode } from './account/enter-code';
+import { ForgotPassword } from './account/forgot-password';
 import { Invitation } from './account/invitation';
 import { Register } from './account/register';
+import { ResetPassword } from './account/reset-password';
 import { SignIn } from './account/sign-in';
 import { COMPANY_ROLES, allowOnly, companyHome, guestOnly, signedInOnly } from './core/guards';
 import { Shell } from './core/shell';
@@ -36,6 +38,18 @@ export const routes: Routes = [
     title: 'Código · Pedidos y stock',
     component: EnterCode,
     data: { purpose: 'two-factor' },
+    canActivate: [guestOnly],
+  },
+  {
+    path: 'forgot-password',
+    title: 'Olvidé mi contraseña · Pedidos y stock',
+    component: ForgotPassword,
+    canActivate: [guestOnly],
+  },
+  {
+    path: 'forgot-password/code',
+    title: 'Contraseña nueva · Pedidos y stock',
+    component: ResetPassword,
     canActivate: [guestOnly],
   },
   {

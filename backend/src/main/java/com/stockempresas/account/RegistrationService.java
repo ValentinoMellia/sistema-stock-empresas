@@ -81,7 +81,7 @@ class RegistrationService {
 		if (registered.isPresent()) {
 			// Not inside the transaction: the database can still refuse it when it ends.
 			log.info("Company registered. userId={}", registered.get());
-			channel.send(email, codes.create(Purpose.CONFIRM_EMAIL, registered.get()));
+			channel.send(email, Purpose.CONFIRM_EMAIL, codes.create(Purpose.CONFIRM_EMAIL, registered.get()));
 		}
 		else {
 			// Fixed text: with a name in it, anyone could use it to write to other people.
@@ -100,7 +100,7 @@ class RegistrationService {
 			log.info("Code not sent again: nothing to confirm");
 			return;
 		}
-		channel.send(request.email(), codes.create(Purpose.CONFIRM_EMAIL, waiting.get().id()));
+		channel.send(request.email(), Purpose.CONFIRM_EMAIL, codes.create(Purpose.CONFIRM_EMAIL, waiting.get().id()));
 		log.info("Code sent again. userId={}", waiting.get().id());
 	}
 
@@ -162,6 +162,7 @@ class RegistrationService {
 		users.waitForOtherRegistrationsOf(person.email());
 		Instant now = clock.instant();
 		List<AppUser> found = users.findByEmailOrCuitForUpdate(person.email(), company.cuit());
+		companies.findUnconfirmedForUpdate(found);
 		Optional<AppUser> sameEmail = found.stream().filter(user -> user.email().equals(person.email())).findFirst();
 		Optional<AppUser> replaceable = sameEmail.filter(AppUser::waitsForConfirmation);
 
@@ -189,7 +190,7 @@ class RegistrationService {
 
 	/**
 	 * With their companies: whoever has not confirmed is always alone there, because inviting others asks for
-	 * signing in. Needs the transaction of whoever calls, with the people already locked.
+	 * signing in. Needs the transaction of whoever calls, with the people and their companies already locked.
 	 */
 	void delete(List<AppUser> unconfirmed) {
 		unconfirmed.forEach(users::delete);

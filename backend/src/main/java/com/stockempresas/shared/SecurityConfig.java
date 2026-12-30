@@ -49,7 +49,8 @@ class SecurityConfig {
 					.requestMatchers(HttpMethod.POST, "/api/v1/session", "/api/v1/session/code",
 							"/api/v1/session/code/resend", "/api/v1/registrations",
 							"/api/v1/email-confirmations", "/api/v1/email-confirmations/resend",
-							"/api/v1/invitations/check", "/api/v1/invitations/accept").permitAll()
+							"/api/v1/invitations/check", "/api/v1/invitations/accept",
+							"/api/v1/password-resets", "/api/v1/password-resets/confirmations").permitAll()
 					.anyRequest().authenticated();
 			})
 			.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))

@@ -3,8 +3,8 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import {
   FormField,
   FormRoot,
+  SchemaPath,
   TreeValidationResult,
-  email,
   form,
   hidden,
   required,
@@ -20,6 +20,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
+import { mailRules } from './person-rules';
 
 /**
  * What the previous screen knows. It travels with the navigation, which only lives in memory: the
@@ -127,14 +128,9 @@ export class EnterCode {
       const notNeeded = () => !this.confirming() || !!this.known;
       hidden(step.email, notNeeded);
       hidden(step.password, notNeeded);
-      required(step.email, { message: 'Escribí tu mail.' });
-      email(step.email, { message: 'Tiene que ser como nombre@empresa.com.' });
+      mailRules(step.email);
       required(step.password, { message: 'Escribí tu contraseña.' });
-      validate(step.code, ({ value }) =>
-        /^\d{6}$/.test(withoutSpaces(value()))
-          ? undefined
-          : { kind: 'code', message: 'Tiene que tener 6 números.' },
-      );
+      codeRules(step.code);
     },
     { submission: { action: () => this.confirm(), onInvalid: focusFirstError } },
   );
@@ -216,7 +212,7 @@ export class EnterCode {
 }
 
 /** The limit of codes can ask for almost an hour: "a moment" would not be true. */
-function waitForAnotherCode(error: unknown): string | undefined {
+export function waitForAnotherCode(error: unknown): string | undefined {
   if (apiErrorOf(error)?.code !== 'TOO_MANY_REQUESTS') {
     return undefined;
   }
@@ -228,4 +224,12 @@ function waitForAnotherCode(error: unknown): string | undefined {
 }
 
 /** In the mail it may be written in two groups. */
-const withoutSpaces = (code: string) => code.replace(/\s/g, '');
+export const withoutSpaces = (code: string) => code.replace(/\s/g, '');
+
+export function codeRules(code: SchemaPath<string>): void {
+  validate(code, ({ value }) =>
+    /^\d{6}$/.test(withoutSpaces(value()))
+      ? undefined
+      : { kind: 'code', message: 'Tiene que tener 6 números.' },
+  );
+}

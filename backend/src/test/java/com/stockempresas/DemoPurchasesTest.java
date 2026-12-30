@@ -31,6 +31,7 @@ class DemoPurchasesTest extends AbstractMigrationTest {
 				FROM purchase p JOIN company b ON b.id = p.buyer_id JOIN company s ON s.id = p.supplier_id
 				JOIN purchase_line l ON l.purchase_id = p.id JOIN product o ON o.id = l.product_id
 				JOIN purchase_event e ON e.purchase_id = p.id JOIN app_user u ON u.id = e.user_id
+				WHERE p.request_key = '00000000-0000-4000-8000-000000000001'
 				""", String.class))
 				.containsExactly("Kiosco La Esquina|Distribuidora del Centro|SENT|0|Agua mineral 500 ml|2000000000015|850.00"
 						+ "|10|t|A-100|SENT|Pedro Prueba");
@@ -42,7 +43,7 @@ class DemoPurchasesTest extends AbstractMigrationTest {
 	@Test
 	void runningTheScriptAgainLeavesTheSameRows() {
 		var before = TABLES.stream().map(this::rowsOf).toList();
-		assertThat(before).allSatisfy(rows -> assertThat(rows).hasSize(1));
+		assertThat(before).allSatisfy(rows -> assertThat(rows).hasSizeGreaterThan(18));
 
 		runTheScript();
 

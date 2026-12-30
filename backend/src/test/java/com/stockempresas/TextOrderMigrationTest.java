@@ -15,7 +15,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-// Its own database: it has to stop at V5, save rows and only then run the rest.
+// Its own database: it has to stop at V5, save rows and only then run V6. The next ones may add columns.
 @Testcontainers
 class TextOrderMigrationTest {
 
@@ -41,7 +41,7 @@ class TextOrderMigrationTest {
 				INSERT INTO network (id, company_id, name) VALUES (1, 1, 'Avisos');
 				""");
 		rowsInV5 = rows();
-		migrate("latest");
+		migrate("6");
 	}
 
 	@Test

@@ -274,6 +274,23 @@ class InvitationTest extends AbstractRegistrationTest {
 		assertThat(pending()).hasSize(1);
 	}
 
+	// Pedro registered his own company without confirming. Accepting would delete it, and its suspension with it.
+	@Test
+	void doesNotReplaceACompanySuspendedWhileWaiting() {
+		String token = tokenFor(PEDRO, "OPERATOR");
+		register(CUIT, PEDRO, PASSWORD);
+
+		var answers = overlapping("LOCK TABLE company IN SHARE MODE", suspensionOf(CUIT), () -> {
+			waitUntilBlocked(1);
+			return accept(token);
+		});
+
+		assertThat(answers).extracting(Answer::status).containsExactly(200, 404);
+		assertThat(jdbc.queryForList("SELECT suspension_reason FROM company WHERE cuit = ?", String.class, CUIT))
+			.containsExactly("Falta de pago");
+		assertThat(registered()).hasSize(1).first().asString().contains(PEDRO);
+	}
+
 	// The email has no account in the first case and one without confirming in the second one.
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })

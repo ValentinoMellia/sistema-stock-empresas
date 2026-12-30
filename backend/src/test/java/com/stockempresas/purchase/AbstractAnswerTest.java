@@ -82,7 +82,8 @@ abstract class AbstractAnswerTest extends AbstractPurchaseTest {
 
 	/** For what the API cannot ask of a service. */
 	protected void asLucia(Consumer<SignedInUser> work) {
-		var lucia = new SignedInUser(userId, "Lucía Prueba", Role.OPERATOR, companyId, "Distribuidora de prueba", true, false);
+		var lucia = new SignedInUser(userId, "Lucía Prueba", Role.OPERATOR, companyId, "Distribuidora de prueba", true, false,
+				null);
 		SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(lucia, null,
 				AuthorityUtils.createAuthorityList("ROLE_OPERATOR")));
 		try {

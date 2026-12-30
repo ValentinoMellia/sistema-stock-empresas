@@ -78,7 +78,7 @@ class ProductController {
 
 	@Operation(summary = "Publicar o dejar de publicar",
 			description = "Publicar pide tener precio; dejar de publicar, no. Pide la version vista. Errores propios: "
-				+ "COMPANY_DOES_NOT_SELL (403), PRICE_REQUIRED y VERSION_CONFLICT (409) y BUSY (503). Quién puede: "
+				+ "COMPANY_DOES_NOT_SELL y COMPANY_SUSPENDED (403), PRICE_REQUIRED y VERSION_CONFLICT (409) y BUSY (503). Quién puede: "
 				+ "operador, supervisor o administrador; para publicar, además, la empresa tiene que vender a otras.")
 	@PutMapping("/{id}/publication")
 	ProductResponse changePublication(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
