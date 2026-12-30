@@ -3,7 +3,7 @@ package com.stockempresas.shipment;
 /** What a company can do with a shipment. Which of the two does it never changes, whatever the status is. */
 enum ShipmentAction {
 
-	COUNT("count", ShipmentSide.RECEIVED);
+	COUNT("count", ShipmentSide.RECEIVED), REJECT("reject", ShipmentSide.RECEIVED);
 
 	private final String code;
 

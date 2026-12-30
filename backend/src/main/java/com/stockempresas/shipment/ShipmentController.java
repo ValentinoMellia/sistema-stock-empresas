@@ -27,11 +27,15 @@ class ShipmentController {
 
 	private final ShipmentCounting counting;
 
+	private final ShipmentService service;
+
 	private final ShipmentQueryService queries;
 
-	ShipmentController(ShipmentDispatch shipments, ShipmentCounting counting, ShipmentQueryService queries) {
+	ShipmentController(ShipmentDispatch shipments, ShipmentCounting counting, ShipmentService service,
+			ShipmentQueryService queries) {
 		this.shipments = shipments;
 		this.counting = counting;
+		this.service = service;
 		this.queries = queries;
 	}
 
@@ -58,6 +62,14 @@ class ShipmentController {
 	ShipmentDetail count(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Validated(DispatchRequest.InOrder.class) @RequestBody CountRequest request) {
 		return counting.count(user, id, request);
+	}
+
+	/** Answers with the shipment read again, once everything is confirmed. */
+	@PostMapping("/{id}/reject")
+	ShipmentDetail reject(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody RejectRequest request) {
+		service.reject(user, id, request);
+		return queries.find(user, id);
 	}
 
 }

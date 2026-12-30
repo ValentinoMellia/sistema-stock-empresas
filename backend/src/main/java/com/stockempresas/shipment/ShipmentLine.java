@@ -81,6 +81,10 @@ class ShipmentLine {
 		return shipmentId;
 	}
 
+	Long originProductId() {
+		return originProductId;
+	}
+
 	String name() {
 		return name;
 	}

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.stockempresas.account.CompanyDirectory;
 import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.product.DispatchItem;
 import com.stockempresas.product.ReceivedItem;
 import com.stockempresas.product.StockService;
 import com.stockempresas.shared.BusinessException;
@@ -110,6 +111,24 @@ class ShipmentService {
 				sent.stream()
 					.map(line -> new ShipmentCount(line.id(), shipment.id(), line.receivedQuantity(), line.differenceReason()))
 					.toList()));
+	}
+
+	/**
+	 * The receiver does not take the goods, and the sender gets back all that it sent. An earlier count does not
+	 * matter: the sender did not accept it.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void reject(SignedInUser user, Long id, RejectRequest request) {
+		var shipment = lockFor(ShipmentAction.REJECT, user, id, request.version());
+		var sent = lines.findByShipmentIdOrderById(shipment.id())
+			.stream()
+			.map(line -> new DispatchItem(line.originProductId(), line.sentQuantity()))
+			.toList();
+		stock.giveBack(user, shipment.originId(), shipment.id(), sent);
+		shipment.moveTo(shipment.status().state().afterReject());
+		events.save(new ShipmentEvent(shipment.id(), ShipmentEventType.REJECTED, user.id(), request.reason(),
+				clock.instant()));
 	}
 
 	/**

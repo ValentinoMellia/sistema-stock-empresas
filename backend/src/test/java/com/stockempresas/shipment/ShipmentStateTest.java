@@ -20,8 +20,16 @@ class ShipmentStateTest {
 		state.require(ShipmentAction.COUNT);
 		assertThat(state.afterCount(true)).isEqualTo(ShipmentStatus.RECEIVED);
 		assertThat(state.afterCount(false)).isEqualTo(ShipmentStatus.WITH_DIFFERENCES);
-		assertThat(state.actionsFor(ShipmentSide.RECEIVED)).containsExactly("count");
+		assertThat(state.actionsFor(ShipmentSide.RECEIVED)).containsExactly("count", "reject");
 		assertThat(state.actionsFor(ShipmentSide.SENT)).isEmpty();
+	}
+
+	@Test
+	void rejectsWhatIsOnItsWay() {
+		var state = ShipmentStatus.IN_TRANSIT.state();
+
+		state.require(ShipmentAction.REJECT);
+		assertThat(state.afterReject()).isEqualTo(ShipmentStatus.REJECTED);
 	}
 
 	@ParameterizedTest
@@ -32,6 +40,10 @@ class ShipmentStateTest {
 		assertThatThrownBy(() -> state.require(ShipmentAction.COUNT)).isInstanceOfSatisfying(BusinessException.class,
 				refused -> assertThat(refused.code()).isEqualTo(ErrorCode.INVALID_STATUS));
 		assertThatThrownBy(() -> state.afterCount(true)).isInstanceOfSatisfying(BusinessException.class,
+				refused -> assertThat(refused.code()).isEqualTo(ErrorCode.INVALID_STATUS));
+		assertThatThrownBy(() -> state.require(ShipmentAction.REJECT)).isInstanceOfSatisfying(BusinessException.class,
+				refused -> assertThat(refused.code()).isEqualTo(ErrorCode.INVALID_STATUS));
+		assertThatThrownBy(state::afterReject).isInstanceOfSatisfying(BusinessException.class,
 				refused -> assertThat(refused.code()).isEqualTo(ErrorCode.INVALID_STATUS));
 		assertThat(state.actionsFor(ShipmentSide.RECEIVED)).isEmpty();
 		assertThat(state.actionsFor(ShipmentSide.SENT)).isEmpty();
