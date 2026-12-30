@@ -142,6 +142,15 @@ class ApiSpecificationTest extends AbstractApiTest {
 	}
 
 	@Test
+	void showsTheTypesThatTheTwoFactorRequestAccepts() {
+		var request = schema(
+				operation("PUT /api/v1/session/two-factor").at("/requestBody/content/application~1json/schema"));
+
+		assertThat(request.at("/properties/enabled/type").asString("")).isEqualTo("boolean");
+		assertThat(request.at("/properties/password/type").asString("")).isEqualTo("string");
+	}
+
+	@Test
 	void explainsTheIdempotencyKeyOnlyWhereItIsAskedFor() {
 		var keys = new LinkedHashMap<String, JsonNode>();
 		operations().forEach((name, operation) -> operation.path("parameters").forEach(parameter -> {
