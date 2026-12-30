@@ -14,9 +14,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.stockempresas.account.SignedInUser;
+import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.PageQuery;
 
+/**
+ * The network of the company of the session. No operation takes the id of the network, so nobody can touch
+ * the one of another company.
+ */
+@Tag(name = "Red de avisos", description = "La red propia y las empresas que la integran.")
 @RestController
 @RequestMapping("/api/v1/network")
 class NetworkController {
@@ -27,23 +36,34 @@ class NetworkController {
 		this.networks = networks;
 	}
 
+	@Operation(summary = "Ver mi red",
+			description = "Da 404 si la empresa todavía no tiene una. Quién puede: operador, supervisor o "
+				+ "administrador.")
 	@GetMapping
 	NetworkResponse find(@AuthenticationPrincipal SignedInUser user) {
 		return NetworkResponse.of(networks.find(user));
 	}
 
+	@Operation(summary = "Crear mi red",
+			description = "Una por empresa. Quién puede: administrador de una empresa que vende a otras.")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	NetworkResponse create(@AuthenticationPrincipal SignedInUser user, @Valid @RequestBody CreateNetworkRequest request) {
 		return NetworkResponse.of(networks.create(user, request));
 	}
 
+	@Operation(summary = "Listar miembros",
+			description = "Las empresas de mi red y su estado. Quién puede: operador, supervisor o administrador.")
+	@FixedOrder
 	@GetMapping("/members")
 	PagedModel<NetworkMemberResponse> members(@AuthenticationPrincipal SignedInUser user, MemberFilter filter,
 			@Valid PageQuery page) {
 		return new PagedModel<>(networks.members(user, filter, page));
 	}
 
+	@Operation(summary = "Invitar una empresa",
+			description = "Queda como invitada hasta que responda. Quién puede: administrador de una empresa que "
+				+ "vende a otras.")
 	@PostMapping("/members")
 	@ResponseStatus(HttpStatus.CREATED)
 	NetworkMemberResponse invite(@AuthenticationPrincipal SignedInUser user,
@@ -51,6 +71,9 @@ class NetworkController {
 		return networks.invite(user, request);
 	}
 
+	@Operation(summary = "Cancelar una invitación o sacar un miembro",
+			description = "status es el estado que se vio: INVITED para cancelar, ACTIVE para sacar. Quién puede: "
+				+ "administrador.")
 	@DeleteMapping("/members/{companyId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void remove(@AuthenticationPrincipal SignedInUser user, @PathVariable Long companyId,

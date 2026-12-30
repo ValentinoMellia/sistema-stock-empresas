@@ -14,12 +14,18 @@ public record IdempotencyKey(UUID value, String hash) {
 
 	public static final String HEADER = "Idempotency-Key";
 
-	/** The content is everything that makes two operations different, always in the same order. */
+	/**
+	 * The content is everything that makes two operations different, always in the same order. A header that
+	 * is not a UUID written in full is a 400: two keys that look different could otherwise be the same one.
+	 */
 	public static IdempotencyKey of(String header, Object... content) {
 		return new IdempotencyKey(parse(header), hash(content));
 	}
 
-	/** For a key that was already used: the first operation is the answer only if it asked for the same. */
+	/**
+	 * For a key that was already used: the first operation is the answer only if it asked for the same.
+	 * Otherwise it is a 422 KEY_REUSED.
+	 */
 	public void requireSameContent(String firstHash) {
 		if (!hash.equals(firstHash)) {
 			throw new BusinessException(ErrorCode.KEY_REUSED);
