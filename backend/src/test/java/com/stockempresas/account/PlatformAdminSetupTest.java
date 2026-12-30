@@ -13,6 +13,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.DefaultApplicationArguments;
@@ -142,6 +144,21 @@ class PlatformAdminSetupTest extends AbstractApiTest {
 		assertThat(accounts()).hasSize(1);
 		assertThat(output.toString()).contains("Platform administrator not created: ").contains(reason)
 			.doesNotContain(SOL, FIRST_PASSWORD, "eleven-char");
+	}
+
+	// Emptying the email does not turn off the account that it created.
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", "  " })
+	void warnsThatTheAccountIsStillActiveWhenTheEmailIsRemoved(String email, CapturedOutput output) {
+		start();
+
+		startWith(email, FIRST_PASSWORD);
+
+		assertThat(output.toString()).contains("Platform administrator not created: PLATFORM_ADMIN_EMAIL is missing")
+			.containsOnlyOnce("Another platform administrator is still active. userId=" + idOf(SOL) + System.lineSeparator())
+			.doesNotContain(SOL, FIRST_PASSWORD);
+		assertThat(browser.signIn(SOL, FIRST_PASSWORD).status()).isEqualTo(200);
 	}
 
 	// Both find no account. The second one waits for the first instead of failing with a repeated email.

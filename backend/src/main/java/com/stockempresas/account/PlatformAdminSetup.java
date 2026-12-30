@@ -3,6 +3,7 @@ package com.stockempresas.account;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import jakarta.validation.Validator;
@@ -61,15 +62,15 @@ class PlatformAdminSetup implements ApplicationRunner {
 
 	@Override
 	public void run(ApplicationArguments args) {
-		if (!StringUtils.hasText(account.email())) {
+		// The same rules as whoever registers.
+		var person = new NewPerson(NAME, account.email(), NO_PHONE, account.password());
+		// Changing the email, or removing it, leaves the previous account working.
+		users.findOtherActivePlatformAdministrators(Objects.requireNonNullElse(person.email(), ""))
+			.forEach(id -> log.warn("Another platform administrator is still active. userId={}", id));
+		if (!StringUtils.hasText(person.email())) {
 			log.warn("Platform administrator not created: PLATFORM_ADMIN_EMAIL is missing");
 			return;
 		}
-		// The same rules as whoever registers.
-		var person = new NewPerson(NAME, account.email(), NO_PHONE, account.password());
-		// Changing the email creates another account, and the previous one goes on working.
-		users.findOtherActivePlatformAdministrators(person.email())
-			.forEach(id -> log.warn("Another platform administrator is still active. userId={}", id));
 		if (!StringUtils.hasText(person.password())
 				|| DEMO_PASSWORD.equals(person.password()) && !DEMO_EMAIL.equals(person.email())) {
 			log.warn("Platform administrator not created: PLATFORM_ADMIN_PASSWORD is missing");
