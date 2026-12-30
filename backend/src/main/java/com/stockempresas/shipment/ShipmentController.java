@@ -81,6 +81,7 @@ class ShipmentController {
 
 	@Operation(summary = "Contar lo recibido",
 			description = "Si coincide, entra en el stock de quien recibe; si falta algo, queda esperando a quien mandó. "
+				+ "Van todos los renglones, una vez cada uno, y el motivo (reason) solo donde falta algo; si no, 400. "
 				+ "Errores propios: VERSION_CONFLICT, INVALID_STATUS y OTHER_COMPANY_SUSPENDED (409) y BUSY (503). "
 				+ "Quién puede: operador, supervisor o administrador de la empresa que recibe.")
 	@PostMapping("/{id}/count")
