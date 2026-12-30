@@ -111,8 +111,8 @@ class ApiSpecificationTest extends AbstractApiTest {
 		var codes = new LinkedHashMap<String, Set<String>>();
 		codes.put("GET /api/v1/shipments", Set.of());
 		codes.put("GET /api/v1/shipments/{id}", Set.of());
-		codes.put("POST /api/v1/shipments", Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK", "BARCODE_REQUIRED",
-				"KEY_REUSED", "BUSY"));
+		codes.put("POST /api/v1/shipments", Set.of("COMPANY_DOES_NOT_SELL", "COMPANY_SUSPENDED", "NOT_ENOUGH_STOCK",
+				"BARCODE_REQUIRED", "KEY_REUSED", "BUSY"));
 		codes.put("POST /api/v1/shipments/{id}/count",
 				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/shipments/{id}/reject",
@@ -127,7 +127,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 		codes.put("PUT /api/v1/products/{id}", Set.of("CODE_TAKEN", "BARCODE_TAKEN", "VERSION_CONFLICT", "BUSY"));
 		codes.put("PUT /api/v1/products/{id}/price", Set.of("VERSION_CONFLICT", "BUSY"));
 		codes.put("PUT /api/v1/products/{id}/publication",
-				Set.of("COMPANY_DOES_NOT_SELL", "PRICE_REQUIRED", "VERSION_CONFLICT", "BUSY"));
+				Set.of("COMPANY_DOES_NOT_SELL", "COMPANY_SUSPENDED", "PRICE_REQUIRED", "VERSION_CONFLICT", "BUSY"));
 		codes.put("GET /api/v1/products/{id}/price-changes", Set.of());
 		codes.put("GET /api/v1/products/{id}/movements", Set.of());
 		codes.put("POST /api/v1/products/{id}/movements", Set.of("NOT_ENOUGH_STOCK", "KEY_REUSED", "BUSY"));

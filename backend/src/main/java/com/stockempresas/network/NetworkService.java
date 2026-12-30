@@ -77,7 +77,7 @@ class NetworkService {
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	Network create(SignedInUser user, CreateNetworkRequest request) {
-		companies.requireSelling(user);
+		companies.requireSellingAdministrator(user);
 		Network network = networks.save(new Network(user.companyId(), request.name()));
 		try {
 			networks.flush();
@@ -110,7 +110,7 @@ class NetworkService {
 	@PreAuthorize("hasRole('ADMIN')")
 	@Transactional
 	NetworkMemberResponse invite(SignedInUser user, InviteMemberRequest request) {
-		companies.requireSelling(user);
+		companies.requireSellingAdministrator(user);
 		Network network = own(user);
 		if (request.companyId().equals(user.companyId())) {
 			throw new InvalidFieldException("companyId", "Tiene que ser otra empresa");

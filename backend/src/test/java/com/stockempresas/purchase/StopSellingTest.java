@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.EnumSource.Mode;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -131,6 +132,43 @@ class StopSellingTest extends AbstractPurchaseTest {
 		assertThat(answers.getLast().error()).isEqualTo(error);
 		assertThat(sales()).isEqualTo(before);
 		assertSells(false);
+	}
+
+	// Whoever asks belongs to the company that is being suspended: the session was right when the request arrived.
+	@ParameterizedTest
+	@EnumSource(mode = Mode.EXCLUDE, names = "PURCHASE")
+	void refusesWhatArrivesWhileTheCompanyIsBeingSuspended(Sale sale) {
+		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
+		var sol = signedIn("sol@prueba.example");
+		prepare(sale);
+		var before = sales();
+
+		var answers = overlapping("LOCK TABLE company IN SHARE MODE",
+				() -> sol.send("POST", "/api/v1/platform/companies/" + companyId + "/suspend",
+						"{\"reason\":\"Falta de pago\"}"),
+				() -> {
+					waitUntilBlocked(1);
+					return start(sale);
+				});
+
+		assertThat(answers.getFirst().status()).isEqualTo(200);
+		assertThat(answers.getLast().error()).isEqualTo("403 COMPANY_SUSPENDED");
+		assertThat(sales()).isEqualTo(before);
+	}
+
+	// Only an administrator can do these two.
+	@ParameterizedTest
+	@CsvSource({ "NETWORK, role = 'SUPERVISOR'", "NETWORK, active = false", "INVITATION, role = 'SUPERVISOR'",
+			"INVITATION, active = false" })
+	void refusesWhoeverStoppedBeingAnAdministratorWhileWaiting(Sale sale, String change) {
+		prepare(sale);
+		var before = sales();
+
+		var answers = overlapping("UPDATE app_user SET " + change + " WHERE id = " + userId
+				+ "; SELECT id FROM company FOR UPDATE", () -> start(sale));
+
+		assertThat(answers).extracting(Answer::error).containsExactly("403 NOT_ALLOWED");
+		assertThat(sales()).isEqualTo(before);
 	}
 
 	@Test
