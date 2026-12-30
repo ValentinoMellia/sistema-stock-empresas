@@ -35,10 +35,12 @@ class ApiDocsConfig {
 
 	/** The errors that any operation can answer, each with what it means. */
 	private static final Map<HttpStatus, String> ERRORS = Map.of(HttpStatus.BAD_REQUEST, "Hay un dato mal o falta.",
-			HttpStatus.UNAUTHORIZED, "Falta ingresar, venció la sesión o los datos de ingreso no sirven.",
+			HttpStatus.UNAUTHORIZED,
+			"Falta ingresar, venció la sesión o los datos de ingreso no sirven. También si, con la sesión abierta, la "
+					+ "empresa quedó suspendida o el usuario desactivado.",
 			HttpStatus.FORBIDDEN,
-			"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado, "
-					+ "la empresa activa y, si cambia algo, el encabezado CSRF.",
+			"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado "
+					+ "y, si cambia algo, el encabezado CSRF. Al ingresar, también si la empresa está suspendida.",
 			HttpStatus.NOT_FOUND, "No existe, o es de otra empresa.",
 			HttpStatus.CONFLICT, "Choca con cómo está ahora.",
 			HttpStatus.UNPROCESSABLE_CONTENT, "La misma Idempotency-Key con otro contenido.",

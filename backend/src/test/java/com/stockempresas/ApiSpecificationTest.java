@@ -211,9 +211,11 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 		assertThat(Stream.of("400", "401", "403", "404", "409", "422", "429", "503")
 			.map(status -> responses.path(status).path("description").asString())).containsExactly(
-					"Hay un dato mal o falta.", "Falta ingresar, venció la sesión o los datos de ingreso no sirven.",
-					"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado, "
-							+ "la empresa activa y, si cambia algo, el encabezado CSRF.", "No existe, o es de otra empresa.",
+					"Hay un dato mal o falta.",
+					"Falta ingresar, venció la sesión o los datos de ingreso no sirven. También si, con la sesión abierta, la "
+							+ "empresa quedó suspendida o el usuario desactivado.",
+					"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado "
+							+ "y, si cambia algo, el encabezado CSRF. Al ingresar, también si la empresa está suspendida.", "No existe, o es de otra empresa.",
 					"Choca con cómo está ahora.", "La misma Idempotency-Key con otro contenido.",
 					"Demasiados pedidos: esperar lo que dice Retry-After.",
 					"No se pudo en este momento: probar de nuevo.");
