@@ -17,10 +17,12 @@ import org.springframework.stereotype.Repository;
  * The query that joins the four histories. It is SQL because JPA cannot express a union of different tables, and
  * the text is fixed: what comes from outside goes only in parameters.
  *
- * <p>Each part filters by the company and the dates on its own, so it can use the index of its table. The type
- * turns a whole part off. Shipments and purchases
- * belong to both companies; movements and price changes, to the company of the product. The dispatch of a
- * purchase is left out: the shipment keeps it too.
+ * <p>Each part filters by the company and the dates on its own. Movements and price changes have an index by
+ * company and date. Shipment and purchase events do not: without a person, they are reached through the
+ * shipments and purchases of the company, and the dates only discard rows.
+ *
+ * <p>The type turns a whole part off. Shipments and purchases belong to both companies; movements and price
+ * changes, to the company of the product. The dispatch of a purchase is left out: the shipment keeps it too.
  *
  * <p>The name of who did it leaves the database only when they are of the company; otherwise, the name of
  * their company does.

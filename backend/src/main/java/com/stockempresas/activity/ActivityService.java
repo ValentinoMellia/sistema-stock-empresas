@@ -15,6 +15,9 @@ import com.stockempresas.shared.PageQuery;
 @Service
 class ActivityService {
 
+	/** A list over a long history must not hold a connection for as long as it takes. */
+	private static final int MAX_SECONDS = 5;
+
 	private final ActivityHistory history;
 
 	private final Clock clock;
@@ -25,7 +28,7 @@ class ActivityService {
 	}
 
 	@PreAuthorize("hasRole('SUPERVISOR')")
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, timeout = MAX_SECONDS)
 	Page<ActivityResponse> list(SignedInUser user, ActivityFilter filter, PageQuery page) {
 		page.refuseSort();
 		return history.find(user.companyId(), filter.at(clock.instant()), PageRequest.of(page.page(), page.size()));

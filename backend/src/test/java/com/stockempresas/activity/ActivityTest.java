@@ -3,6 +3,7 @@ package com.stockempresas.activity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,6 +12,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import javax.sql.DataSource;
 
 import jakarta.persistence.EntityManagerFactory;
 
@@ -35,6 +40,9 @@ class ActivityTest extends AbstractApiTest {
 
 	@Autowired
 	private EntityManagerFactory entityManagerFactory;
+
+	@Autowired
+	private DataSource dataSource;
 
 	private Long kiosk;
 
@@ -277,6 +285,21 @@ class ActivityTest extends AbstractApiTest {
 			"to=%2B999999999-01-01T00:00:00Z, to", "type=SALE, type", "userId=carla, userId" })
 	void rejectsWhatItCannotFilterBy(String query, String field) {
 		assertRejected(browser.get("/api/v1/activity?" + query), field);
+	}
+
+	// The table is held by another connection: without a limit in the server, the request would never end.
+	@Test
+	void answersBusyWhenTheDatabaseTakesTooLong() throws SQLException {
+		try (var other = dataSource.getConnection()) {
+			other.setAutoCommit(false);
+			other.createStatement().execute("LOCK TABLE stock_movement IN ACCESS EXCLUSIVE MODE");
+
+			var answer = CompletableFuture.supplyAsync(() -> browser.get("/api/v1/activity"))
+				.orTimeout(12, TimeUnit.SECONDS)
+				.join();
+
+			assertThat(answer.error()).isEqualTo("503 BUSY");
+		}
 	}
 
 	private long queries(int rows) {
