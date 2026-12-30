@@ -37,9 +37,10 @@ class DemoDataTest extends AbstractMigrationTest {
 		DataSource dataSource;
 
 		@Test
-		void loadsThreeCompaniesAndOneUserPerRole() {
+		void keepsTheFirstThreeCompaniesAndTheirSixPeople() {
 			assertThat(demoJdbc.queryForList("""
 					SELECT concat_ws('|', name, type, sells_to_companies, delivers) FROM company
+					WHERE cuit IN ('30710000014', '30710000022', '30710000030')
 					""", String.class))
 					.containsExactlyInAnyOrder(
 							"Distribuidora del Centro|DISTRIBUTOR|t|t",
@@ -47,6 +48,8 @@ class DemoDataTest extends AbstractMigrationTest {
 							"Almacén Don Pepe|RETAILER|f|f");
 			assertThat(demoJdbc.queryForList("""
 					SELECT concat_ws('|', c.name, u.role) FROM app_user u JOIN company c ON c.id = u.company_id
+					WHERE u.email IN ('admin@distribuidora.example', 'supervisor@distribuidora.example', 'operador@distribuidora.example',
+						'codigo@distribuidora.example', 'admin@kiosco.example', 'admin@almacen.example')
 					""", String.class))
 					.containsExactlyInAnyOrder(
 							"Distribuidora del Centro|ADMIN",
@@ -68,7 +71,7 @@ class DemoDataTest extends AbstractMigrationTest {
 			var encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
 			assertThat(demoJdbc.queryForList("SELECT password_hash FROM app_user", String.class))
-					.hasSize(6)
+					.hasSize(40)
 					.allMatch(hash -> encoder.matches("demo-password-2026", hash));
 		}
 
@@ -77,7 +80,7 @@ class DemoDataTest extends AbstractMigrationTest {
 		void runningTheDemoScriptAgainLeavesTheSameRows() {
 			var companies = demoJdbc.queryForList("SELECT * FROM company ORDER BY id");
 			var users = demoJdbc.queryForList("SELECT * FROM app_user ORDER BY id");
-			assertThat(users).hasSize(6);
+			assertThat(users).hasSize(40);
 
 			new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo_data.sql")).execute(dataSource);
 
