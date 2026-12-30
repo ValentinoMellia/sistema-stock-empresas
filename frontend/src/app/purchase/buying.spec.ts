@@ -442,6 +442,54 @@ describe('Making a purchase', () => {
     );
   });
 
+  const GONE = 'Esta empresa ya no está recibiendo pedidos.';
+
+  it.each([
+    [{ code: 'NOT_FOUND' }, NOT_FOUND],
+    [
+      { code: 'VALIDATION_ERROR', errors: [{ field: 'supplierId', message: 'No vende' }] },
+      { status: 400, statusText: 'Bad Request' },
+    ],
+  ])('says that the supplier stopped taking purchases for %j', async (body, status) => {
+    const { press, asked, element } = await openReview();
+    press('Mandar pedido');
+    (await asked('/api/v1/purchases', 'POST')).flush(body, status);
+
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(GONE),
+    );
+  });
+
+  it('does not blame the supplier for another refused field', async () => {
+    const { press, asked, element } = await openReview();
+    press('Mandar pedido');
+    const body = { code: 'VALIDATION_ERROR', errors: [{ field: 'lines', message: 'Revisá' }] };
+    (await asked('/api/v1/purchases', 'POST')).flush(body, { status: 400, statusText: 'Bad' });
+
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent).toContain('Hay datos'),
+    );
+    expect(element().textContent).not.toContain(GONE);
+  });
+
+  it.each(['/companies/1', '/purchases/128/edit'])(
+    'does not take a refused search as a supplier that left, in %s',
+    async (address) => {
+      const { write, asked, text, has } = await openCatalog(address);
+      write('Buscar por nombre', 'cola');
+      const refused = { code: 'VALIDATION_ERROR', errors: [{ field: 'q', message: 'Texto' }] };
+      (await asked('/api/v1/companies/1/catalog')).flush(refused, {
+        status: 400,
+        statusText: 'Bad Request',
+      });
+
+      await vi.waitFor(() => expect(text()).toContain('Hay datos para corregir.'));
+      expect(text()).not.toContain('No encontramos lo que buscás.');
+      expect(text()).not.toContain('no está recibiendo pedidos');
+      expect(has('Revisar pedido')).toBe(true);
+    },
+  );
+
   it('starts from what was asked when it is changed', async () => {
     const { box, write, press, asked, router, stable } = await openCatalog('/purchases/128/edit');
     expect(box('Cantidad de Alfajor triple').value).toBe('24');

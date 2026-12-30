@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { apiErrorOf, doesNotExist, mayBeDone } from '../core/api-error.model';
+import { apiErrorOf, doesNotExist, isGone, mayBeDone } from '../core/api-error.model';
 import { Basket, Problem } from '../core/basket';
 import { Company, companyType } from '../core/company';
 import { errorMessage, retryMessage } from '../core/error-messages';
@@ -114,7 +114,8 @@ export class MakePurchase {
   protected readonly list = shownPage(this.catalog, () => !!this.q() || this.page() > 1);
   /** It can be suspended while its catalog is open: then only the next search finds out. */
   private readonly noSupplier = computed(
-    () => doesNotExist(this.company.error()) || doesNotExist(this.catalog.error()),
+    // Only a 404 for the catalog: its 400 is a refused search.
+    () => doesNotExist(this.company.error()) || isGone(this.catalog.error()),
   );
   /** Suspended: the purchase is still there, but its supplier cannot be found. */
   protected readonly supplierGone = computed(() => !!this.changing() && this.noSupplier());
@@ -262,10 +263,16 @@ export class MakePurchase {
   }
 
   private async explain(error: unknown): Promise<void> {
-    const { code, data } = apiErrorOf(error) ?? {};
+    const { code, data, errors } = apiErrorOf(error) ?? {};
     const refused = (data ?? {}) as Refused;
     if (this.changing() && (code === 'VERSION_CONFLICT' || code === 'INVALID_STATUS')) {
       await this.lookAgain(errorMessage(error));
+    } else if (
+      !this.changing() &&
+      (code === 'NOT_FOUND' || errors?.some(({ field }) => field === 'supplierId'))
+    ) {
+      // Suspended, or it stopped selling to other companies.
+      this.complain({ text: 'Esta empresa ya no está recibiendo pedidos.' });
     } else if (code === 'PRICE_CHANGED' && refused.prices?.length) {
       this.catalog.reload();
       this.complain({ text: this.takePrices(refused.prices) });
