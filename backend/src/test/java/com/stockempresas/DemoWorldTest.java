@@ -62,6 +62,24 @@ class DemoWorldTest extends AbstractMigrationTest {
 	}
 
 	@Test
+	void hasEveryKindOfMovementAndTheStockIsTheirSum() {
+		assertThat(jdbc.queryForList("SELECT DISTINCT type FROM stock_movement", String.class))
+				.containsExactlyInAnyOrder("INITIAL_STOCK", "INBOUND", "OUTBOUND", "CORRECTION",
+						"SHIPMENT_DISPATCHED", "SHIPMENT_RECEIVED", "SHIPMENT_RETURNED");
+		assertThat(jdbc.queryForList("""
+				SELECT c.name || ' ' || p.code FROM product p JOIN company c ON c.id = p.company_id
+				LEFT JOIN stock_movement m ON m.product_id = p.id
+				GROUP BY c.name, p.id HAVING p.stock <> coalesce(sum(m.quantity), 0)
+				""", String.class)).isEmpty();
+		// Each movement says what was left after it, read by date and also by id, as the history of a product does.
+		for (String order : new String[] { "created_at, id", "id" }) {
+			assertThat(jdbc.queryForList("SELECT product_id FROM (SELECT product_id, resulting_stock, "
+					+ "sum(quantity) OVER (PARTITION BY product_id ORDER BY " + order + ") AS running "
+					+ "FROM stock_movement) m WHERE resulting_stock <> running", Long.class)).as(order).isEmpty();
+		}
+	}
+
+	@Test
 	void whatIsReservedIsWhatTheOpenPurchasesKeep() {
 		assertThat(jdbc.queryForList("""
 				SELECT p.code FROM product p LEFT JOIN (
@@ -71,6 +89,93 @@ class DemoWorldTest extends AbstractMigrationTest {
 				WHERE p.reserved <> coalesce(r.units, 0)
 				""", String.class)).isEmpty();
 		assertThat(count("product WHERE reserved > 0")).isPositive();
+	}
+
+	@Test
+	void hasAtLeastTwoPurchasesInEveryStatusAndOneIsOfTheSuspendedCompany() {
+		assertThat(jdbc.queryForList("SELECT status FROM purchase GROUP BY status HAVING count(*) >= 2", String.class))
+				.containsExactlyInAnyOrder("SENT", "ADJUSTED", "ACCEPTED", "ON_HOLD", "DISPATCHED", "REJECTED",
+						"CANCELLED");
+		assertThat(jdbc.queryForList("""
+				SELECT p.status FROM purchase p JOIN company c ON c.id = p.buyer_id WHERE c.suspended_at IS NOT NULL
+				""", String.class)).containsExactly("ACCEPTED");
+		assertThat(count("purchase o WHERE o.version <> (SELECT count(*) - 1 FROM purchase_event e "
+				+ "WHERE e.purchase_id = o.id)")).isZero();
+	}
+
+	// CANCELLED is not here: no action of the application leads to it.
+	@Test
+	void hasAtLeastTwoShipmentsInEveryCase() {
+		assertThat(jdbc.queryForList("""
+				SELECT what FROM (
+					SELECT CASE
+						WHEN s.status = 'IN_TRANSIT' AND EXISTS (SELECT 1 FROM shipment_event e
+							WHERE e.shipment_id = s.id AND e.type = 'DIFFERENCE_REJECTED') THEN 'difference refused'
+						WHEN s.status = 'RECEIVED' AND EXISTS (SELECT 1 FROM shipment_event e
+							WHERE e.shipment_id = s.id AND e.type = 'DIFFERENCE_ACCEPTED') THEN 'difference accepted'
+						ELSE s.status END AS what FROM shipment s) x
+				GROUP BY what HAVING count(*) >= 2
+				""", String.class))
+				.containsExactlyInAnyOrder("IN_TRANSIT", "RECEIVED", "WITH_DIFFERENCES", "REJECTED",
+						"difference accepted", "difference refused");
+		assertThat(count("shipment WHERE purchase_id IS NOT NULL")).isGreaterThanOrEqualTo(2);
+		assertThat(count("shipment WHERE purchase_id IS NULL")).isGreaterThanOrEqualTo(2);
+		assertThat(count("shipment s WHERE s.version <> (SELECT count(*) - 1 FROM shipment_event e "
+				+ "WHERE e.shipment_id = s.id)")).isZero();
+		// A purchase is dispatched exactly when it has its shipment.
+		assertThat(count("purchase o WHERE (o.status = 'DISPATCHED') <> EXISTS "
+				+ "(SELECT 1 FROM shipment s WHERE s.purchase_id = o.id)")).isZero();
+	}
+
+	// Each row: who acted, and the companies that could be acting.
+	@Test
+	void everyPersonActsInTheirCompanyAndWithARoleThatAllowsIt() {
+		assertThat(jdbc.queryForList("""
+				SELECT e.type FROM purchase_event e JOIN purchase o ON o.id = e.purchase_id
+				JOIN app_user u ON u.id = e.user_id
+				WHERE u.company_id <> CASE
+					WHEN e.type IN ('SENT', 'MODIFIED', 'ADJUSTMENT_CONFIRMED') THEN o.buyer_id
+					WHEN e.type = 'CANCELLED' AND u.company_id = o.buyer_id THEN o.buyer_id
+					ELSE o.supplier_id END
+				""", String.class)).isEmpty();
+		assertThat(jdbc.queryForList("""
+				SELECT e.type FROM shipment_event e JOIN shipment s ON s.id = e.shipment_id
+				JOIN app_user u ON u.id = e.user_id
+				WHERE u.company_id <> CASE WHEN e.type IN ('DISPATCHED', 'DIFFERENCE_ACCEPTED', 'DIFFERENCE_REJECTED')
+					THEN s.origin_id ELSE s.destination_id END
+				""", String.class)).isEmpty();
+		assertThat(jdbc.queryForList("""
+				SELECT m.type FROM stock_movement m JOIN app_user u ON u.id = m.user_id
+				LEFT JOIN shipment s ON s.id = m.shipment_id
+				WHERE u.company_id NOT IN (m.company_id, coalesce(s.origin_id, m.company_id),
+					coalesce(s.destination_id, m.company_id))
+				OR m.type = 'CORRECTION' AND u.role = 'OPERATOR'
+				""", String.class)).isEmpty();
+		assertThat(count("catalog_change c JOIN app_user u ON u.id = c.user_id WHERE u.company_id <> c.company_id"))
+				.isZero();
+		assertThat(count("app_user WHERE role = 'PLATFORM_ADMIN'")).isZero();
+	}
+
+	@Test
+	void theDatesGoInOrderAndNoneIsInTheFuture() {
+		for (String table : new String[] { "company", "app_user", "product", "stock_movement", "catalog_change",
+				"purchase", "purchase_event", "shipment", "shipment_event", "network" }) {
+			assertThat(count(table + " WHERE created_at > now()")).as(table).isZero();
+		}
+		assertThat(count("purchase o JOIN purchase_event e ON e.purchase_id = o.id WHERE e.created_at < o.created_at"))
+				.isZero();
+		assertThat(count("shipment s JOIN shipment_event e ON e.shipment_id = s.id WHERE e.created_at < s.created_at"))
+				.isZero();
+		for (String kind : new String[] { "purchase", "shipment" }) {
+			assertThat(jdbc.queryForList("SELECT " + kind + "_id FROM (SELECT " + kind + "_id, created_at, "
+					+ "lag(created_at) OVER (PARTITION BY " + kind + "_id ORDER BY id) AS previous FROM " + kind
+					+ "_event) e WHERE created_at < previous", Long.class)).as(kind).isEmpty();
+		}
+		assertThat(count("shipment s JOIN purchase o ON o.id = s.purchase_id JOIN purchase_event e "
+				+ "ON e.purchase_id = o.id AND e.type <> 'DISPATCHED' WHERE e.created_at >= s.created_at")).isZero();
+		// Something for "the last 7 days", and nothing older than two months.
+		assertThat(count("stock_movement WHERE created_at > now() - interval '7 days'")).isPositive();
+		assertThat(count("stock_movement WHERE created_at < now() - interval '60 days'")).isZero();
 	}
 
 	@Test

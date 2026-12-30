@@ -151,6 +151,7 @@ class DemoDataTest extends AbstractMigrationTest {
 					JOIN shipment_line l ON l.shipment_id = s.id JOIN product p ON p.id = l.origin_product_id
 					JOIN shipment_event e ON e.shipment_id = s.id JOIN app_user u ON u.id = e.user_id
 					JOIN stock_movement m ON m.shipment_id = s.id AND m.product_id = p.id
+					WHERE s.request_key = '00000000-0000-4000-8000-000000000001'
 					""", String.class))
 					.containsExactly("Distribuidora del Centro|Kiosco La Esquina|IN_TRANSIT|0|Agua mineral 500 ml|2000000000015"
 							+ "|850.00|10|A-100|DISPATCHED|Carla Muestra|SHIPMENT_DISPATCHED|-10");
@@ -160,7 +161,7 @@ class DemoDataTest extends AbstractMigrationTest {
 		void runningTheShipmentsScriptAgainLeavesTheSameRows() {
 			var tables = List.of("shipment", "shipment_line", "shipment_event", "stock_movement", "product");
 			var before = tables.stream().map(table -> demoJdbc.queryForList("SELECT * FROM " + table + " ORDER BY id")).toList();
-			assertThat(before.getFirst()).hasSize(1);
+			assertThat(before.getFirst()).hasSizeGreaterThan(12);
 
 			runShipments();
 
