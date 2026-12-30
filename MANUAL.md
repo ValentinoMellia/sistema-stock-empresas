@@ -155,3 +155,87 @@ Ejemplo: mandaron 10 aguas y llegaron 8.
 ![Envío recibido después de que Carla aceptó la diferencia](docs/manual/19-diferencia-aceptada.png)
 
 Si las 2 unidades en realidad se perdieron, un supervisor lo corrige después en **Stock**.
+
+## 5. Productos, precios y catálogo
+
+### Cargar un producto
+
+1. Entrar en **Stock**. Se puede buscar, filtrar y ordenar la lista.
+
+![Lista de productos con precio, stock, reservado y disponible](docs/manual/20-stock.png)
+
+**Disponible** es el stock menos lo reservado para pedidos aceptados.
+
+2. Elegir **Agregar producto** y completar el código propio, el nombre, el código de barras y, si se quiere, el stock inicial y el precio.
+
+![Formulario de un producto nuevo completo](docs/manual/21-producto-nuevo.png)
+
+3. Elegir **Guardar producto**. Para ver o cambiar el producto, tocar su nombre en la lista.
+
+![Ficha del producto, con sus movimientos de stock](docs/manual/22-producto.png)
+
+En la ficha, **Registrar entrada** suma mercadería que llegó por fuera del sistema y **Registrar salida** descuenta una venta. **Corregir stock** solo lo ve un supervisor o un administrador.
+
+### Poner precio y publicar
+
+Un producto se ofrece a otras empresas solo si tiene precio y está publicado.
+
+1. En la ficha, elegir **Publicar**. Si no tiene precio, se pide primero.
+2. Escribir el precio y elegir **Guardar precio**.
+
+![Ventana para poner el precio de un producto](docs/manual/23-poner-precio.png)
+
+3. Elegir **Publicar** y confirmar.
+
+![Ventana que pide confirmar la publicación del producto](docs/manual/24-publicar.png)
+
+El producto aparece en el catálogo. Las otras empresas ven el precio, pero no el stock.
+
+![Producto publicado, con el aviso de que ya está en el catálogo](docs/manual/25-producto-publicado.png)
+
+Para sacarlo del catálogo, elegir **Dejar de ofrecer**.
+
+## 6. Cambiar, pausar o cancelar un pedido
+
+### Modificar (quien compra)
+
+Mientras nadie respondió, Pedro puede entrar al pedido y elegir **Modificar pedido**.
+
+![Pedido mandado, con los botones Cancelar pedido y Modificar pedido](docs/manual/26-pedido-mandado-acciones.png)
+
+Cambia las cantidades, elige **Revisar pedido** y lo manda de nuevo.
+
+![Catálogo con las cantidades del pedido ya escritas, para cambiarlas](docs/manual/27-modificar.png)
+
+### Aceptar con menos (quien vende)
+
+1. Al responder, Carla escribe cuántas puede mandar de cada producto y elige **Aceptar con menos**.
+
+![Respuesta a un pedido con una cantidad menor que la pedida](docs/manual/28-aceptar-con-menos.png)
+
+2. El pedido queda **esperando que confirmen**.
+
+![Cambio mandado, con lo pedido y lo que se va a mandar](docs/manual/29-cambio-mandado.png)
+
+3. Pedro entra al pedido, mira las cantidades nuevas y elige **Confirmar el cambio**, o lo cancela.
+
+![Pedro ve que le mandan menos y puede confirmar el cambio](docs/manual/30-confirmar-cambio.png)
+
+### Pausar (quien vende)
+
+Carla puede elegir **Pausar pedido** y, si quiere, escribir el motivo. La reserva se libera.
+
+![Ventana para pausar un pedido, con el motivo escrito](docs/manual/31-pausar.png)
+
+Pedro ve el motivo, elige **Corregir y mandar**, revisa y lo manda de nuevo. Carla tiene que volver a aceptarlo.
+
+![Pedido en espera, con el motivo y el botón Corregir y mandar](docs/manual/32-pedido-pausado.png)
+
+### Cancelar
+
+Cualquiera de las dos empresas puede cancelar mientras el pedido no haya salido: **Cancelar pedido**, escribir el motivo y confirmar.
+
+![Ventana para cancelar un pedido, con el motivo escrito](docs/manual/33-cancelar.png)
+
+![Pedido cancelado](docs/manual/34-pedido-cancelado.png)
+
