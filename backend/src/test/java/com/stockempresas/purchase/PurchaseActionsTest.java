@@ -20,7 +20,7 @@ class PurchaseActionsTest extends AbstractAnswerTest {
 		String reason = "{\"version\":0,\"reason\":\"" + REASON + "\"}";
 		var bodies = Map.of("accept", version(0), "reject", reason, "adjust",
 				"{\"version\":0,\"lines\":[{\"productId\":" + soda + ",\"quantity\":1}]}", "confirm-adjustment", version(0),
-				"cancel", reason, "dispatch", version(0));
+				"cancel", reason, "dispatch", version(0), "hold", version(0));
 
 		for (Browser person : List.of(browser, pedro)) {
 			for (var action : bodies.entrySet()) {

@@ -95,6 +95,13 @@ class PurchaseController {
 		return queries.find(user, id);
 	}
 
+	@PostMapping("/{id}/hold")
+	PurchaseDetail hold(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody HoldRequest request) {
+		service.hold(user, id, request);
+		return queries.find(user, id);
+	}
+
 	/**
 	 * Answers with the shipment, as a dispatch without a purchase. The version is not part of the key: a purchase
 	 * leaves only once, whatever the screen was showing.

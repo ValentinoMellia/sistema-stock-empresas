@@ -161,6 +161,20 @@ class PurchaseService {
 	}
 
 	/**
+	 * The supplier stops what it accepted, for the buyer to correct it. The units are given back with what was accepted,
+	 * so that is forgotten only after: the purchase has to be accepted again.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void hold(SignedInUser user, Long id, HoldRequest request) {
+		var purchase = lockFor(PurchaseAction.HOLD, user, id, request.version());
+		move(user, purchase, purchase.status().state().afterHold());
+		lines.findByPurchaseIdOrderById(purchase.id()).forEach(PurchaseLine::forgetAnswer);
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.PUT_ON_HOLD, user.id(), request.reason(),
+				clock.instant()));
+	}
+
+	/**
 	 * The supplier sends what it accepted, without loading anything again: the shipment, the stock and the purchase
 	 * change together. The key goes before the version, because the first time changed it: repeating the request would
 	 * look like a conflict. Who cannot send does not get to the key.
