@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +17,7 @@ import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
+import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
 import com.stockempresas.mail.Mailer;
 
@@ -82,6 +84,16 @@ abstract class AbstractRegistrationTest extends AbstractAccountTest {
 
 	static String confirmation(String email, String code, String password) {
 		return "{\"email\":\"%s\",\"code\":\"%s\",\"password\":\"%s\"}".formatted(email, code, password);
+	}
+
+	/** Signs in first, so the suspension is the only thing that waits for the locks of a test. */
+	Supplier<Answer> suspensionOf(String cuit) {
+		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
+		var sol = new Browser(port);
+		assertThat(sol.signIn("sol@prueba.example", PASSWORD).status()).isEqualTo(200);
+		Long company = jdbc.queryForObject("SELECT id FROM company WHERE cuit = ?", Long.class, cuit);
+		return () -> sol.send("POST", "/api/v1/platform/companies/" + company + "/suspend",
+				"{\"reason\":\"Falta de pago\"}");
 	}
 
 	/** What the registrations stored, without the company that every test starts with. */
