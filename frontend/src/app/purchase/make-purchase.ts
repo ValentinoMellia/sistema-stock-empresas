@@ -14,7 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import { apiErrorOf, doesNotExist, isGone, mayBeDone } from '../core/api-error.model';
 import { Basket, Problem, totalOf } from '../core/basket';
 import { Company, companyType } from '../core/company';
-import { errorMessage, retryMessage } from '../core/error-messages';
+import { GENERAL_MESSAGE, errorMessage, retryMessage } from '../core/error-messages';
 import { moneyText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { MOST_STOCK } from '../product/quantity';
@@ -305,50 +305,71 @@ export class MakePurchase {
   }
 
   private async explain(error: unknown): Promise<void> {
-    const { code, data, errors } = apiErrorOf(error) ?? {};
-    const refused = (data ?? {}) as Refused;
-    // Only about what was doubted: another purchase being refused says nothing about it.
-    const settles = !this.doubted() || this.sent === this.doubted();
-    if (settles && NOT_SENT.includes(code ?? '')) {
-      this.doubted.set(null);
-    }
+    const code = apiErrorOf(error)?.code;
     if (this.changing() && (code === 'VERSION_CONFLICT' || code === 'INVALID_STATUS')) {
       await this.lookAgain(errorMessage(error));
-    } else if (
+    } else if (!mayBeDone(error)) {
+      const refusal = this.refusalOf(error);
+      this.complain(this.changing() ? refusal : this.withDoubt(code, refusal));
+    } else if (this.changing()) {
+      this.uncertain = true;
+      this.complain({ text: 'No sabemos si se guardó el cambio. Mandalo de nuevo: no se repite.' });
+    } else {
+      // The first one to be lost stays: another one does not take its place.
+      this.doubted.update((doubted) => doubted ?? this.sent);
+      this.complain({ text: this.doubt() });
+    }
+  }
+
+  /** Why the server did not take it, with what the screen has to do about it. */
+  private refusalOf(error: unknown): Problem<CatalogProduct> {
+    const { code, data, errors } = apiErrorOf(error) ?? {};
+    const refused = (data ?? {}) as Refused;
+    if (
       !this.changing() &&
       (code === 'NOT_FOUND' || errors?.some(({ field }) => field === 'supplierId'))
     ) {
       // Suspended, or it stopped selling to other companies.
-      this.complain({ text: 'Esta empresa ya no está recibiendo pedidos.' });
-    } else if (code === 'PRICE_CHANGED' && refused.prices?.length) {
+      return { text: 'Esta empresa ya no está recibiendo pedidos.' };
+    }
+    if (code === 'PRICE_CHANGED' && refused.prices?.length) {
       this.catalog.reload();
-      this.complain({ text: this.takePrices(refused.prices) });
-    } else if (code === 'PRODUCT_UNAVAILABLE') {
+      return { text: this.takePrices(refused.prices) };
+    }
+    if (code === 'PRODUCT_UNAVAILABLE') {
       this.catalog.reload();
       const product = this.basket
         .lines()
         .map((line) => line.product)
         .find(({ id }) => refused.productIds?.includes(id));
-      this.complain(
-        product
-          ? { text: `«${product.name}» ya no está a la venta.`, product }
-          : { text: errorMessage(error) },
-      );
-    } else if (mayBeDone(error) || this.doubted()) {
-      // Whatever the retry got, the first one may have left: changing it now would send another.
-      if (this.changing()) {
-        this.uncertain = true;
-      } else if (mayBeDone(error)) {
-        this.doubted.set(this.sent);
+      if (product) {
+        return { text: `«${product.name}» ya no está a la venta.`, product };
       }
-      this.complain({
-        text: this.changing()
-          ? 'No sabemos si se guardó el cambio. Mandalo de nuevo: no se repite.'
-          : 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.',
-      });
-    } else {
-      this.complain({ text: retryMessage(error, this.uncertain) });
     }
+    return { text: retryMessage(error, this.uncertain) };
+  }
+
+  /** While a new purchase may have been saved, every refusal has to say so. */
+  private withDoubt(
+    code: string | undefined,
+    refusal: Problem<CatalogProduct>,
+  ): Problem<CatalogProduct> {
+    if (!this.doubted()) {
+      return refusal;
+    }
+    const same = this.sent === this.doubted();
+    if (same && NOT_SENT.includes(code ?? '')) {
+      this.doubted.set(null);
+      return refusal;
+    }
+    const nothingToAdd = same || code === 'BUSY' || refusal.text === GENERAL_MESSAGE;
+    return { ...refusal, text: nothingToAdd ? this.doubt() : `${this.doubt()} ${refusal.text}` };
+  }
+
+  private doubt(): string {
+    return this.sent === this.doubted()
+      ? 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.'
+      : 'Puede que el pedido anterior haya salido. Fijate en Pedidos antes de mandar este.';
   }
 
   /** What was written stays, unless the purchase can no longer be changed. */

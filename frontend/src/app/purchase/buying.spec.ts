@@ -561,6 +561,55 @@ describe('Making a purchase', () => {
     expect((await sendAgain(screen)).body).toEqual(screen.first.request.body);
   });
 
+  const EARLIER =
+    'Puede que el pedido anterior haya salido. Fijate en Pedidos antes de mandar este.';
+
+  /** After a lost answer, asks for something else. */
+  async function sendAnother() {
+    const screen = await loseTheAnswer();
+    screen.press('Seguir eligiendo');
+    await screen.stable();
+    screen.write('Cantidad de Gaseosa cola', '20');
+    screen.press('Revisar pedido');
+    await screen.stable();
+    screen.press('Mandar pedido');
+    const another = await screen.asked('/api/v1/purchases', 'POST');
+    const alert = () => screen.element().querySelector('[role=alert]')?.textContent?.trim();
+    return { ...screen, another, alert };
+  }
+
+  it.each(['BUSY', 'SOMETHING_NEW'])(
+    'warns about the first one when another gets %s',
+    async (code) => {
+      const { another, alert } = await sendAnother();
+      another.flush({ code }, CONFLICT);
+
+      await vi.waitFor(() => expect(alert()).toBe(EARLIER));
+    },
+  );
+
+  it('warns about the first one, also when the answer to another is lost', async () => {
+    const { another, alert, press, asked, stable } = await sendAnother();
+    another.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(alert()).toBe(EARLIER));
+    await stable();
+
+    press('Mandar pedido');
+    (await asked('/api/v1/purchases', 'POST')).flush({ code: 'BUSY' }, CONFLICT);
+    await stable();
+    await vi.waitFor(() => expect(alert()).toBe(EARLIER));
+  });
+
+  it('warns about the first one and says why another was refused', async () => {
+    const { another, alert, asked } = await sendAnother();
+    another.flush({ code: 'PRODUCT_UNAVAILABLE', data: { productIds: [8] } }, CONFLICT);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SODA]));
+
+    await vi.waitFor(() =>
+      expect(alert()).toContain(`${EARLIER} «Alfajor triple» ya no está a la venta.`),
+    );
+  });
+
   const GONE = 'Esta empresa ya no está recibiendo pedidos.';
 
   it.each([
