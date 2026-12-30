@@ -8,6 +8,8 @@ WITH demo AS (
   FROM company AS origin
   JOIN company AS destination ON destination.cuit = '30710000022'
   JOIN app_user ON app_user.company_id = origin.id AND app_user.email = 'operador@distribuidora.example'
+  -- Only to the kiosk of the demo, not to a person who registered its CUIT.
+  JOIN app_user AS receiver ON receiver.company_id = destination.id AND receiver.email = 'admin@kiosco.example'
   JOIN product ON product.company_id = origin.id AND product.code = 'A-100'
   WHERE origin.cuit = '30710000014' AND product.stock - product.reserved >= 10
 ), created AS (

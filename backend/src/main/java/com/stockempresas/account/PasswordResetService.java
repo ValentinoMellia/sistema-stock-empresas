@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stockempresas.account.VerificationCodes.Purpose;
+import com.stockempresas.mail.Mailer;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 
@@ -33,18 +34,22 @@ class PasswordResetService {
 
 	private final CodeChannel channel;
 
+	private final Mailer mailer;
+
 	private final TaskExecutor background;
 
 	private final Clock clock;
 
 	PasswordResetService(AppUserRepository users, PasswordEncoder passwords, TransactionTemplate transaction,
-			VerificationCodes codes, MailRequestLimit limit, CodeChannel channel, TaskExecutor background, Clock clock) {
+			VerificationCodes codes, MailRequestLimit limit, CodeChannel channel, Mailer mailer,
+			TaskExecutor background, Clock clock) {
 		this.users = users;
 		this.passwords = passwords;
 		this.transaction = transaction;
 		this.codes = codes;
 		this.limit = limit;
 		this.channel = channel;
+		this.mailer = mailer;
 		this.background = background;
 		this.clock = clock;
 	}
@@ -56,32 +61,48 @@ class PasswordResetService {
 	 */
 	void request(String email) {
 		limit.take("password-reset:" + email);
-		try {
-			background.execute(() -> sendCode(email));
-		}
-		catch (TaskRejectedException ex) {
-			logNotSent(ex);
-		}
+		inBackground("mail", () -> sendCode(email));
 	}
 
 	private void sendCode(String email) {
-		try {
-			Optional<AppUser> account = users.findWithCompanyByEmail(email).filter(AppUser::canResetPassword);
-			if (account.isEmpty()) {
-				log.info("Password reset: no mail, nobody can use it");
-				return;
-			}
-			channel.send(email, Purpose.RESET_PASSWORD, codes.create(Purpose.RESET_PASSWORD, account.get().id()));
-			log.info("Password reset: code sent. userId={}", account.get().id());
+		Optional<AppUser> account = users.findWithCompanyByEmail(email).filter(AppUser::canResetPassword);
+		if (account.isEmpty()) {
+			log.info("Password reset: no mail, nobody can use it");
+			return;
 		}
-		catch (RuntimeException ex) {
-			logNotSent(ex);
+		channel.send(email, Purpose.RESET_PASSWORD, codes.create(Purpose.RESET_PASSWORD, account.get().id()));
+		log.info("Password reset: code sent. userId={}", account.get().id());
+	}
+
+	/** Fixed text, without the code or the password. */
+	private void sendNotice(String email) {
+		mailer.send(email, "Cambió la contraseña de tu cuenta", """
+				La contraseña de tu cuenta cambió y se cerraron las sesiones que estaban abiertas.
+				Si fuiste vos, no hace falta que hagas nada. Si no, elegí otra con «Olvidé mi contraseña», en la \
+				pantalla para ingresar, y cambiá también la de tu mail.
+				""");
+	}
+
+	/** Whatever happens to the mail, also with the queue full, the answer is the same and only the log tells. */
+	private void inBackground(String what, Runnable sending) {
+		try {
+			background.execute(() -> {
+				try {
+					sending.run();
+				}
+				catch (RuntimeException ex) {
+					logNotSent(what, ex);
+				}
+			});
+		}
+		catch (TaskRejectedException ex) {
+			logNotSent(what, ex);
 		}
 	}
 
 	/** Only the class: the message could carry the email. */
-	private static void logNotSent(RuntimeException ex) {
-		log.warn("Password reset: the mail was not sent. failure={}", ex.getClass().getSimpleName());
+	private static void logNotSent(String what, RuntimeException ex) {
+		log.warn("Password reset: the {} was not sent. failure={}", what, ex.getClass().getSimpleName());
 	}
 
 	/**
@@ -98,7 +119,11 @@ class PasswordResetService {
 			log.info("Password reset refused");
 			throw new BusinessException(ErrorCode.INVALID_CODE);
 		}
+		// Whoever knew the old password may have used up the codes of the owner.
+		limit.forget(MailRequestLimit.signInOf(userId.get()));
 		log.info("Password changed. userId={}", userId.get());
+		// After the commit, so it never tells about a change that did not happen.
+		inBackground("notice", () -> sendNotice(request.email()));
 	}
 
 	/** False if the person was deactivated, or their company suspended, meanwhile. */

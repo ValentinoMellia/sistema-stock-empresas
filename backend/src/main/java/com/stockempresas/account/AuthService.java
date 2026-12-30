@@ -135,7 +135,7 @@ class AuthService {
 	 * reached only with the right password. The mail goes outside of a transaction.
 	 */
 	private PendingSignIn sendCode(Long userId, String email, Instant passwordChangedAt) {
-		limit.take("sign-in:" + userId);
+		limit.take(MailRequestLimit.signInOf(userId));
 		channel.send(email, Purpose.SIGN_IN, codes.create(Purpose.SIGN_IN, userId));
 		return new PendingSignIn(userId, clock.instant().plus(VerificationCodes.LIFETIME), passwordChangedAt);
 	}
