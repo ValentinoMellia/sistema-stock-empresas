@@ -38,4 +38,10 @@ class ArchitectureTest {
 	static final ArchRule noModuleDependsOnTheActivity = noClasses().that().resideOutsideOfPackage("com.stockempresas.activity..")
 		.should().dependOnClassesThat().resideInAPackage("com.stockempresas.activity..");
 
+	/** A purchase needs its companies, so "account" asks through SellingGuard and never knows who answers. */
+	@ArchTest
+	static final ArchRule accountDoesNotKnowThePurchases = noClasses().that()
+		.resideInAPackage("com.stockempresas.account..")
+		.should().dependOnClassesThat().resideInAPackage("com.stockempresas.purchase..");
+
 }

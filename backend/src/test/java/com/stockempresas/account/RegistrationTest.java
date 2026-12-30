@@ -112,6 +112,48 @@ class RegistrationTest extends AbstractRegistrationTest {
 		assertThat(lastMailTo(PEDRO)).startsWith(status == 202 ? "Ya tenés una cuenta" : "Tu código de verificación");
 	}
 
+	// The registration read the company before the suspension was saved. Without waiting for it, it would replace it.
+	@ParameterizedTest
+	@CsvSource({ "30111111118, 409", "30222222229, 202" })
+	void keepsTheSuspensionThatARegistrationFoundInProgress(String cuit, int status) {
+		register(CUIT, PEDRO, PASSWORD);
+		var suspension = suspensionOf(CUIT);
+		aMinutePasses();
+
+		var answers = overlapping("LOCK TABLE company IN SHARE MODE", suspension, () -> {
+			waitUntilBlocked(1);
+			return register(cuit, PEDRO, "second-password");
+		});
+
+		assertThat(answers).extracting(Answer::status).containsExactly(200, status);
+		assertThat(registered()).hasSize(1).first().asString().contains(CUIT);
+		assertThat(suspensions()).containsExactly(CUIT + "|Falta de pago");
+	}
+
+	// The other order: the company that was going to be suspended is no longer there.
+	@Test
+	void doesNotSuspendACompanyThatWasReplacedMeanwhile() {
+		register(CUIT, PEDRO, PASSWORD);
+		var suspension = suspensionOf(CUIT);
+		aMinutePasses();
+
+		var answers = overlapping("LOCK TABLE company IN SHARE MODE", () -> register(CUIT, PEDRO, "second-password"),
+				() -> {
+					waitUntilBlocked(1);
+					return suspension.get();
+				});
+
+		assertThat(answers.getFirst().status()).isEqualTo(202);
+		assertThat(answers.getLast().error()).isEqualTo("404 NOT_FOUND");
+		assertThat(registered()).hasSize(1).first().asString().contains(CUIT);
+		assertThat(suspensions()).isEmpty();
+	}
+
+	private List<String> suspensions() {
+		return jdbc.queryForList("SELECT concat_ws('|', cuit, suspension_reason) FROM company "
+				+ "WHERE suspended_at IS NOT NULL", String.class);
+	}
+
 	// If the email were looked at first, a used one would answer 202 and a new one 409.
 	@ParameterizedTest
 	@ValueSource(strings = { EMAIL, PEDRO, "waiting@prueba.example" })

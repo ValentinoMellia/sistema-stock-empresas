@@ -36,6 +36,11 @@ services:
       MAIL_FROM: ${MAIL_FROM:-no-reply@stockempresas.example}
       MAIL_STARTTLS: ${MAIL_STARTTLS-false}
       WEB_URL: ${WEB_URL:-http://localhost:8081}
+      # Public demo account that administers the platform, as the other ones of the demo. It is created only once:
+      # to use another password, set it before the first start. Empty, no account is created. With another email
+      # this password does not work, so set both: PlatformAdminSetup knows the two values, and they change together.
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL-admin@plataforma.example}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD-demo-password-2026}
       # This is the environment to try the application, so the documentation of the API is on:
       # http://localhost:8080/swagger-ui.html
       API_DOCS: ${API_DOCS:-true}

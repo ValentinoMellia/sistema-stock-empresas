@@ -162,6 +162,7 @@ class RegistrationService {
 		users.waitForOtherRegistrationsOf(person.email());
 		Instant now = clock.instant();
 		List<AppUser> found = users.findByEmailOrCuitForUpdate(person.email(), company.cuit());
+		companies.findUnconfirmedForUpdate(found);
 		Optional<AppUser> sameEmail = found.stream().filter(user -> user.email().equals(person.email())).findFirst();
 		Optional<AppUser> replaceable = sameEmail.filter(AppUser::waitsForConfirmation);
 
@@ -189,7 +190,7 @@ class RegistrationService {
 
 	/**
 	 * With their companies: whoever has not confirmed is always alone there, because inviting others asks for
-	 * signing in. Needs the transaction of whoever calls, with the people already locked.
+	 * signing in. Needs the transaction of whoever calls, with the people and their companies already locked.
 	 */
 	void delete(List<AppUser> unconfirmed) {
 		unconfirmed.forEach(users::delete);
