@@ -181,7 +181,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 			assertThat(key.path("required").asBoolean()).isTrue();
 			assertThat(key.at("/schema/format").asString()).isEqualTo("uuid");
 			assertThat(key.path("example").asString()).matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
-			assertThat(key.path("description").asString()).contains("misma respuesta",
+			assertThat(key.path("description").asString()).contains("lo ya creado",
 					"sin hacer la operación de nuevo", "KEY_REUSED", "422", "400");
 		});
 	}
