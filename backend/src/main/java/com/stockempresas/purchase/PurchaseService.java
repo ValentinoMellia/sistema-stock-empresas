@@ -109,7 +109,7 @@ class PurchaseService {
 	/** The supplier does not take the purchase, and says why. */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(timeout = MAX_SECONDS)
-	void reject(SignedInUser user, Long id, RejectRequest request) {
+	void reject(SignedInUser user, Long id, ReasonRequest request) {
 		var purchase = lockFor(PurchaseAction.REJECT, user, id, request.version());
 		move(user, purchase, purchase.status().state().afterReject());
 		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.REJECTED, user.id(), request.reason(),
@@ -140,18 +140,43 @@ class PurchaseService {
 	}
 
 	/**
+	 * One of the two companies calls the purchase off before it leaves, and says why. Neither of them has to sell to
+	 * others.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	void cancel(SignedInUser user, Long id, ReasonRequest request) {
+		var purchase = lockFor(PurchaseAction.CANCEL, user, id, request.version());
+		move(user, purchase, purchase.status().state().afterCancel());
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.CANCELLED, user.id(), request.reason(),
+				clock.instant()));
+	}
+
+	/**
 	 * The only place that changes the status, so what is reserved always follows it: the units are kept apart when
-	 * the purchase starts to need them, and only then. What was accepted must be in the lines already.
+	 * the purchase starts to need them and given back when it stops, only once each. What was accepted must be in the
+	 * lines already. A dispatch also leaves a status that reserves, but its units leave with it: it has to discount
+	 * them from the stock and from what is reserved, and not to release them here too.
 	 */
 	private void move(SignedInUser user, Purchase purchase, PurchaseStatus next) {
-		if (next.state().reserves() && !purchase.status().state().reserves()) {
-			stock.reserve(user, lines.findByPurchaseIdOrderById(purchase.id())
-				.stream()
-				.filter(line -> line.acceptedQuantity() > 0)
-				.map(line -> new DispatchItem(line.productId(), line.acceptedQuantity()))
-				.toList());
+		boolean reserved = purchase.status().state().reserves();
+		boolean reserves = next.state().reserves();
+		if (reserves && !reserved) {
+			stock.reserve(user, acceptedItems(purchase));
+		}
+		else if (reserved && !reserves) {
+			stock.release(purchase.supplierId(), acceptedItems(purchase));
 		}
 		purchase.moveTo(next);
+	}
+
+	/** A line where nothing was accepted has nothing reserved. */
+	private List<DispatchItem> acceptedItems(Purchase purchase) {
+		return lines.findByPurchaseIdOrderById(purchase.id())
+			.stream()
+			.filter(line -> line.acceptedQuantity() > 0)
+			.map(line -> new DispatchItem(line.productId(), line.acceptedQuantity()))
+			.toList();
 	}
 
 	/**
@@ -162,7 +187,7 @@ class PurchaseService {
 	private Purchase lockFor(PurchaseAction action, SignedInUser user, Long id, long seenVersion) {
 		var purchase = purchases.findVisibleForUpdate(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-		if (purchase.sideOf(user.companyId()) != action.side()) {
+		if (!action.isFor(purchase.sideOf(user.companyId()))) {
 			throw new BusinessException(ErrorCode.NOT_ALLOWED);
 		}
 		if (action.needsSelling()) {

@@ -40,7 +40,7 @@ class SendPurchaseTest extends AbstractPurchaseTest {
 		var events = list(body, "events");
 		assertThat(body).isEqualTo(map("id", body.get("id"), "side", "BOUGHT", "buyer", "Kiosco La Esquina", "supplier",
 				"Distribuidora de prueba", "supplierId", companyId.intValue(), "status", "SENT", "shipment", null, "total",
-				303500.0, "createdAt", clock.instant().toString(), "version", 0, "actions", List.of(), "lines", lines,
+				303500.0, "createdAt", clock.instant().toString(), "version", 0, "actions", List.of("cancel"), "lines", lines,
 				"events", events));
 		assertThat(lines).containsExactly(
 				map("id", lines.getFirst().get("id"), "productId", soda.intValue(), "name", "Gaseosa", "barcode",
@@ -152,7 +152,10 @@ class SendPurchaseTest extends AbstractPurchaseTest {
 		var second = send(KEY.toUpperCase(), body(companyId, line(chips, 5, "700"), line(soda, 10, "1500")));
 
 		assertThat(second.status()).isEqualTo(201);
-		assertThat(second.response().body()).isEqualTo(first.response().body());
+		// Nothing can be done with a suspended company.
+		assertThat(first.body()).containsEntry("actions", List.of("cancel"));
+		assertThat(second.response().body())
+			.isEqualTo(first.response().body().replace("\"actions\":[\"cancel\"]", "\"actions\":[]"));
 		assertThat(counts()).isEqualTo("1|2|1");
 	}
 

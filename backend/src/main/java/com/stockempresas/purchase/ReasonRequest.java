@@ -6,12 +6,12 @@ import jakarta.validation.constraints.Size;
 
 import com.stockempresas.shared.PlainText;
 
-/** Why the supplier does not take the purchase. The version is the one the screen showed. */
-record RejectRequest(
+/** For the answers that end the purchase and say why. The version is the one the screen showed. */
+record ReasonRequest(
 		@NotBlank(message = "Falta el motivo") @Size(max = 500, message = "Puede tener hasta 500 caracteres") @PlainText String reason,
 		@NotNull(message = "Falta la versión") Long version) {
 
-	RejectRequest {
+	ReasonRequest {
 		reason = reason == null ? null : reason.strip();
 	}
 

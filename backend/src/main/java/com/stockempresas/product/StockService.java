@@ -155,6 +155,23 @@ public class StockService {
 	}
 
 	/**
+	 * Gives back what reserve kept apart, for a purchase that will not leave: again without a movement, because the
+	 * stock is the same. The company that has the units is the one that sells, and the person may be of the one that
+	 * buys, so it comes apart. As dispatch, it never opens its own transaction.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void release(Long supplierId, List<DispatchItem> items) {
+		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
+		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), supplierId);
+		// The database does not let it happen. If it did, those units would stay reserved for nobody.
+		if (locked.size() < quantities.size()) {
+			throw new IllegalStateException("A product to release is missing");
+		}
+		locked.forEach(product -> product.release(quantities.get(product.id())));
+	}
+
+	/**
 	 * Puts what a shipment brought in the stock of its receiver, and returns the id of the product where each line
 	 * entered, by the id of the line. The receiver comes apart because the person may be of the company that sent.
 	 * As dispatch, it never opens its own transaction.

@@ -63,7 +63,7 @@ class PurchaseController {
 
 	@PostMapping("/{id}/reject")
 	PurchaseDetail reject(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
-			@Valid @RequestBody RejectRequest request) {
+			@Valid @RequestBody ReasonRequest request) {
 		service.reject(user, id, request);
 		return queries.find(user, id);
 	}
@@ -79,6 +79,13 @@ class PurchaseController {
 	PurchaseDetail confirmAdjustment(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Valid @RequestBody SeenVersionRequest request) {
 		service.confirmAdjustment(user, id, request);
+		return queries.find(user, id);
+	}
+
+	@PostMapping("/{id}/cancel")
+	PurchaseDetail cancel(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody ReasonRequest request) {
+		service.cancel(user, id, request);
 		return queries.find(user, id);
 	}
 

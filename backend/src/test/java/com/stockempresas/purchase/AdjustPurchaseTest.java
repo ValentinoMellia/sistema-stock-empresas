@@ -33,7 +33,7 @@ class AdjustPurchaseTest extends AbstractAnswerTest {
 			.containsEntry("status", "ADJUSTED")
 			.containsEntry("version", 1)
 			.containsEntry("total", 9000.0)
-			.containsEntry("actions", List.of());
+			.containsEntry("actions", List.of("cancel"));
 		assertThat(list(adjusted.body(), "lines"))
 			.extracting(line -> join(line.get("requestedQuantity"), line.get("acceptedQuantity"), line.get("available")))
 			.containsExactly("10|6|294", "5|0|50");
@@ -49,7 +49,7 @@ class AdjustPurchaseTest extends AbstractAnswerTest {
 			.containsEntry("status", "ACCEPTED")
 			.containsEntry("version", 2)
 			.containsEntry("total", 9000.0)
-			.containsEntry("actions", List.of());
+			.containsEntry("actions", List.of("cancel"));
 		assertProducts(ADJUSTED);
 		assertPurchase("ACCEPTED|2");
 		assertAccepted("6", "0");
@@ -153,7 +153,7 @@ class AdjustPurchaseTest extends AbstractAnswerTest {
 
 		jdbc.update("UPDATE company SET sells_to_companies = true WHERE id = ?", companyId);
 		assertThat(act(browser, purchase, "adjust", offer(0)).status()).isEqualTo(200);
-		assertThat(pedro.get(PURCHASES + "/" + purchase).body()).containsEntry("actions", List.of("confirm-adjustment"));
+		assertThat(pedro.get(PURCHASES + "/" + purchase).body()).containsEntry("actions", List.of("cancel", "confirm-adjustment"));
 		assertThat(confirm(pedro, 1).status()).isEqualTo(200);
 	}
 
