@@ -55,7 +55,9 @@ class RateLimitFilter extends OncePerRequestFilter {
 				codes(path, "/api/v1/invitations/check", limits),
 				codes(path, "/api/v1/invitations/accept", limits),
 				codes(path, "/api/v1/session/code", limits),
-				codes(path, "/api/v1/session/code/resend", limits)));
+				codes(path, "/api/v1/session/code/resend", limits),
+				codes(path, "/api/v1/password-resets", limits),
+				codes(path, "/api/v1/password-resets/confirmations", limits)));
 		if (apiDocs) {
 			// The specification is what costs: the files of the page are not counted, or opening it would
 			// use up the limit. It has the numbers of the sign in and its own count. Off, it is one more

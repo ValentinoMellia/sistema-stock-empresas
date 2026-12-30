@@ -136,7 +136,7 @@ class AuthService {
 	 */
 	private PendingSignIn sendCode(Long userId, String email, Instant passwordChangedAt) {
 		limit.take("sign-in:" + userId);
-		channel.send(email, codes.create(Purpose.SIGN_IN, userId));
+		channel.send(email, Purpose.SIGN_IN, codes.create(Purpose.SIGN_IN, userId));
 		return new PendingSignIn(userId, clock.instant().plus(VerificationCodes.LIFETIME), passwordChangedAt);
 	}
 

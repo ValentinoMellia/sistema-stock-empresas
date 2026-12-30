@@ -2,6 +2,7 @@ package com.stockempresas.account;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
 import jakarta.persistence.Entity;
@@ -96,6 +97,12 @@ class AppUser {
 		return passwordHash;
 	}
 
+	/** The date without the digits that PostgreSQL does not store: it is compared with what is read later. */
+	void changePassword(String newHash, Instant now) {
+		passwordHash = newHash;
+		passwordChangedAt = now.truncatedTo(ChronoUnit.MICROS);
+	}
+
 	/** Whether the password is still the one of whoever had this date. */
 	boolean samePasswordSince(Instant changedAt) {
 		return Objects.equals(passwordChangedAt, changedAt);
@@ -119,6 +126,10 @@ class AppUser {
 
 	boolean canKeepWorking() {
 		return active && !companySuspended();
+	}
+
+	boolean canResetPassword() {
+		return canKeepWorking() && emailConfirmed();
 	}
 
 	boolean emailConfirmed() {
