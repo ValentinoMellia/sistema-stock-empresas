@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,9 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 	/** AbstractAccountTest declares controllers to try permissions, and every context finds them. */
 	private static final String OF_THE_TESTS = " /test/";
+
+	/** Such as INVALID_STATUS or BUSY, as ErrorCode writes them. */
+	private static final Pattern ERROR_CODE = Pattern.compile("\\b(?:[A-Z]+(?:_[A-Z]+)+|BUSY)\\b");
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -100,6 +105,33 @@ class ApiSpecificationTest extends AbstractApiTest {
 		});
 	}
 
+	/** The codes of each operation are exactly these, so none is missing and none is promised in vain. */
+	@Test
+	void saysWhoCanUseEachOperationOfShipmentsAndItsBusinessErrors() {
+		var codes = new LinkedHashMap<String, Set<String>>();
+		codes.put("GET /api/v1/shipments", Set.of());
+		codes.put("GET /api/v1/shipments/{id}", Set.of());
+		codes.put("POST /api/v1/shipments", Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK", "BARCODE_REQUIRED",
+				"KEY_REUSED", "BUSY"));
+		codes.put("POST /api/v1/shipments/{id}/count",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/shipments/{id}/reject",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "OTHER_COMPANY_LIMIT", "BUSY"));
+		codes.put("POST /api/v1/shipments/{id}/accept-difference",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "OTHER_COMPANY_LIMIT", "BUSY"));
+		codes.put("POST /api/v1/shipments/{id}/reject-difference",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+
+		assertThat(operations().keySet().stream().filter(name -> name.contains("/api/v1/shipments")))
+			.containsExactlyInAnyOrderElementsOf(codes.keySet());
+		codes.forEach((name, expected) -> {
+			var description = operation(name).path("description").asString("");
+			assertThat(description).as(name).contains("Quién puede:");
+			assertThat(ERROR_CODE.matcher(description).results().map(MatchResult::group).distinct()).as(name)
+				.containsExactlyInAnyOrderElementsOf(expected);
+		});
+	}
+
 	@Test
 	void explainsTheIdempotencyKeyOnlyWhereItIsAskedFor() {
 		var keys = new LinkedHashMap<String, JsonNode>();
@@ -153,12 +185,12 @@ class ApiSpecificationTest extends AbstractApiTest {
 		return operation.path("parameters").valueStream().map(parameter -> parameter.path("name").asString()).toList();
 	}
 
-	/** ShipmentController is documented apart. */
+	/** PurchaseController is documented apart. */
 	@Test
-	void documentsEveryOperationOfAccountNetworkAndProduct() {
+	void documentsEveryOperationOutsidePurchases() {
 		var documented = operations().entrySet()
 			.stream()
-			.filter(operation -> !operation.getKey().contains("/api/v1/shipments"))
+			.filter(operation -> !operation.getKey().contains("/api/v1/purchases"))
 			.toList();
 		var tags = new TreeMap<String, String>();
 		specification.path("tags").forEach(tag -> tags.put(tag.path("name").asString(),
