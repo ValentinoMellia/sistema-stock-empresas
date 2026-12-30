@@ -151,13 +151,15 @@ class ApiSpecificationTest extends AbstractApiTest {
 		}));
 
 		assertThat(keys.keySet()).containsExactlyInAnyOrder("POST /api/v1/products/{id}/movements",
-				"POST /api/v1/products/{id}/corrections", "POST /api/v1/shipments");
+				"POST /api/v1/products/{id}/corrections", "POST /api/v1/shipments", "POST /api/v1/purchases",
+				"POST /api/v1/purchases/{id}/dispatch");
 		assertThat(keys.values()).allSatisfy(key -> {
 			assertThat(key.path("in").asString()).isEqualTo("header");
 			assertThat(key.path("required").asBoolean()).isTrue();
 			assertThat(key.at("/schema/format").asString()).isEqualTo("uuid");
 			assertThat(key.path("example").asString()).matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
-			assertThat(key.path("description").asString()).contains("misma respuesta", "KEY_REUSED", "422", "400");
+			assertThat(key.path("description").asString()).contains("misma respuesta",
+					"sin hacer la operación de nuevo", "KEY_REUSED", "422", "400");
 		});
 	}
 

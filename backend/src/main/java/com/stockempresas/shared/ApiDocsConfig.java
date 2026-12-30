@@ -45,7 +45,7 @@ class ApiDocsConfig {
 
 	private static final String IDEMPOTENCY_KEY = """
 			UUID que genera quien llama, uno por cada operación que quiere hacer. Si se repite el pedido con la misma \
-			clave y lo mismo, da la misma respuesta sin mover stock de nuevo. Con otro contenido: 422 KEY_REUSED. \
+			clave y lo mismo, da la misma respuesta sin hacer la operación de nuevo. Con otro contenido: 422 KEY_REUSED. \
 			Si falta o está mal escrita: 400.""";
 
 	static {
