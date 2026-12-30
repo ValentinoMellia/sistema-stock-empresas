@@ -4,7 +4,12 @@ package com.stockempresas.purchase;
 class OnHoldState extends PurchaseState {
 
 	OnHoldState() {
-		super(PurchaseAction.CANCEL);
+		super(PurchaseAction.CANCEL, PurchaseAction.MODIFY);
+	}
+
+	@Override
+	PurchaseStatus afterModify() {
+		return PurchaseStatus.SENT;
 	}
 
 	@Override

@@ -57,6 +57,11 @@ class PurchaseLine {
 		this.acceptedQuantity = quantity;
 	}
 
+	/** What was accepted does not count any more: the supplier has to answer again. */
+	void forgetAnswer() {
+		this.acceptedQuantity = null;
+	}
+
 	/** With what was accepted or, while there is no answer, with what was requested. */
 	static BigDecimal totalOf(List<PurchaseLine> lines) {
 		return lines.stream().map(PurchaseLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);

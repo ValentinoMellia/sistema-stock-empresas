@@ -9,6 +9,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -59,6 +60,13 @@ class PurchaseController {
 		return purchases.send(user, request.key(key, user.id()), request);
 	}
 
+	@PutMapping("/{id}/lines")
+	PurchaseDetail modify(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Validated(PurchaseRequest.InOrder.class) @RequestBody ModifyRequest request) {
+		service.modify(user, id, request);
+		return queries.find(user, id);
+	}
+
 	/** Answers with the purchase read again, once everything is confirmed. The other answers do the same. */
 	@PostMapping("/{id}/accept")
 	PurchaseDetail accept(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
@@ -92,6 +100,13 @@ class PurchaseController {
 	PurchaseDetail cancel(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Valid @RequestBody ReasonRequest request) {
 		service.cancel(user, id, request);
+		return queries.find(user, id);
+	}
+
+	@PostMapping("/{id}/hold")
+	PurchaseDetail hold(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
+			@Valid @RequestBody HoldRequest request) {
+		service.hold(user, id, request);
 		return queries.find(user, id);
 	}
 
