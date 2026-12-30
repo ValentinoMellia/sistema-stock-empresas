@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
@@ -40,6 +41,17 @@ class ApiSpecificationTest extends AbstractApiTest {
 			"POST /api/v1/email-confirmations/resend", "POST /api/v1/invitations/check",
 			"POST /api/v1/invitations/accept", "POST /api/v1/password-resets",
 			"POST /api/v1/password-resets/confirmations");
+
+	/**
+	 * Has every field that some operation asks for, so each one gets past its validation and reaches the
+	 * permission. A new one that asks for another field answers 400 until it is added here.
+	 */
+	private static final String VALID_BODY = """
+			{"name": "Gaseosa", "email": "nuevo@prueba.example", "role": "OPERATOR", "companyId": 1,
+			"lastSeenId": 0, "code": "A1", "barcode": "7790000000010", "price": 1, "version": 0, "published": true,
+			"type": "INBOUND", "quantity": 1, "newStock": 1, "seenStock": 0, "reason": "Motivo", "supplierId": 1,
+			"destinationId": 1, "lines": [{"productId": 1, "lineId": 1, "quantity": 1, "seenPrice": 1}]}
+			""";
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -103,6 +115,35 @@ class ApiSpecificationTest extends AbstractApiTest {
 		assertThat(DemoWorld.snapshot(jdbc)).isEqualTo(before);
 		// Signing out is one of them: the session is still there.
 		assertThat(browser.get("/api/v1/session").status()).isEqualTo(200);
+	}
+
+	/** The platform account has no company, so only a missing @PreAuthorize would let it in. */
+	@Test
+	void keepsThePlatformAccountOutOfTheOperationsOfACompany() {
+		var platform = signedInAsPlatform();
+		var before = DemoWorld.snapshot(jdbc);
+
+		var answers = new TreeMap<String, String>();
+		operations().keySet()
+			.stream()
+			// The session is of every account, and /platform is its own.
+			.filter(name -> !PUBLIC.contains(name) && !name.contains(" /api/v1/session")
+					&& !name.contains(" /api/v1/platform/"))
+			.forEach(name -> {
+				var method = name.substring(0, name.indexOf(' '));
+				// Only the removal of a member asks for something in the address.
+				var query = method.equals("DELETE") ? "?status=ACTIVE" : "";
+				var body = name.equals("PUT /api/v1/company/settings")
+						// Its "type" is the one of the company, not the one of a stock movement.
+						? "{\"type\": \"RETAILER\", \"sellsToCompanies\": true, \"delivers\": true}"
+						: VALID_BODY;
+				answers.put(name, outcome(platform.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), method,
+						address(name) + query, body)));
+			});
+
+		assertThat(answers).isNotEmpty()
+			.allSatisfy((name, answer) -> assertThat(answer).as(name).isEqualTo("403 NOT_ALLOWED"));
+		assertThat(DemoWorld.snapshot(jdbc)).isEqualTo(before);
 	}
 
 	@Test
@@ -304,9 +345,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 	@Test
 	void offersSortOnlyWhereTheListCanBeOrdered() {
 		browser.signIn(EMAIL, PASSWORD);
-		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
-		var platform = new Browser(port);
-		platform.signIn("sol@prueba.example", PASSWORD);
+		var platform = signedInAsPlatform();
 		var lists = operations().entrySet()
 			.stream()
 			.filter(operation -> operation.getKey().startsWith("GET ") && names(operation.getValue()).contains("page"))
@@ -377,6 +416,13 @@ class ApiSpecificationTest extends AbstractApiTest {
 				method -> operations.put(method.getKey().toUpperCase() + " " + path.getKey(), method.getValue())));
 		operations.keySet().removeIf(operation -> operation.contains(OF_THE_TESTS));
 		return operations;
+	}
+
+	private Browser signedInAsPlatform() {
+		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
+		var platform = new Browser(port);
+		assertThat(platform.signIn("sol@prueba.example", PASSWORD).status()).isEqualTo(200);
+		return platform;
 	}
 
 	/** The path of "GET /api/v1/products/{id}", with an id that does not exist. */
