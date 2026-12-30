@@ -2,7 +2,6 @@
 -- people of R__demo_data.sql (Flyway orders the files by name). Everyone has the password of the other demo
 -- accounts. A second run adds nothing.
 
--- The email is <account>@<domain>.example. The last column says if the person still works there.
 WITH created AS (
 INSERT INTO company (name, cuit, type, sells_to_companies, delivers, suspended_at, suspension_reason, created_at)
 SELECT name, cuit, type, sells, delivers,
@@ -31,6 +30,7 @@ company_of_the_demo AS (
                               ('30710000022', 'admin@kiosco.example'), ('30710000030', 'admin@almacen.example'))
 )
 
+-- The email is <account>@<domain>.example. The last column says if the person still works there.
 INSERT INTO app_user (company_id, name, email, phone, role, password_hash, email_confirmed_at, active, created_at)
 SELECT c.id, demo.name, demo.account || '@' || demo.domain || '.example', '3510000100', demo.role,
        '{bcrypt}$2a$10$qSPdVFW0TLQb/5i/HKJ89OqqUo/4Rorq.7S9AinNc0a55p//ae/wG',
