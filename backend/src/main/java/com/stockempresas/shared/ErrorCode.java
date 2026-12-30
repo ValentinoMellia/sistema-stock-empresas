@@ -35,6 +35,8 @@ public enum ErrorCode {
 	BARCODE_REQUIRED(HttpStatus.CONFLICT, "Cargale el código de barras antes de mandarlo."),
 	PRICE_CHANGED(HttpStatus.CONFLICT, "Cambió el precio de un producto."),
 	PRODUCT_UNAVAILABLE(HttpStatus.CONFLICT, "Un producto ya no está a la venta."),
+	OPEN_PURCHASES(HttpStatus.CONFLICT,
+			"Tenés pedidos sin terminar. Respondelos o cancelalos antes de dejar de vender."),
 	BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Otra operación está en curso y no se guardó nada. Probá de nuevo."),
 	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "Esperá un momento y probá de nuevo."),
 	UNEXPECTED_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "No pudimos completar la operación. Probá de nuevo.");

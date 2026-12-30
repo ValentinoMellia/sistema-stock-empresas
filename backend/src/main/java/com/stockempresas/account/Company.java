@@ -47,6 +47,12 @@ class Company {
 		this.sellsToCompanies = type.startsSelling();
 	}
 
+	void changeSettings(CompanyType type, boolean sellsToCompanies, boolean delivers) {
+		this.type = type;
+		this.sellsToCompanies = sellsToCompanies;
+		this.delivers = delivers;
+	}
+
 	Long id() {
 		return id;
 	}

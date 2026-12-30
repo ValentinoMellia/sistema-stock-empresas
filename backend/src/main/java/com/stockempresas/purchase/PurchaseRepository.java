@@ -1,5 +1,6 @@
 package com.stockempresas.purchase;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +33,8 @@ interface PurchaseRepository extends Repository<Purchase, Long> {
 	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
 	@Query("select p from Purchase p where p.id = :id and (p.buyerId = :companyId or p.supplierId = :companyId)")
 	Optional<Purchase> findVisibleForUpdate(Long id, Long companyId);
+
+	boolean existsBySupplierIdAndStatusIn(Long supplierId, Collection<PurchaseStatus> statuses);
 
 	/** The key belongs to the company that buys. */
 	Optional<Purchase> findByBuyerIdAndRequestKey(Long buyerId, UUID requestKey);

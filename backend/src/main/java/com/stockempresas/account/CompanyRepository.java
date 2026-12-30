@@ -16,8 +16,10 @@ interface CompanyRepository extends Repository<Company, Long> {
 
 	Optional<Company> findByCuit(String cuit);
 
+	Company findById(Long id);
+
 	/**
-	 * Changes to the people of one company go one by one until the transaction ends. Waits up to 3
+	 * Changes to one company or to its people go one by one until the transaction ends. Waits up to 3
 	 * seconds, as ProductRepository does. Then the answer is BUSY.
 	 */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
