@@ -33,4 +33,9 @@ class ArchitectureTest {
 	static final ArchRule noModuleCallsTheNetwork = noClasses().that().resideOutsideOfPackage("com.stockempresas.network..")
 		.should().dependOnClassesThat().resideInAPackage("com.stockempresas.network..");
 
+	/** The activity only reads what the others saved. */
+	@ArchTest
+	static final ArchRule noModuleDependsOnTheActivity = noClasses().that().resideOutsideOfPackage("com.stockempresas.activity..")
+		.should().dependOnClassesThat().resideInAPackage("com.stockempresas.activity..");
+
 }
