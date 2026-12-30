@@ -73,7 +73,10 @@ class StopSellingTest extends AbstractPurchaseTest {
 
 		transaction.executeWithoutResult(status -> {
 			jdbc.execute("LOCK TABLE purchase IN ACCESS EXCLUSIVE MODE");
-			assertThat(settings("MANUFACTURER", true, true).status()).isEqualTo(200);
+			assertThat(CompletableFuture.supplyAsync(() -> settings("MANUFACTURER", true, true)))
+				.succeedsWithin(Duration.ofSeconds(8))
+				.extracting(Answer::status)
+				.isEqualTo(200);
 		});
 
 		assertThat(rows("SELECT concat_ws('|', type, sells_to_companies, delivers) FROM company WHERE id = " + companyId))
