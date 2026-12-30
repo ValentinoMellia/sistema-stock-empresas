@@ -1,5 +1,6 @@
 package com.stockempresas.account;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -10,9 +11,12 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 
-/** Who is making the request. It is the principal of Spring Security, so every module can ask for it. */
+/**
+ * Who is making the request. It is the principal of Spring Security, so every module can ask for it. The session keeps
+ * the date of the password it was opened with, to be closed when it changes.
+ */
 public record SignedInUser(Long id, String name, Role role, Long companyId, String companyName,
-		boolean sellsToCompanies, boolean twoFactor) implements AuthenticatedPrincipal {
+		boolean sellsToCompanies, boolean twoFactor, Instant passwordChangedAt) implements AuthenticatedPrincipal {
 
 	/**
 	 * The number of the person, not their name: that one is name(). It lets "shared" tell people apart without

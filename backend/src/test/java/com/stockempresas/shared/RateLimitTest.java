@@ -273,7 +273,7 @@ class RateLimitTest {
 		void sharesOneLimitAmongCodesAndInvitationsApartFromTheSignIn() {
 			var paths = List.of("/api/v1/email-confirmations", "/api/v1/email-confirmations/resend",
 					"/api/v1/invitations/check", "/api/v1/invitations/accept", "/api/v1/session/code",
-					"/api/v1/session/code/resend");
+					"/api/v1/session/code/resend", "/api/v1/password-resets", "/api/v1/password-resets/confirmations");
 			for (int i = 0; i < 10; i++) {
 				assertThat(browser.send("POST", paths.get(i % paths.size()), "{}").status()).isNotEqualTo(429);
 			}
