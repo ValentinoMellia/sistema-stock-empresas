@@ -36,6 +36,7 @@ const MESSAGES = new Map([
   ['CODE_TAKEN', 'Ya tenés un producto con ese código.'],
   ['BARCODE_TAKEN', 'Ya tenés un producto con ese código de barras.'],
   ['PRICE_REQUIRED', 'Ponele un precio antes de publicarlo.'],
+  ['BARCODE_REQUIRED', 'Cargale el código de barras antes de mandarlo.'],
   ['NOT_ENOUGH_STOCK', 'No alcanza el stock. Bajá la cantidad.'],
   ['STOCK_CHANGED', 'El stock cambió mientras lo corregías. Mirá cuánto hay ahora.'],
   ['BELOW_RESERVED', 'No puede quedar menos stock que el reservado para pedidos.'],

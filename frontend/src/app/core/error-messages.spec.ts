@@ -8,6 +8,7 @@ const answer = (code: string, status = 409) =>
 const CODES = [
   'ALREADY_INVITED',
   'BAD_CREDENTIALS',
+  'BARCODE_REQUIRED',
   'BARCODE_TAKEN',
   'BELOW_RESERVED',
   'BUSY',

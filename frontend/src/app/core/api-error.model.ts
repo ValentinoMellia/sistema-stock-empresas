@@ -34,6 +34,13 @@ export function shortagesOf(error: unknown): Shortage[] {
   );
 }
 
+/** The products that BARCODE_REQUIRED names. None if "data" does not come, or comes in another way. */
+export function productIdsOf(error: unknown): number[] {
+  const data = apiErrorOf(error)?.data as { productIds?: unknown } | null | undefined;
+  const ids = Array.isArray(data?.productIds) ? data.productIds : [];
+  return ids.filter((id): id is number => typeof id === 'number');
+}
+
 const statusOf = (error: unknown) => (error instanceof HttpErrorResponse ? error.status : 0);
 
 /** A longer wait than this one is not believed: the limits of the API count by the hour. */

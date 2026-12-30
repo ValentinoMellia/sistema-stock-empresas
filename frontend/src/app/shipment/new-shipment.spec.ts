@@ -1,4 +1,4 @@
-import { CREATED, openScreen, pageOf } from '../../testing/screen';
+import { CONFLICT, CREATED, openScreen, pageOf } from '../../testing/screen';
 import { SHIPMENT_ROUTES } from './shipment.routes';
 
 const ROUTES = [{ path: 'shipments', children: SHIPMENT_ROUTES }];
@@ -158,5 +158,122 @@ describe('A shipment without a purchase', () => {
     expect(text()).not.toContain('No sabemos si el envío salió');
     expect(element().querySelector('.destination')).toBeNull();
     expect(box('Cantidad de Producto 1').value).toBe('7');
+  });
+});
+
+describe('A shipment with a product without a barcode', () => {
+  const refused = (productIds?: number[]) => ({
+    code: 'BARCODE_REQUIRED',
+    data: productIds && { productIds },
+  });
+  const links = (element: Element) =>
+    [...element.querySelectorAll<HTMLAnchorElement>('app-banner a')].map((a) => ({
+      text: a.textContent!.replace(/\s+/g, ' ').trim(),
+      href: a.getAttribute('href'),
+      target: a.target,
+    }));
+  const linkTo = (id: number) => ({
+    text: `Cargar el código de Producto ${id} (se abre en otra pestaña)`,
+    href: `/stock/${id}/edit`,
+    target: '_blank',
+  });
+
+  async function refuse(productIds?: number[]) {
+    const screen = await openNewShipment([product(1), product(2), product(3)]);
+    await screen.review('7', '2');
+    (await screen.send()).flush(refused(productIds), CONFLICT);
+    await screen.stable();
+    await vi.waitFor(() => expect(screen.dialog()).toBeNull());
+    return screen;
+  }
+
+  it('names it, links to load its barcode and lets it be taken out', async () => {
+    const { element, text, has } = await refuse([2]);
+
+    expect(text()).toContain(
+      '«Producto 2» no tiene código de barras. Cargáselo antes de mandarlo.',
+    );
+    expect(links(element())).toEqual([linkTo(2)]);
+    expect(has('Quitar del envío')).toBe(true);
+    expect(document.activeElement?.tagName).toBe('APP-BANNER');
+  });
+
+  it('names all of them, with a link for each one', async () => {
+    const { element, text, has } = await refuse([1, 2]);
+
+    expect(text()).toContain(
+      '«Producto 1» y «Producto 2» no tienen código de barras. Cargáselos antes de mandarlos.',
+    );
+    expect(links(element())).toEqual([linkTo(1), linkTo(2)]);
+    expect(has('Quitar del envío')).toBe(false);
+  });
+
+  it.each([[[]], [undefined]])(
+    'says the general message of the code when the products are %j',
+    async (productIds) => {
+      const { element, text, has } = await refuse(productIds);
+
+      expect(text()).toContain('Cargale el código de barras antes de mandarlo.');
+      expect(links(element())).toEqual([]);
+      expect(has('Quitar del envío')).toBe(false);
+    },
+  );
+
+  it('keeps the quantities, and sends them after the barcode is loaded', async () => {
+    const { box, review, send, router, text } = await refuse([2]);
+    expect(box('Cantidad de Producto 1').value).toBe('7');
+    expect(box('Cantidad de Producto 2').value).toBe('2');
+
+    await review();
+    expect(text()).not.toContain('no tiene código de barras');
+    const request = await send();
+    expect(request.request.body.lines).toEqual([
+      { productId: 1, quantity: 7 },
+      { productId: 2, quantity: 2 },
+    ]);
+    request.flush({ id: 57 }, CREATED);
+    await vi.waitFor(() => expect(router.url).toBe('/shipments/57'));
+  });
+
+  it('sends the rest once it is taken out', async () => {
+    const { press, review, send, box, text } = await refuse([2]);
+
+    press('Quitar del envío');
+    expect(text()).not.toContain('no tiene código de barras');
+    expect(box('Cantidad de Producto 2').value).toBe('');
+    await review();
+
+    expect((await send()).request.body.lines).toEqual([{ productId: 1, quantity: 7 }]);
+  });
+});
+
+describe('A shipment whose answer was lost', () => {
+  const UNKNOWN = 'No sabemos si el envío salió';
+
+  async function lose() {
+    const screen = await openNewShipment([product(1)]);
+    await screen.review('7');
+    (await screen.send()).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(screen.text()).toContain('No pudimos completar la operación.'));
+    return screen;
+  }
+
+  it('says that the barcode is missing when the retry finds it so', async () => {
+    const screen = await lose();
+
+    (await screen.send()).flush({ code: 'BARCODE_REQUIRED', data: { productIds: [1] } }, CONFLICT);
+    await screen.stable();
+    await vi.waitFor(() => expect(screen.dialog()).toBeNull());
+
+    expect(screen.text()).toContain('«Producto 1» no tiene código de barras.');
+    expect(screen.text()).not.toContain(UNKNOWN);
+  });
+
+  it('warns that it may have gone out when the person goes back', async () => {
+    const screen = await lose();
+
+    screen.press('Volver');
+
+    await vi.waitFor(() => expect(screen.text()).toContain(UNKNOWN));
   });
 });
