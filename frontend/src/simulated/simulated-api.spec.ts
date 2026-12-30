@@ -365,6 +365,23 @@ describe('simulatedApi', () => {
     expect(await refused(send(999))).toEqual([404, 'NOT_FOUND']);
   });
 
+  it.each(['admin@kiosco.example', 'operador@distribuidora.example'])(
+    'lets %s cancel a purchase that nobody answered',
+    async (email) => {
+      await signIn(email);
+      const { actions, status } = await ask<{ actions: string[]; status: string }>(
+        ...['GET', '/purchases/128'],
+      );
+      expect(status).toBe('SENT');
+      expect(actions).toContain('cancel');
+
+      const cancel = { version: 0, reason: 'Ya no' };
+      expect(await ask('POST', '/purchases/128/cancel', cancel)).toMatchObject({
+        status: 'CANCELLED',
+      });
+    },
+  );
+
   it('keeps one administrator, and the team closed to the rest', async () => {
     await signIn('operador@distribuidora.example');
     expect(await refused(ask('GET', '/users'))).toEqual([403, 'NOT_ALLOWED']);

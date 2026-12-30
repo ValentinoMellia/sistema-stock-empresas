@@ -8,7 +8,7 @@ type Status = Purchase['status'];
 
 /** What each side can do in each status. The names are the end of each address. */
 const ACTIONS: Record<Status, Record<Side, string[]>> = {
-  SENT: { buyer: ['lines', 'cancel'], supplier: ['accept', 'adjust', 'reject'] },
+  SENT: { buyer: ['lines', 'cancel'], supplier: ['accept', 'adjust', 'reject', 'cancel'] },
   ADJUSTED: { buyer: ['confirm-adjustment', 'cancel'], supplier: ['cancel'] },
   ACCEPTED: { buyer: ['cancel'], supplier: ['dispatch', 'hold', 'cancel'] },
   ON_HOLD: { buyer: ['lines', 'cancel'], supplier: ['cancel'] },
