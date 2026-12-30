@@ -43,7 +43,10 @@ interface Refused {
 /** The most different products, one line each, that the server takes in one purchase. */
 const MAX_PRODUCTS = 100;
 
-/** The server answers these only after finding that no purchase has the key: nothing was saved. */
+/**
+ * Answered to the doubted purchase, these say that it was not saved. The server looks for the key
+ * first, except for some VALIDATION_ERROR: then it would have refused it the first time too.
+ */
 const NOT_SENT = ['PRICE_CHANGED', 'PRODUCT_UNAVAILABLE', 'NOT_FOUND', 'VALIDATION_ERROR'];
 
 interface Wanted {
