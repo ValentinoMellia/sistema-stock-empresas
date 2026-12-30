@@ -62,6 +62,18 @@ class DemoWorldTest extends AbstractMigrationTest {
 	}
 
 	@Test
+	void whatIsReservedIsWhatTheOpenPurchasesKeep() {
+		assertThat(jdbc.queryForList("""
+				SELECT p.code FROM product p LEFT JOIN (
+					SELECT l.product_id, sum(l.accepted_quantity) AS units FROM purchase_line l
+					JOIN purchase o ON o.id = l.purchase_id WHERE o.status IN ('ACCEPTED', 'ADJUSTED')
+					GROUP BY l.product_id) r ON r.product_id = p.id
+				WHERE p.reserved <> coalesce(r.units, 0)
+				""", String.class)).isEmpty();
+		assertThat(count("product WHERE reserved > 0")).isPositive();
+	}
+
+	@Test
 	void runningTheWorldScriptsAgainLeavesTheSameRows() {
 		var before = DemoWorld.snapshot(jdbc);
 
