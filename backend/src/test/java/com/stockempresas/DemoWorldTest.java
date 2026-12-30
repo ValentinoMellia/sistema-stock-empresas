@@ -190,6 +190,31 @@ class DemoWorldTest extends AbstractMigrationTest {
 		assertThat(jdbc.queryForObject(news + "> m.last_seen_id", Long.class)).isPositive();
 	}
 
+	// As NetworkService does: whoever accepts has seen every notice that was there before. The first member of
+	// the distributor is one of the first demo rows, which do not change.
+	@Test
+	void eachNewMemberHasSeenTheNoticesFromBeforeItJoined() {
+		assertThat(jdbc.queryForList("""
+				SELECT member.name || ' ' || n.name || ' ' || m.status FROM network_member m
+				JOIN network n ON n.id = m.network_id JOIN company member ON member.id = m.company_id
+				JOIN company owner ON owner.id = n.company_id
+				WHERE NOT (member.cuit = '30710000022' AND owner.cuit = '30710000014')
+				AND m.last_seen_id <> CASE WHEN m.status IN ('ACTIVE', 'LEFT') THEN coalesce((
+					SELECT max(c.id) FROM catalog_change c WHERE c.company_id = n.company_id
+					AND c.created_at <= coalesce(m.since, m.invited_at)), 0) ELSE 0 END
+				""", String.class)).isEmpty();
+		var pedro = jdbc.queryForMap("""
+				SELECT count(*) FILTER (WHERE c.id <= m.last_seen_id) AS seen,
+				count(*) FILTER (WHERE c.id > m.last_seen_id) AS unseen
+				FROM network_member m JOIN network n ON n.id = m.network_id
+				JOIN app_user u ON u.company_id = m.company_id AND u.email = 'admin@kiosco.example'
+				JOIN catalog_change c ON c.company_id = n.company_id AND c.visible
+				WHERE m.status = 'ACTIVE'
+				""");
+		assertThat((long) pedro.get("seen")).isPositive();
+		assertThat((long) pedro.get("unseen")).isPositive();
+	}
+
 	// A database that somebody has been using: the scripts neither fail nor bring anything back.
 	@Test
 	void runningTheScriptsOnAUsedDatabaseChangesNothing() {

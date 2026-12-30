@@ -18,24 +18,25 @@ networks AS (
   FROM created, network n
   JOIN company c ON c.id = n.company_id AND c.cuit = '30710000014'
 ),
--- seen: how many of the oldest notices of the owner the member has already seen.
-member (owner, domain, cuit, status, days_ago, seen) AS (VALUES
-  ('canada',        'kiosco',      '30710000022', 'ACTIVE',   40, 8),
-  ('canada',        'almacen-sur', '30710000073', 'ACTIVE',   40, 1000),
-  ('canada',        'robles',      '30710000081', 'ACTIVE',   30, 0),
-  ('canada',        'dona-clara',  '30710000103', 'INVITED',   3, 0),
-  ('canada',        'faro',        '30710000111', 'REJECTED', 35, 0),
-  ('canada',        'plaza',       '30710000138', 'LEFT',     45, 0),
-  ('distribuidora', 'almacen-sur', '30710000073', 'ACTIVE',    0, 5),
-  ('distribuidora', 'robles',      '30710000081', 'INVITED',   0, 0),
-  ('distribuidora', 'faro',        '30710000111', 'LEFT',      0, 0),
-  ('distribuidora', 'plaza',       '30710000138', 'REJECTED',  0, 0)
+-- As when accepting in the application, a member has seen the notices that were there when it joined.
+member (owner, domain, cuit, status, days_ago) AS (VALUES
+  ('canada',        'kiosco',      '30710000022', 'ACTIVE',   40),
+  ('canada',        'almacen-sur', '30710000073', 'ACTIVE',   40),
+  ('canada',        'robles',      '30710000081', 'ACTIVE',   30),
+  ('canada',        'dona-clara',  '30710000103', 'INVITED',   3),
+  ('canada',        'faro',        '30710000111', 'REJECTED', 35),
+  ('canada',        'plaza',       '30710000138', 'LEFT',     45),
+  ('distribuidora', 'almacen-sur', '30710000073', 'ACTIVE',    0),
+  ('distribuidora', 'robles',      '30710000081', 'INVITED',   0),
+  ('distribuidora', 'faro',        '30710000111', 'LEFT',      0),
+  ('distribuidora', 'plaza',       '30710000138', 'REJECTED',  0)
 )
 INSERT INTO network_member (network_id, company_id, status, invited_at, since, last_seen_id)
 SELECT networks.id, u.company_id, member.status, now() - make_interval(days => member.days_ago),
        CASE WHEN member.status = 'ACTIVE' THEN now() - make_interval(days => member.days_ago) END,
-       coalesce((SELECT max(id) FROM (SELECT id FROM catalog_change WHERE company_id = networks.company_id
-                                      ORDER BY id LIMIT member.seen) AS oldest), 0)
+       coalesce((SELECT max(id) FROM catalog_change
+                 WHERE member.status IN ('ACTIVE', 'LEFT') AND company_id = networks.company_id
+                   AND created_at <= now() - make_interval(days => member.days_ago)), 0)
 FROM member
 JOIN networks ON networks.owner = member.owner
 JOIN company joined ON joined.cuit = member.cuit
