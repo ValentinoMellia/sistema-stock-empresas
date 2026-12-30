@@ -71,11 +71,12 @@ BEGIN
                   AND email IN ('supervisor@' || catalog.domain || '.example', 'admin@' || catalog.domain || '.example')
                 ORDER BY role DESC LIMIT 1) AS sup ON true
   JOIN item ON item.item BETWEEN catalog.first_item AND catalog.last_item
-  -- Where there are two active operators, they take turns.
+  -- Where there are two active operators, they take turns. With none, the supervisor does it.
   JOIN LATERAL (SELECT id FROM app_user
                 WHERE company_id = c.id AND active
-                  AND email IN ('operador@' || catalog.domain || '.example', 'operador2@' || catalog.domain || '.example')
-                ORDER BY (email LIKE 'operador2@%') = (item.item % 2 = 0) DESC LIMIT 1) AS op ON true
+                  AND email IN ('operador@' || catalog.domain || '.example', 'operador2@' || catalog.domain || '.example',
+                                'supervisor@' || catalog.domain || '.example')
+                ORDER BY role = 'OPERATOR' DESC, (email LIKE 'operador2@%') = (item.item % 2 = 0) DESC LIMIT 1) AS op ON true
   ORDER BY company_id, code
   LOOP
     INSERT INTO product (company_id, code, name, barcode, stock, price, published, version, created_at)

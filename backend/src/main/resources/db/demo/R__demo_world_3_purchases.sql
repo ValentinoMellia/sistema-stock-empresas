@@ -19,6 +19,7 @@ DECLARE
   new_status text;
   events int;
 BEGIN
+  -- Each row is done by an operator of each company or, where the operator was deactivated, by the supervisor.
   FOR demo IN
     WITH company_of (domain, company_id) AS (
       SELECT map.domain, c.id FROM (VALUES
@@ -65,12 +66,14 @@ BEGIN
     key := ('00000000-0000-4000-9000-' || lpad(demo.number::text, 12, '0'))::uuid;
     SELECT * INTO buyer FROM app_user
       WHERE company_id = demo.buyer_id AND active
-        AND email IN ('operador@' || demo.buyer || '.example', 'operador2@' || demo.buyer || '.example')
-      ORDER BY (email LIKE 'operador2@%') = (demo.number % 2 = 0) DESC LIMIT 1;
+        AND email IN ('operador@' || demo.buyer || '.example', 'operador2@' || demo.buyer || '.example',
+                    'supervisor@' || demo.buyer || '.example')
+      ORDER BY role = 'OPERATOR' DESC, (email LIKE 'operador2@%') = (demo.number % 2 = 0) DESC LIMIT 1;
     SELECT * INTO supplier FROM app_user
       WHERE company_id = demo.supplier_id AND active
-        AND email IN ('operador@' || demo.supplier || '.example', 'operador2@' || demo.supplier || '.example')
-      ORDER BY (email LIKE 'operador2@%') = (demo.number % 2 = 0) DESC LIMIT 1;
+        AND email IN ('operador@' || demo.supplier || '.example', 'operador2@' || demo.supplier || '.example',
+                    'supervisor@' || demo.supplier || '.example')
+      ORDER BY role = 'OPERATOR' DESC, (email LIKE 'operador2@%') = (demo.number % 2 = 0) DESC LIMIT 1;
     CONTINUE WHEN buyer.id IS NULL OR supplier.id IS NULL
       OR EXISTS (SELECT 1 FROM purchase WHERE buyer_id = buyer.company_id AND request_key = key)
       OR (SELECT count(*) FROM product WHERE company_id = supplier.company_id AND code = ANY (demo.codes)
