@@ -132,6 +132,61 @@ class DispatchShipmentTest extends AbstractApiTest {
 	}
 
 	@Test
+	void namesTheOnlyProductWithoutABarcodeAndChangesNothing() {
+		removeBarcode(chips);
+		Long third = insertProduct(companyId, "THIRD", "Tercero", "96385074", 5, null);
+
+		var answer = dispatch(KEY, body(kiosk, line(soda, 10), line(chips, 5), line(third, 1)));
+
+		assertBarcodeRequired(answer, chips);
+		assertProducts(FULL_STOCK + ",THIRD|5|0|0");
+		assertNoShipment();
+	}
+
+	@Test
+	void namesEveryProductWithoutABarcodeInOrder() {
+		removeBarcode(soda);
+		removeBarcode(chips);
+
+		var answer = dispatch(KEY, body(kiosk, line(chips, 5), line(soda, 10)));
+
+		assertBarcodeRequired(answer, soda, chips);
+		assertNothingChanged();
+	}
+
+	@Test
+	void asksForTheBarcodeBeforeLookingAtTheStock() {
+		removeBarcode(chips);
+
+		var answer = dispatch(KEY, body(kiosk, line(soda, 101), line(chips, 51)));
+
+		assertBarcodeRequired(answer, chips);
+		assertNothingChanged();
+	}
+
+	@Test
+	void sendsWithTheSameKeyOnceTheBarcodeIsLoaded() {
+		removeBarcode(chips);
+		assertBarcodeRequired(dispatch(KEY, tenAndFive()), chips);
+		jdbc.update("UPDATE product SET barcode = '2000000000039' WHERE id = ?", chips);
+
+		assertThat(dispatch(KEY, tenAndFive()).status()).isEqualTo(201);
+		assertOneShipment();
+	}
+
+	@Test
+	void repeatsTheShipmentWhenTheProductLosesItsBarcode() {
+		var first = dispatch(KEY, tenAndFive());
+		removeBarcode(chips);
+
+		var second = dispatch(KEY, tenAndFive());
+
+		assertThat(second.status()).isEqualTo(201);
+		assertThat(second.body()).isEqualTo(first.body());
+		assertOneShipment();
+	}
+
+	@Test
 	void doesNotSendWhatIsReserved() {
 		jdbc.update("UPDATE product SET stock = 10, reserved = 8 WHERE id = ?", soda);
 
@@ -314,6 +369,19 @@ class DispatchShipmentTest extends AbstractApiTest {
 		assertProducts(FULL_STOCK + ",THEIRS|10|0|0");
 	}
 
+	// The product of another company goes first: neither its barcode nor the missing one of ours is told.
+	@Test
+	void answersTheSameForAProductOfAnotherCompanyWhenBarcodesAreMissing() {
+		removeBarcode(soda);
+		Long theirs = insertProduct(kiosk, "THEIRS", "Ajeno", null, 10, null);
+
+		var answer = dispatch(KEY, body(kiosk, line(soda, 1), line(theirs, 1)));
+
+		assertThat(answer.error()).isEqualTo("404 NOT_FOUND");
+		assertThat(answer.body()).containsEntry("detail", "No lo encontramos.").containsEntry("data", null);
+		assertNoShipment();
+	}
+
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
 			destinationId      | {"lines":[{"productId":S,"quantity":1}]}
@@ -350,7 +418,8 @@ class DispatchShipmentTest extends AbstractApiTest {
 	void takesUpToAHundredLinesAndAMillionUnits() {
 		jdbc.update("UPDATE product SET stock = 1000000 WHERE id = ?", soda);
 		var products = LongStream.rangeClosed(1, 100)
-			.mapToObj(number -> insertProduct(companyId, "P-" + number, "Producto", null, 5, null)).toList();
+			.mapToObj(number -> insertProduct(companyId, "P-" + number, "Producto", "77900000" + (1000 + number), 5, null))
+			.toList();
 		var lines = products.stream().map(product -> line(product, 1)).toList();
 
 		String tooMany = lines.stream().collect(Collectors.joining(",")) + "," + line(soda, 1);
@@ -437,7 +506,7 @@ class DispatchShipmentTest extends AbstractApiTest {
 	// Each wait is shorter than the 3 seconds of a product, but together they go over the limit of the operation.
 	@Test
 	void answersBusyWhenManyProductsAreReleasedLittleByLittle(CapturedOutput output) throws SQLException {
-		Long third = insertProduct(companyId, "THIRD", "Tercero", null, 5, null);
+		Long third = insertProduct(companyId, "THIRD", "Tercero", "96385074", 5, null);
 		try (var first = blocking("SELECT 1 FROM product WHERE id = " + soda + " FOR UPDATE");
 				var second = blocking("SELECT 1 FROM product WHERE id = " + chips + " FOR UPDATE");
 				var last = blocking("SELECT 1 FROM product WHERE id = " + third + " FOR UPDATE")) {
@@ -559,6 +628,16 @@ class DispatchShipmentTest extends AbstractApiTest {
 
 	private Answer dispatch(Browser person, String key, String json) {
 		return person.sendWithHeader("Idempotency-Key", key, "POST", "/api/v1/shipments", json);
+	}
+
+	private void removeBarcode(Long product) {
+		jdbc.update("UPDATE product SET barcode = NULL WHERE id = ?", product);
+	}
+
+	private void assertBarcodeRequired(Answer answer, Long... products) {
+		assertThat(answer.error()).isEqualTo("409 BARCODE_REQUIRED");
+		assertThat(answer.body()).containsEntry("detail", "Cargale el código de barras antes de mandarlo.")
+			.containsEntry("data", Map.of("productIds", Arrays.stream(products).map(Long::intValue).toList()));
 	}
 
 	private String tenAndFive() {
