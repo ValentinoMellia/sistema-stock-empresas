@@ -23,6 +23,7 @@ import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.InvalidFieldException;
+import com.stockempresas.shared.ReasonRequest;
 
 /** The transactions of the shipments. The stock is changed only by StockService, inside the same transaction. */
 @Service
@@ -143,7 +144,7 @@ public class ShipmentService {
 	 */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(timeout = MAX_SECONDS)
-	void reject(SignedInUser user, Long id, RejectRequest request) {
+	void reject(SignedInUser user, Long id, ReasonRequest request) {
 		var shipment = lockFor(ShipmentAction.REJECT, user, id, request.version());
 		var sent = lines.findByShipmentIdOrderById(shipment.id())
 			.stream()
@@ -188,7 +189,7 @@ public class ShipmentService {
 	 */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(timeout = MAX_SECONDS)
-	void rejectDifference(SignedInUser user, Long id, RejectRequest request) {
+	void rejectDifference(SignedInUser user, Long id, ReasonRequest request) {
 		var shipment = lockFor(ShipmentAction.REJECT_DIFFERENCE, user, id, request.version());
 		shipment.moveTo(shipment.status().state().afterRejectDifference());
 		events.save(new ShipmentEvent(shipment.id(), ShipmentEventType.DIFFERENCE_REJECTED, user.id(), request.reason(),
