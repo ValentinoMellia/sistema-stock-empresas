@@ -52,11 +52,16 @@
       </app-problem-banner>
     }
   }
+  @if (otherIsSuspended(item)) {
+    <app-banner tone="warn" [heading]="suspendedMessage" />
+  }
   @if (bought && item.status === 'ADJUSTED') {
     <app-banner tone="warn" [heading]="item.supplier + ' no puede mandarte todo.'">
-      <p>
-        Mirá qué te mandan. Si te sirve, confirmalo y el total queda en {{ money(item.total) }}.
-      </p>
+      @if (!otherIsSuspended(item)) {
+        <p>
+          Mirá qué te mandan. Si te sirve, confirmalo y el total queda en {{ money(item.total) }}.
+        </p>
+      }
     </app-banner>
   }
   @if (bought && item.status === 'ON_HOLD') {
@@ -64,7 +69,9 @@
       @if (whyOnHold(); as reason) {
         <p>«{{ reason }}»</p>
       }
-      <p>Corregilo y mandalo de nuevo, o cancelalo. Lo tienen que volver a aceptar.</p>
+      @if (!otherIsSuspended(item)) {
+        <p>Corregilo y mandalo de nuevo, o cancelalo. Lo tienen que volver a aceptar.</p>
+      }
     </app-banner>
   }
 

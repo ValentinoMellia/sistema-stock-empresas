@@ -1,5 +1,6 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { OTHER_SUSPENDED_MESSAGE } from '../core/error-messages';
 import { CONFLICT, CREATED, openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { COMPANY_ROUTES, PURCHASE_ROUTES } from './purchase.routes';
 
@@ -842,6 +843,28 @@ describe('A purchase, for who buys', () => {
     expect(banner).toContain('Distribuidora Norte pausó tu pedido');
     expect(banner).toContain('Se rompieron 4');
     expect(has('Corregir y mandar')).toBe(true);
+  });
+
+  it.each(['SENT', 'ADJUSTED', 'ACCEPTED', 'ON_HOLD'])(
+    'says that the other company is suspended when nothing is offered over a %s one',
+    async (status) => {
+      const event = { ...SENT.events[0], id: 2, type: 'PUT_ON_HOLD', reason: 'Se rompieron 4' };
+      const events = [...SENT.events, ...(status === 'ON_HOLD' ? [event] : [])];
+      const { text } = await openPurchase({ ...SENT, status, events, actions: [] });
+
+      expect(text()).toContain(OTHER_SUSPENDED_MESSAGE);
+      expect(text()).not.toContain('confirmalo');
+      expect(text()).not.toContain('Corregilo');
+      if (status === 'ON_HOLD') {
+        expect(text()).toContain('Se rompieron 4');
+      }
+    },
+  );
+
+  it('does not say it over one that is finished', async () => {
+    const { text } = await openPurchase({ ...SENT, status: 'CANCELLED', actions: [] });
+
+    expect(text()).not.toContain(OTHER_SUSPENDED_MESSAGE);
   });
 
   it('follows the shipment after it left', async () => {

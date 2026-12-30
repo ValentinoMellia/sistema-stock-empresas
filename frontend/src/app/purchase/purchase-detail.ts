@@ -4,7 +4,7 @@ import { Component, computed, inject, input, linkedSignal, viewChild } from '@an
 import { Router, RouterLink } from '@angular/router';
 import { apiErrorOf, doesNotExist, productIdsOf } from '../core/api-error.model';
 import { Problem } from '../core/basket';
-import { errorMessage } from '../core/error-messages';
+import { OTHER_SUSPENDED_MESSAGE, errorMessage } from '../core/error-messages';
 import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { ActionBar } from '../ui/action-bar';
@@ -22,7 +22,7 @@ import { ProblemBanner } from '../ui/problem-banner';
 import { TakeFocus } from '../ui/take-focus';
 import { Timeline } from '../ui/timeline';
 import { AnswerPurchase } from './answer-purchase';
-import { Purchase, PurchaseLine, stateOf, stepsOf } from './purchase.model';
+import { Purchase, PurchaseLine, otherIsSuspended, stateOf, stepsOf } from './purchase.model';
 
 type DispatchProblem = Problem<never> & {
   /** Each one gets a link to load its barcode. */
@@ -67,6 +67,8 @@ export class PurchaseDetail {
 
   protected readonly act = new DetailActions(this.purchase, this.address);
   protected readonly money = moneyText;
+  protected readonly otherIsSuspended = otherIsSuspended;
+  protected readonly suspendedMessage = OTHER_SUSPENDED_MESSAGE;
   protected readonly state = computed(() => {
     const { side, status, shipment } = this.current()!;
     return stateOf(side, status, shipment?.status);
