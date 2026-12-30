@@ -435,7 +435,7 @@ describe('Making a purchase', () => {
     return { ...screen, first };
   }
 
-  it.each(['BUSY', 'SOMETHING_NEW', 'TOO_MANY_REQUESTS'])(
+  it.each(['BUSY', 'SOMETHING_NEW'])(
     'keeps saying that it may have left when the retry gets %s',
     async (code) => {
       const { press, asked, element, stable, first } = await loseTheAnswer();
@@ -453,6 +453,19 @@ describe('Making a purchase', () => {
       );
     },
   );
+
+  it.each([
+    ['TOO_MANY_REQUESTS', 'Esperá un momento y probá de nuevo.'],
+    ['INVALID_CSRF', 'Actualizá la página y probá de nuevo.'],
+  ])('says the doubt and then what to do about %s', async (code, what) => {
+    const { press, asked, element } = await loseTheAnswer();
+    press('Mandar pedido');
+    (await asked('/api/v1/purchases', 'POST')).flush({ code }, CONFLICT);
+
+    await vi.waitFor(() =>
+      expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(`${DOUBT} ${what}`),
+    );
+  });
 
   it('ends the doubt when the retry is refused for sure', async () => {
     const { press, asked, text, stable } = await loseTheAnswer();

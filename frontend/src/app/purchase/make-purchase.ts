@@ -362,7 +362,7 @@ export class MakePurchase {
       this.doubted.set(null);
       return refusal;
     }
-    const nothingToAdd = same || code === 'BUSY' || refusal.text === GENERAL_MESSAGE;
+    const nothingToAdd = code === 'BUSY' || refusal.text === GENERAL_MESSAGE;
     return { ...refusal, text: nothingToAdd ? this.doubt() : `${this.doubt()} ${refusal.text}` };
   }
 
