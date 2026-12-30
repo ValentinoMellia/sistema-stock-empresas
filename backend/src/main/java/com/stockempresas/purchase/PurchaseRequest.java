@@ -1,0 +1,78 @@
+package com.stockempresas.purchase;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import jakarta.validation.GroupSequence;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.groups.Default;
+
+import com.stockempresas.shared.IdempotencyKey;
+
+/**
+ * What the screen sends. The seen price is only compared: the one that is saved, and the total, come
+ * from the server.
+ */
+record PurchaseRequest(@NotNull(message = "Falta el proveedor") Long supplierId,
+		@NotEmpty(message = "Falta al menos un producto")
+		@Size(max = 100, groups = Amount.class, message = "Puede tener hasta 100 productos")
+		List<@NotNull(message = "Falta el producto") @Valid Line> lines) {
+
+	/** The check of how many lines there are. */
+	interface Amount {
+	}
+
+	/** First how many lines there are and, only if they are not too many, everything else, as in a dispatch. */
+	@GroupSequence({ Amount.class, Default.class })
+	interface InOrder {
+	}
+
+	/** The price stays as it arrived: giving two decimals to 1e999999999 before validating it would fill the memory. */
+	record Line(@NotNull(message = "Falta el producto") Long productId,
+			@NotNull(message = "Falta la cantidad") @Positive(message = "Tiene que ser mayor a cero")
+			@Max(value = 1_000_000, message = "Puede ser hasta 1.000.000") Integer quantity,
+			@NotNull(message = "Falta el precio")
+			@DecimalMin(value = "0.01", message = "Tiene que ser 0,01 o más")
+			@DecimalMax(value = "9999999999.99", message = "Puede ser hasta 9.999.999.999,99")
+			@Digits(integer = Integer.MAX_VALUE, fraction = 2, message = "Puede tener hasta dos decimales")
+			BigDecimal seenPrice) {
+	}
+
+	/**
+	 * The lines go by product, because the same ones in another order are the same purchase. The price
+	 * goes without its last zeros: 1500 and 1500.00 are the same one.
+	 */
+	IdempotencyKey key(String header, Long userId) {
+		var content = new ArrayList<Object>(List.of("SEND_PURCHASE", supplierId));
+		lines.stream().sorted(Comparator.comparing(Line::productId)).forEach(line -> {
+			content.add(line.productId());
+			content.add(line.quantity());
+			content.add(line.seenPrice().stripTrailingZeros());
+		});
+		content.add(userId);
+		return IdempotencyKey.of(header, content.toArray());
+	}
+
+	boolean repeatsAProduct() {
+		return lines.stream().map(Line::productId).distinct().count() < lines.size();
+	}
+
+	/** Only when no product is repeated. */
+	Map<Long, Line> linesByProduct() {
+		return lines.stream().collect(Collectors.toMap(Line::productId, Function.identity()));
+	}
+
+}
