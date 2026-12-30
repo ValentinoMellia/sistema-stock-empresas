@@ -4,9 +4,10 @@ import { Component, computed, inject, input, signal, viewChild } from '@angular/
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, firstValueFrom } from 'rxjs';
-import { Shortage, apiErrorOf, shortagesOf } from '../core/api-error.model';
+import { Shortage, apiErrorOf, productIdsOf, shortagesOf } from '../core/api-error.model';
 import { Basket, Problem } from '../core/basket';
 import { Company, companyType } from '../core/company';
+import { errorMessage } from '../core/error-messages';
 import { moneyText, unitsText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { Session } from '../core/session';
@@ -30,6 +31,13 @@ import { Shipment } from './shipment.model';
 
 /** The most different products, one line each, that the server takes in one shipment. */
 const MAX_PRODUCTS = 100;
+
+type ShipmentProblem = Problem<Product> & {
+  /** Each one gets a link to load its barcode. */
+  withoutBarcode?: Product[];
+};
+
+const names = new Intl.ListFormat('es');
 
 /** Dispatches something that was agreed outside, such as by phone. */
 @Component({
@@ -115,12 +123,14 @@ export class NewShipment {
     return length === 1 ? '1 empresa encontrada.' : `${length} empresas encontradas.`;
   });
 
-  protected readonly problem = signal<Problem<Product> | null>(null);
+  protected readonly problem = signal<ShipmentProblem | null>(null);
   protected readonly asking = signal(false);
   private readonly key = new RequestKey();
   private created?: number;
   private shortages: Shortage[] = [];
   private gone = false;
+  private refused = false;
+  private barcodeRefusal?: { ids: number[]; text: string };
   private readonly focusAfterRender = focusLater();
   private readonly banner = viewChild(ProblemBanner);
   private readonly searchBox = viewChild(SearchBox);
@@ -183,6 +193,11 @@ export class NewShipment {
         this.gone = true;
         return;
       }
+      if (apiErrorOf(error)?.code === 'BARCODE_REQUIRED') {
+        // Nothing was sent. The dialog closes here too: the way out is on the screen.
+        this.barcodeRefusal = { ids: productIdsOf(error), text: errorMessage(error) };
+        return;
+      }
       // The dialog only passes on the words of the error: what is left is kept here.
       this.shortages = shortagesOf(error);
       throw error;
@@ -194,6 +209,7 @@ export class NewShipment {
    * each product again would use up what a person can ask in a minute.
    */
   protected outdated(message: string): void {
+    this.refused = true;
     for (const { product } of this.basket.lines()) {
       const short = this.shortages.find(({ productId }) => productId === product.id);
       if (short) {
@@ -211,21 +227,45 @@ export class NewShipment {
       this.gone = false;
       this.changeCompany();
       this.complain({ text: 'Esa empresa ya no está disponible. Elegí otra.' });
-    } else if (uncertain) {
+    } else if (this.barcodeRefusal) {
+      this.complain(this.missingBarcode(this.barcodeRefusal));
+      this.barcodeRefusal = undefined;
+    } else if (uncertain && !this.refused) {
       this.products.reload();
       this.complain({
         text: 'No sabemos si el envío salió. Fijate en Envíos antes de mandarlo de nuevo.',
       });
     }
+    // After a lost answer, a refusal for the stock says that nothing was sent.
+    this.refused = false;
   }
 
-  private complain(problem: Problem<Product>): void {
+  private missingBarcode({ ids, text }: { ids: number[]; text: string }): ShipmentProblem {
+    const chosen = this.basket.lines().map(({ product }) => product);
+    const missing = ids.flatMap((id) => chosen.filter((product) => product.id === id));
+    if (!missing.length) {
+      return { text };
+    }
+    const named = names.format(missing.map(({ name }) => `«${name}»`));
+    return missing.length === 1
+      ? {
+          text: `${named} no tiene código de barras. Cargáselo antes de mandarlo.`,
+          product: missing[0],
+          withoutBarcode: missing,
+        }
+      : {
+          text: `${named} no tienen código de barras. Cargáselos antes de mandarlos.`,
+          withoutBarcode: missing,
+        };
+  }
+
+  private complain(problem: ShipmentProblem): void {
     this.problem.set(problem);
     this.focusAfterRender(() => this.banner());
   }
 
   protected dispatched(): void {
-    if (this.gone) {
+    if (this.gone || this.barcodeRefusal) {
       return;
     }
     this.router.navigate(['/shipments', this.created], {

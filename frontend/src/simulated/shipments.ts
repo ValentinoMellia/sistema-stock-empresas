@@ -138,6 +138,17 @@ function mustBeWellWritten(companyId: number, destinationId: number, lines: Want
   });
 }
 
+/** Who receives matches by barcode: without one, each shipment would create another product. */
+function mustHaveBarcode(wanted: { product: Product }[]): void {
+  const productIds = wanted
+    .filter(({ product }) => !product.barcode)
+    .map(({ product }) => product.id)
+    .sort((a, b) => a - b);
+  if (productIds.length) {
+    throw new Refusal(409, 'BARCODE_REQUIRED', { data: { productIds } });
+  }
+}
+
 /** Takes it out of the stock of who sends, all or nothing. */
 export function dispatch(
   { data, me }: Call,
@@ -145,6 +156,7 @@ export function dispatch(
   wanted: { product: Product; quantity: number; unitPrice: number | null }[],
   purchaseId: number | null = null,
 ): Shipment {
+  mustHaveBarcode(wanted);
   mustReach(wanted);
   const shipment: Shipment = {
     ...{ id: nextId(data), originId: me.companyId!, destinationId, status: 'IN_TRANSIT' },
