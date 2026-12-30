@@ -18,7 +18,23 @@ DECLARE
   events int;
 BEGIN
   FOR demo IN
-    SELECT * FROM (VALUES
+    WITH company_of (domain, company_id) AS (
+      SELECT map.domain, c.id FROM (VALUES
+        ('distribuidora', '30710000014'),
+        ('kiosco', '30710000022'),
+        ('almacen', '30710000030'),
+        ('sur', '30710000049'),
+        ('canada', '30710000057'),
+        ('sierra', '30710000065'),
+        ('almacen-sur', '30710000073'),
+        ('robles', '30710000081'),
+        ('dona-clara', '30710000103'),
+        ('faro', '30710000111'),
+        ('plaza', '30710000138'),
+        ('tranquera', '30710000146')
+      ) AS map (domain, cuit) JOIN company c ON c.cuit = map.cuit
+    )
+    SELECT rows.*, a.company_id AS buyer_id, b.company_id AS supplier_id FROM (VALUES
       ( 1, 'almacen-sur',   'sur',           '{S-02,S-04}'::text[], 10, '{}'::text[],                     3),
       ( 2, 'robles',        'canada',        '{C-07,C-09}',          8, '{}',                             2),
       ( 3, 'faro',          'sierra',        '{F-14,F-16}',         12, '{adjust}',                       4),
@@ -40,11 +56,15 @@ BEGIN
       (17, 'dona-clara',    'sierra',        '{F-14}',               9, '{accept,hold,modify,accept}',   33),
       (18, 'almacen',       'sur',           '{S-02}',               6, '{accept}',                       8)
     ) AS rows (number, buyer, supplier, codes, quantity, actions, days_ago)
+    JOIN company_of a ON a.domain = rows.buyer
+    JOIN company_of b ON b.domain = rows.supplier
     ORDER BY days_ago DESC
   LOOP
     key := ('00000000-0000-4000-9000-' || lpad(demo.number::text, 12, '0'))::uuid;
-    SELECT * INTO buyer FROM app_user WHERE email = 'operador@' || demo.buyer || '.example';
-    SELECT * INTO supplier FROM app_user WHERE email = 'operador@' || demo.supplier || '.example';
+    SELECT * INTO buyer FROM app_user
+      WHERE company_id = demo.buyer_id AND active AND email = 'operador@' || demo.buyer || '.example';
+    SELECT * INTO supplier FROM app_user
+      WHERE company_id = demo.supplier_id AND active AND email = 'operador@' || demo.supplier || '.example';
     CONTINUE WHEN buyer.id IS NULL OR supplier.id IS NULL
       OR EXISTS (SELECT 1 FROM purchase WHERE buyer_id = buyer.company_id AND request_key = key)
       OR (SELECT count(*) FROM product WHERE company_id = supplier.company_id AND code = ANY (demo.codes)

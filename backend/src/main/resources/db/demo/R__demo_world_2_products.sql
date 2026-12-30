@@ -42,19 +42,19 @@ BEGIN
     (24, '2100000000249', 'Chocolate 100 g',         2500)
   ),
   -- Which part of the list each company has, and the prefix of its codes.
-  catalog (domain, prefix, first_item, last_item) AS (VALUES
-    ('distribuidora', 'D',  2, 13),
-    ('kiosco',        'K',  2,  7),
-    ('almacen',       'AL', 1,  8),
-    ('sur',           'S',  1, 15),
-    ('canada',        'C',  5, 19),
-    ('sierra',        'F', 10, 24),
-    ('almacen-sur',   'AS', 1,  8),
-    ('robles',        'R',  1,  8),
-    ('dona-clara',    'DC', 1,  8),
-    ('faro',          'EF', 1,  8),
-    ('plaza',         'PN', 1,  8),
-    ('tranquera',     'T',  1,  8)
+  catalog (cuit, domain, prefix, first_item, last_item) AS (VALUES
+    ('30710000014', 'distribuidora', 'D',  2, 13),
+    ('30710000022', 'kiosco',        'K',  2,  7),
+    ('30710000030', 'almacen',       'AL', 1,  8),
+    ('30710000049', 'sur',           'S',  1, 15),
+    ('30710000057', 'canada',        'C',  5, 19),
+    ('30710000065', 'sierra',        'F', 10, 24),
+    ('30710000073', 'almacen-sur',   'AS', 1,  8),
+    ('30710000081', 'robles',        'R',  1,  8),
+    ('30710000103', 'dona-clara',    'DC', 1,  8),
+    ('30710000111', 'faro',          'EF', 1,  8),
+    ('30710000138', 'plaza',         'PN', 1,  8),
+    ('30710000146', 'tranquera',     'T',  1,  8)
   )
   SELECT c.id AS company_id, c.sells_to_companies AS sells, op.id AS operator_id, sup.id AS supervisor_id,
          item.item, item.barcode, item.name, catalog.prefix || '-' || lpad(item.item::text, 2, '0') AS code,
@@ -63,11 +63,13 @@ BEGIN
          CASE WHEN item.item % 12 <> 0 THEN item.price END AS price,
          c.sells_to_companies AND item.item % 6 <> 0 AS published
   FROM catalog
-  JOIN app_user AS op ON op.email = 'operador@' || catalog.domain || '.example'
-  JOIN company c ON c.id = op.company_id
+  -- Only the accounts of the demo, in the company of the demo: a person may have taken one of those emails.
+  JOIN company c ON c.cuit = catalog.cuit
+  JOIN app_user AS op ON op.company_id = c.id AND op.email = 'operador@' || catalog.domain || '.example'
   -- A small shop may have nobody but its administrator: they can do what a supervisor does.
   JOIN LATERAL (SELECT id FROM app_user
-                WHERE company_id = c.id AND role IN ('SUPERVISOR', 'ADMIN') AND active
+                WHERE company_id = c.id AND active
+                  AND email IN ('supervisor@' || catalog.domain || '.example', 'admin@' || catalog.domain || '.example')
                 ORDER BY role DESC LIMIT 1) AS sup ON true
   JOIN item ON item.item BETWEEN catalog.first_item AND catalog.last_item
   ORDER BY company_id, code

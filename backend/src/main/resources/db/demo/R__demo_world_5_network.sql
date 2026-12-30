@@ -6,7 +6,8 @@
 WITH created AS (
   INSERT INTO network (company_id, name, created_at)
   SELECT company_id, 'Red La Cañada', now() - interval '50 days'
-  FROM app_user WHERE email = 'admin@canada.example'
+  FROM app_user u JOIN company c ON c.id = u.company_id AND c.cuit = '30710000057'
+  WHERE u.email = 'admin@canada.example'
   ON CONFLICT (company_id) DO NOTHING
   RETURNING id, company_id
 ),
@@ -14,20 +15,21 @@ networks AS (
   SELECT id, company_id, 'canada' AS owner FROM created
   UNION ALL
   SELECT n.id, n.company_id, 'distribuidora'
-  FROM created, network n JOIN app_user u ON u.company_id = n.company_id AND u.email = 'admin@distribuidora.example'
+  FROM created, network n
+  JOIN company c ON c.id = n.company_id AND c.cuit = '30710000014'
 ),
 -- seen: how many of the oldest notices of the owner the member has already seen.
-member (owner, domain, status, days_ago, seen) AS (VALUES
-  ('canada',        'kiosco',      'ACTIVE',   40, 8),
-  ('canada',        'almacen-sur', 'ACTIVE',   40, 1000),
-  ('canada',        'robles',      'ACTIVE',   30, 0),
-  ('canada',        'dona-clara',  'INVITED',   3, 0),
-  ('canada',        'faro',        'REJECTED', 35, 0),
-  ('canada',        'plaza',       'LEFT',     45, 0),
-  ('distribuidora', 'almacen-sur', 'ACTIVE',    0, 5),
-  ('distribuidora', 'robles',      'INVITED',   0, 0),
-  ('distribuidora', 'faro',        'LEFT',      0, 0),
-  ('distribuidora', 'plaza',       'REJECTED',  0, 0)
+member (owner, domain, cuit, status, days_ago, seen) AS (VALUES
+  ('canada',        'kiosco',      '30710000022', 'ACTIVE',   40, 8),
+  ('canada',        'almacen-sur', '30710000073', 'ACTIVE',   40, 1000),
+  ('canada',        'robles',      '30710000081', 'ACTIVE',   30, 0),
+  ('canada',        'dona-clara',  '30710000103', 'INVITED',   3, 0),
+  ('canada',        'faro',        '30710000111', 'REJECTED', 35, 0),
+  ('canada',        'plaza',       '30710000138', 'LEFT',     45, 0),
+  ('distribuidora', 'almacen-sur', '30710000073', 'ACTIVE',    0, 5),
+  ('distribuidora', 'robles',      '30710000081', 'INVITED',   0, 0),
+  ('distribuidora', 'faro',        '30710000111', 'LEFT',      0, 0),
+  ('distribuidora', 'plaza',       '30710000138', 'REJECTED',  0, 0)
 )
 INSERT INTO network_member (network_id, company_id, status, invited_at, since, last_seen_id)
 SELECT networks.id, u.company_id, member.status, now() - make_interval(days => member.days_ago),
@@ -36,5 +38,6 @@ SELECT networks.id, u.company_id, member.status, now() - make_interval(days => m
                                       ORDER BY id LIMIT member.seen) AS oldest), 0)
 FROM member
 JOIN networks ON networks.owner = member.owner
-JOIN app_user u ON u.email = 'admin@' || member.domain || '.example'
+JOIN company joined ON joined.cuit = member.cuit
+JOIN app_user u ON u.company_id = joined.id AND u.email = 'admin@' || member.domain || '.example'
 ON CONFLICT DO NOTHING;

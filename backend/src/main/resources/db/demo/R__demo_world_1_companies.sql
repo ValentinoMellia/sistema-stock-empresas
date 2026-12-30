@@ -2,6 +2,8 @@
 -- people of R__demo_data.sql (Flyway orders the files by name). Everyone has the password of the other demo
 -- accounts. A second run adds nothing.
 
+-- The email is <account>@<domain>.example. The last column says if the person still works there.
+WITH created AS (
 INSERT INTO company (name, cuit, type, sells_to_companies, delivers, suspended_at, suspension_reason, created_at)
 SELECT name, cuit, type, sells, delivers,
        CASE WHEN reason IS NOT NULL THEN now() - interval '2 days' END, reason, now() - interval '65 days'
@@ -16,11 +18,21 @@ FROM (VALUES
   ('Kiosco Plaza Norte',     '30710000138', 'RETAILER',       false, false, NULL),
   ('Almacén La Tranquera',   '30710000146', 'RETAILER',       false, false, 'Cuenta suspendida de ejemplo')
 ) AS demo (name, cuit, type, sells, delivers, reason)
-ON CONFLICT (cuit) DO NOTHING;
+ON CONFLICT (cuit) DO NOTHING
+RETURNING id, cuit
+),
+-- Accounts with the public password go only into companies of the demo: the ones created now, and the three of
+-- R__demo_data.sql. A CUIT that a person registered gets nobody.
+company_of_the_demo AS (
+  SELECT id, cuit FROM created
+  UNION ALL
+  SELECT c.id, c.cuit FROM company c JOIN app_user u ON u.company_id = c.id
+  WHERE (c.cuit, u.email) IN (('30710000014', 'admin@distribuidora.example'),
+                              ('30710000022', 'admin@kiosco.example'), ('30710000030', 'admin@almacen.example'))
+)
 
--- The email is <account>@<domain>.example. The last column says if the person still works there.
 INSERT INTO app_user (company_id, name, email, phone, role, password_hash, email_confirmed_at, active, created_at)
-SELECT company.id, demo.name, demo.account || '@' || demo.domain || '.example', '3510000100', demo.role,
+SELECT c.id, demo.name, demo.account || '@' || demo.domain || '.example', '3510000100', demo.role,
        '{bcrypt}$2a$10$qSPdVFW0TLQb/5i/HKJ89OqqUo/4Rorq.7S9AinNc0a55p//ae/wG',
        now() - interval '65 days', demo.active, now() - interval '65 days'
 FROM (VALUES
@@ -59,14 +71,15 @@ FROM (VALUES
   ('30710000146', 'tranquera',     'supervisor', 'Elena Ficticia',   'SUPERVISOR', true),
   ('30710000146', 'tranquera',     'operador',   'Fabián Prueba',    'OPERATOR',   true)
 ) AS demo (cuit, domain, account, name, role, active)
-JOIN company ON company.cuit = demo.cuit
+JOIN company_of_the_demo c ON c.cuit = demo.cuit
 ON CONFLICT (email) DO NOTHING;
 
 -- One invitation that nobody has accepted yet. The hash is of a random value: no link opens it, and no code in
 -- this repository can. To try accepting one, invite somebody again from the screen.
 INSERT INTO user_invitation (company_id, email, role, token_hash, invited_by, expires_at)
-SELECT company_id, 'nuevo@sur.example', 'OPERATOR',
+SELECT u.company_id, 'nuevo@sur.example', 'OPERATOR',
        encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')), 'hex'),
-       id, now() + interval '48 hours'
-FROM app_user WHERE email = 'admin@sur.example'
+       u.id, now() + interval '48 hours'
+FROM app_user u JOIN company c ON c.id = u.company_id AND c.cuit = '30710000049'
+WHERE u.email = 'admin@sur.example'
 ON CONFLICT DO NOTHING;

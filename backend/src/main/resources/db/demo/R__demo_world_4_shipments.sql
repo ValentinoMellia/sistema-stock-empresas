@@ -21,7 +21,23 @@ DECLARE
   number int;
 BEGIN
   FOR demo IN
-    SELECT * FROM (VALUES
+    WITH company_of (domain, company_id) AS (
+      SELECT map.domain, c.id FROM (VALUES
+        ('distribuidora', '30710000014'),
+        ('kiosco', '30710000022'),
+        ('almacen', '30710000030'),
+        ('sur', '30710000049'),
+        ('canada', '30710000057'),
+        ('sierra', '30710000065'),
+        ('almacen-sur', '30710000073'),
+        ('robles', '30710000081'),
+        ('dona-clara', '30710000103'),
+        ('faro', '30710000111'),
+        ('plaza', '30710000138'),
+        ('tranquera', '30710000146')
+      ) AS map (domain, cuit) JOIN company c ON c.cuit = map.cuit
+    )
+    SELECT rows.*, a.company_id AS sender_id, b.company_id AS receiver_id FROM (VALUES
       -- number, sender, receiver, purchase of part 3, products, quantity (both only without purchase), steps
       ( 1, 'sur',           'almacen-sur', 14,   NULL::text[],   NULL::int, '{receive}'::text[],          48),
       ( 2, 'sur',           'plaza',       NULL, '{S-04,S-07,S-09}',    10, '{receive}',                  28),
@@ -37,11 +53,15 @@ BEGIN
       (12, 'sierra',        'kiosco',      NULL, '{F-16}',               4, '{}',                          4),
       (13, 'sur',           'almacen',     NULL, '{S-02,S-04}',         20, '{receive}',                  55)
     ) AS rows (number, sender, receiver, purchase, codes, quantity, steps, days_ago)
+    JOIN company_of a ON a.domain = rows.sender
+    JOIN company_of b ON b.domain = rows.receiver
     ORDER BY days_ago DESC
   LOOP
     key := ('00000000-0000-4000-9000-' || lpad(demo.number::text, 12, '0'))::uuid;
-    SELECT * INTO sender FROM app_user WHERE email = 'operador@' || demo.sender || '.example';
-    SELECT * INTO receiver FROM app_user WHERE email = 'operador@' || demo.receiver || '.example';
+    SELECT * INTO sender FROM app_user
+      WHERE company_id = demo.sender_id AND active AND email = 'operador@' || demo.sender || '.example';
+    SELECT * INTO receiver FROM app_user
+      WHERE company_id = demo.receiver_id AND active AND email = 'operador@' || demo.receiver || '.example';
     CONTINUE WHEN sender.id IS NULL OR receiver.id IS NULL
       OR EXISTS (SELECT 1 FROM shipment WHERE origin_id = sender.company_id AND request_key = key);
 
