@@ -290,6 +290,44 @@ describe('simulatedApi', () => {
     expect(await refused(ask('GET', `/shipments/${id}`))).toEqual([404, 'NOT_FOUND']);
   });
 
+  it('counts and rejects nothing of a suspended company, after looking who asks', async () => {
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/1/suspend', { reason: 'No paga' });
+    const other = [409, 'OTHER_COMPANY_SUSPENDED'];
+    const count = (version: number) => ask('POST', '/shipments/57/count', { version, lines: [] });
+    const reject = (reason: string, version = 0) =>
+      ask('POST', '/shipments/57/reject', { reason, version });
+
+    await signIn('admin@almacen.example');
+    expect(await refused(count(0))).toEqual([404, 'NOT_FOUND']);
+    await signIn('admin@kiosco.example');
+    // Before the version and the lines, which are not looked at.
+    expect(await refused(count(7))).toEqual(other);
+    expect(await refused(reject('Ya no', 7))).toEqual(other);
+    // A badly written request is refused before looking anything up.
+    expect(await refused(reject(' '))).toEqual([400, 'VALIDATION_ERROR']);
+    expect(await ask('GET', '/shipments/57')).toMatchObject({ status: 'IN_TRANSIT', actions: [] });
+  });
+
+  it('answers no difference of a suspended company', async () => {
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/3/suspend', { reason: 'No paga' });
+    await signIn('operador@distribuidora.example');
+    const answer = (action: string, body: object) =>
+      ask('POST', `/shipments/54/${action}`, { version: 1, ...body });
+    const other = [409, 'OTHER_COMPANY_SUSPENDED'];
+
+    expect(await refused(answer('accept-difference', {}))).toEqual(other);
+    expect(await refused(answer('reject-difference', { reason: 'Salieron 24' }))).toEqual(other);
+    expect(await refused(answer('reject-difference', { reason: ' ' }))).toEqual([
+      ...[400, 'VALIDATION_ERROR'],
+    ]);
+    expect(await ask('GET', '/shipments/54')).toMatchObject({
+      status: 'WITH_DIFFERENCES',
+      actions: [],
+    });
+  });
+
   it('reserves, releases and takes out the stock of a purchase', async () => {
     const [seller, buyer] = ['operador@distribuidora.example', 'admin@kiosco.example'];
     const as = async <T = { id: number; version: number; actions: string[] }>(
