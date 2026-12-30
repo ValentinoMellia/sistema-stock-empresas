@@ -215,6 +215,26 @@ class DemoWorldTest extends AbstractMigrationTest {
 		assertThat((long) pedro.get("unseen")).isPositive();
 	}
 
+	// So the activity of a company has more than one name in it.
+	@Test
+	void bothOperatorsOfACompanyHaveActed() {
+		assertThat(jdbc.queryForList("""
+				SELECT u.email FROM app_user u WHERE u.active AND u.email ~ '^operador2?@'
+				AND EXISTS (SELECT 1 FROM app_user other WHERE other.company_id = u.company_id AND other.id <> u.id
+					AND other.active AND other.email ~ '^operador2?@')
+				AND NOT EXISTS (SELECT 1 FROM stock_movement WHERE user_id = u.id
+					UNION ALL SELECT 1 FROM purchase_event WHERE user_id = u.id
+					UNION ALL SELECT 1 FROM shipment_event WHERE user_id = u.id)
+				""", String.class)).isEmpty();
+		assertThat(jdbc.queryForObject("""
+				SELECT count(*) FROM app_user u WHERE NOT u.active AND EXISTS (
+					SELECT 1 FROM stock_movement WHERE user_id = u.id
+					UNION ALL SELECT 1 FROM catalog_change WHERE user_id = u.id
+					UNION ALL SELECT 1 FROM purchase_event WHERE user_id = u.id
+					UNION ALL SELECT 1 FROM shipment_event WHERE user_id = u.id)
+				""", Long.class)).isZero();
+	}
+
 	// A database that somebody has been using: the scripts neither fail nor bring anything back.
 	@Test
 	void runningTheScriptsOnAUsedDatabaseChangesNothing() {

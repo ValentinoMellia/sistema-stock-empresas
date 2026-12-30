@@ -59,9 +59,13 @@ BEGIN
   LOOP
     key := ('00000000-0000-4000-9000-' || lpad(demo.number::text, 12, '0'))::uuid;
     SELECT * INTO sender FROM app_user
-      WHERE company_id = demo.sender_id AND active AND email = 'operador@' || demo.sender || '.example';
+      WHERE company_id = demo.sender_id AND active
+        AND email IN ('operador@' || demo.sender || '.example', 'operador2@' || demo.sender || '.example')
+      ORDER BY (email LIKE 'operador2@%') = (demo.number % 2 = 0) DESC LIMIT 1;
     SELECT * INTO receiver FROM app_user
-      WHERE company_id = demo.receiver_id AND active AND email = 'operador@' || demo.receiver || '.example';
+      WHERE company_id = demo.receiver_id AND active
+        AND email IN ('operador@' || demo.receiver || '.example', 'operador2@' || demo.receiver || '.example')
+      ORDER BY (email LIKE 'operador2@%') = (demo.number % 2 = 0) DESC LIMIT 1;
     CONTINUE WHEN sender.id IS NULL OR receiver.id IS NULL
       OR EXISTS (SELECT 1 FROM shipment WHERE origin_id = sender.company_id AND request_key = key);
 

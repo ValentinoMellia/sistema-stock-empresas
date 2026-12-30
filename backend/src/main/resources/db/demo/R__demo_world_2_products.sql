@@ -65,13 +65,17 @@ BEGIN
   FROM catalog
   -- Only the accounts of the demo, in the company of the demo: a person may have taken one of those emails.
   JOIN company c ON c.cuit = catalog.cuit
-  JOIN app_user AS op ON op.company_id = c.id AND op.email = 'operador@' || catalog.domain || '.example'
   -- A small shop may have nobody but its administrator: they can do what a supervisor does.
   JOIN LATERAL (SELECT id FROM app_user
                 WHERE company_id = c.id AND active
                   AND email IN ('supervisor@' || catalog.domain || '.example', 'admin@' || catalog.domain || '.example')
                 ORDER BY role DESC LIMIT 1) AS sup ON true
   JOIN item ON item.item BETWEEN catalog.first_item AND catalog.last_item
+  -- Where there are two active operators, they take turns.
+  JOIN LATERAL (SELECT id FROM app_user
+                WHERE company_id = c.id AND active
+                  AND email IN ('operador@' || catalog.domain || '.example', 'operador2@' || catalog.domain || '.example')
+                ORDER BY (email LIKE 'operador2@%') = (item.item % 2 = 0) DESC LIMIT 1) AS op ON true
   ORDER BY company_id, code
   LOOP
     INSERT INTO product (company_id, code, name, barcode, stock, price, published, version, created_at)
