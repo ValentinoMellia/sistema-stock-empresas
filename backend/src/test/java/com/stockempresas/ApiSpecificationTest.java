@@ -141,33 +141,33 @@ class ApiSpecificationTest extends AbstractApiTest {
 	@Test
 	void saysWhoCanUseEachOperationOfPurchasesAndItsBusinessErrors() {
 		var codes = new LinkedHashMap<String, Set<String>>();
-		codes.put("GET /api/v1/purchases", Set.of("VALIDATION_ERROR"));
-		codes.put("GET /api/v1/purchases/{id}", Set.of("NOT_FOUND"));
+		codes.put("GET /api/v1/purchases", Set.of());
+		codes.put("GET /api/v1/purchases/{id}", Set.of());
 		codes.put("POST /api/v1/purchases",
-				Set.of("VALIDATION_ERROR", "NOT_FOUND", "PRICE_CHANGED", "PRODUCT_UNAVAILABLE", "KEY_REUSED", "BUSY"));
+				Set.of("PRICE_CHANGED", "PRODUCT_UNAVAILABLE", "KEY_REUSED", "BUSY"));
 		codes.put("PUT /api/v1/purchases/{id}/lines",
-				Set.of("VALIDATION_ERROR", "NOT_ALLOWED", "NOT_FOUND", "PRICE_CHANGED", "PRODUCT_UNAVAILABLE",
+				Set.of("PRICE_CHANGED", "PRODUCT_UNAVAILABLE",
 						"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/purchases/{id}/accept",
-				Set.of("VALIDATION_ERROR", "NOT_ALLOWED", "NOT_FOUND", "COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK",
+				Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK",
 						"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/purchases/{id}/adjust",
-				Set.of("VALIDATION_ERROR", "NOT_ALLOWED", "NOT_FOUND", "COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK",
+				Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK",
 						"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/purchases/{id}/reject",
-				Set.of("VALIDATION_ERROR", "NOT_ALLOWED", "NOT_FOUND", "COMPANY_DOES_NOT_SELL", "VERSION_CONFLICT",
+				Set.of("COMPANY_DOES_NOT_SELL", "VERSION_CONFLICT",
 						"INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/purchases/{id}/confirm-adjustment",
-				Set.of("VALIDATION_ERROR", "NOT_ALLOWED", "NOT_FOUND", "VERSION_CONFLICT", "INVALID_STATUS",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS",
 						"OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/purchases/{id}/cancel",
-				Set.of("VALIDATION_ERROR", "NOT_FOUND", "VERSION_CONFLICT", "INVALID_STATUS",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS",
 						"OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/purchases/{id}/hold",
-				Set.of("VALIDATION_ERROR", "NOT_ALLOWED", "NOT_FOUND", "COMPANY_DOES_NOT_SELL", "VERSION_CONFLICT",
+				Set.of("COMPANY_DOES_NOT_SELL", "VERSION_CONFLICT",
 						"INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/purchases/{id}/dispatch",
-				Set.of("VALIDATION_ERROR", "NOT_ALLOWED", "NOT_FOUND", "COMPANY_DOES_NOT_SELL", "BARCODE_REQUIRED",
+				Set.of("COMPANY_DOES_NOT_SELL", "BARCODE_REQUIRED",
 						"KEY_REUSED", "VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 
 		assertWhoAndCodes(codes, "/api/v1/purchases");
