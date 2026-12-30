@@ -67,6 +67,7 @@ class ShipmentController {
 
 	@Operation(summary = "Despachar un envío",
 			description = "Saca las unidades del stock disponible, todo o nada: hasta 100 renglones, un producto por renglón. "
+				+ "Si el destino no existe o está suspendido, 404. "
 				+ "Errores propios: COMPANY_DOES_NOT_SELL (403), NOT_ENOUGH_STOCK y BARCODE_REQUIRED (409), "
 				+ "KEY_REUSED (422) y BUSY (503). "
 				+ "Quién puede: operador, supervisor o administrador de una empresa que vende a otras.")
