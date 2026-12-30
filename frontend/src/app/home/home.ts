@@ -50,8 +50,6 @@ export class Home {
   protected readonly ready = computed(() => this.lists.every(({ page }) => page.hasValue()));
   private readonly found = computed(() =>
     this.lists
-      // The value of a list with an error cannot be read.
-      .filter(({ page }) => page.hasValue())
       .map(({ task, page }) => ({
         task,
         rows: page.value()!.content,
