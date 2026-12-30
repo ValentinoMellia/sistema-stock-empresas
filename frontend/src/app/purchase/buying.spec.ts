@@ -421,6 +421,27 @@ describe('Making a purchase', () => {
     );
   });
 
+  it('does not say that nothing was saved when busy after a lost answer', async () => {
+    const { press, asked, text, stable } = await openReview();
+    press('Mandar pedido');
+    const first = await asked('/api/v1/purchases', 'POST');
+    first.error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(text()).toContain('No sabemos si el pedido salió'));
+    await stable();
+
+    press('Mandar pedido');
+    const second = await asked('/api/v1/purchases', 'POST');
+    second.flush({ code: 'BUSY' }, CONFLICT);
+    await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
+    expect(text()).not.toContain('no se guardó nada');
+
+    press('Mandar pedido');
+    const third = await asked('/api/v1/purchases', 'POST');
+    expect(third.request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
   it('starts from what was asked when it is changed', async () => {
     const { box, write, press, asked, router, stable } = await openCatalog('/purchases/128/edit');
     expect(box('Cantidad de Alfajor triple').value).toBe('24');

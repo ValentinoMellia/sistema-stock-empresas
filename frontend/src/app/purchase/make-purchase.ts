@@ -14,7 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import { apiErrorOf, doesNotExist, mayBeDone } from '../core/api-error.model';
 import { Basket, Problem } from '../core/basket';
 import { Company, companyType } from '../core/company';
-import { errorMessage } from '../core/error-messages';
+import { errorMessage, retryMessage } from '../core/error-messages';
 import { moneyText } from '../core/formats';
 import { RequestKey } from '../core/request-key';
 import { MOST_STOCK } from '../product/quantity';
@@ -288,7 +288,7 @@ export class MakePurchase {
           : 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.',
       });
     } else {
-      this.complain({ text: errorMessage(error) });
+      this.complain({ text: retryMessage(error, this.uncertain) });
     }
   }
 
