@@ -62,7 +62,7 @@ class ShipmentQueryService {
 			.stream()
 			.collect(Collectors.groupingBy(ShipmentLine::shipmentId));
 		return found.map(shipment -> ShipmentSummary.of(shipment, names.get(shipment.otherCompany(user.companyId())).name(),
-				ShipmentResponse.totalOf(sent.getOrDefault(shipment.id(), List.of()))));
+				ShipmentResponse.totalOf(shipment, sent.getOrDefault(shipment.id(), List.of()))));
 	}
 
 	/** The delivery note is printed with this: it reads the copies of the lines, never the products of today. */
@@ -82,7 +82,7 @@ class ShipmentQueryService {
 		// Nothing can be done with a suspended company until it comes back.
 		boolean suspended = companies.get(shipment.otherCompany(user.companyId())).suspended();
 		return new ShipmentDetail(shipment.id(), side, companies.get(shipment.originId()).name(),
-				companies.get(shipment.destinationId()).name(), shipment.status(), null, ShipmentResponse.totalOf(sent),
+				companies.get(shipment.destinationId()).name(), shipment.status(), null, ShipmentResponse.totalOf(shipment, sent),
 				shipment.createdAt(), shipment.version(),
 				suspended ? List.of() : shipment.status().state().actionsFor(side),
 				sent.stream()

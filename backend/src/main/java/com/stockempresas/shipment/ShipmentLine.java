@@ -101,6 +101,11 @@ class ShipmentLine {
 		return sentQuantity;
 	}
 
+	/** What did not arrive, once the goods are counted. */
+	int missingQuantity() {
+		return sentQuantity - receivedQuantity;
+	}
+
 	Integer receivedQuantity() {
 		return receivedQuantity;
 	}

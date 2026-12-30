@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -133,18 +134,16 @@ public class StockService {
 	}
 
 	/**
-	 * Puts what a shipment brought in the stock of the company of the person, and returns the id of the product
-	 * where each line entered, by the id of the line. As dispatch, it never opens its own transaction.
+	 * Puts what a shipment brought in the stock of its receiver, and returns the id of the product where each line
+	 * entered, by the id of the line. The receiver comes apart because the person may be of the company that sent.
+	 * As dispatch, it never opens its own transaction.
 	 */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Map<Long, Long> receive(SignedInUser user, Long shipmentId, List<ReceivedItem> items) {
-		var matched = matcher.match(user.companyId(), items);
+	public Map<Long, Long> receive(SignedInUser user, Long receiverId, Long shipmentId, List<ReceivedItem> items) {
+		var matched = matcher.match(receiverId, items);
 		for (var item : items) {
-			Product product = matched.get(item.lineId());
-			product.receive(item.quantity());
-			movements.save(StockMovement.ofShipment(shipmentId, product, MovementType.SHIPMENT_RECEIVED, item.quantity(),
-					user.id(), now()));
+			enter(user, matched.get(item.lineId()), item.quantity(), MovementType.SHIPMENT_RECEIVED, shipmentId);
 		}
 		movements.flush();
 		return matched.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().id()));
@@ -159,13 +158,40 @@ public class StockService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void giveBack(SignedInUser user, Long senderId, Long shipmentId, List<DispatchItem> items) {
 		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
-		for (var product : products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), senderId)) {
-			int quantity = quantities.get(product.id());
-			product.receive(quantity);
-			movements.save(StockMovement.ofShipment(shipmentId, product, MovementType.SHIPMENT_RETURNED, quantity,
-					user.id(), now()));
+		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), senderId);
+		// The database does not let it happen. If it did, those units would be lost without an error.
+		if (locked.size() < quantities.size()) {
+			throw new IllegalStateException("A product of shipment " + shipmentId + " is missing");
+		}
+		for (var product : locked) {
+			enter(user, product, quantities.get(product.id()), MovementType.SHIPMENT_RETURNED, shipmentId);
 		}
 		movements.flush();
+	}
+
+	/**
+	 * Splits a shipment between its two companies: what arrived enters in the receiver and the rest goes back to
+	 * the sender. All the products are locked first, together: receive and giveBack ask again for rows that are
+	 * already taken. Returns the same as receive.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Map<Long, Long> split(SignedInUser user, Long senderId, Long receiverId, Long shipmentId,
+			List<ReceivedItem> arrived, List<DispatchItem> missing) {
+		products.findAllOfBothForUpdate(senderId, missing.stream().map(DispatchItem::productId).toList(), receiverId,
+				arrived.stream().map(ReceivedItem::barcode).filter(Objects::nonNull).toList());
+		var entered = receive(user, receiverId, shipmentId, arrived);
+		giveBack(user, senderId, shipmentId, missing);
+		return entered;
+	}
+
+	/** The stock of the other company is private: if the units do not fit there, the answer does not say why. */
+	private void enter(SignedInUser user, Product product, int quantity, MovementType type, Long shipmentId) {
+		if (!product.companyId().equals(user.companyId()) && !product.canReceive(quantity)) {
+			throw new BusinessException(ErrorCode.OTHER_COMPANY_LIMIT);
+		}
+		product.receive(quantity);
+		movements.save(StockMovement.ofShipment(shipmentId, product, type, quantity, user.id(), now()));
 	}
 
 	/** The kiosk matches what it receives by barcode: without one, each shipment would create another product. */

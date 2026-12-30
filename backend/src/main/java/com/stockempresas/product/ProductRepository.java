@@ -57,6 +57,18 @@ interface ProductRepository extends Repository<Product, Long> {
 	@Query("select p from Product p where p.companyId = :companyId and p.barcode in :barcodes order by p.id")
 	List<Product> findAllByBarcodeForUpdate(Long companyId, Collection<String> barcodes);
 
+	/**
+	 * The two searches above in one, for the operations that change the stock of both companies. The order goes
+	 * across the two: one company after the other would leave two shipments that cross waiting for each other.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+	@Query("""
+			select p from Product p where (p.companyId = :senderId and p.id in :ids)
+			or (p.companyId = :receiverId and p.barcode in :barcodes) order by p.id""")
+	List<Product> findAllOfBothForUpdate(Long senderId, Collection<Long> ids, Long receiverId,
+			Collection<String> barcodes);
+
 	/** The codes that look like the ones of CreateProductStep, whoever wrote them. */
 	@Query("select p.code from Product p where p.companyId = :companyId and p.code like 'AUTO-%'")
 	List<String> findAutomaticCodes(Long companyId);
