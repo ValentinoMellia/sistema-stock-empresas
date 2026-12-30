@@ -297,7 +297,8 @@ class PurchaseService {
 		if (supplierId.equals(user.companyId())) {
 			throw new InvalidFieldException("supplierId", "Tiene que ser otra empresa");
 		}
-		if (!companies.findVisible(supplierId).sellsToCompanies()) {
+		// Until this purchase is saved, the supplier cannot stop selling. After that, the purchase does not let it.
+		if (!companies.lockVisible(supplierId).sellsToCompanies()) {
 			throw new InvalidFieldException("supplierId", "Esta empresa no vende a otras");
 		}
 	}

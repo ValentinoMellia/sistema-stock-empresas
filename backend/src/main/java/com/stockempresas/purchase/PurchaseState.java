@@ -34,6 +34,11 @@ abstract class PurchaseState {
 		}
 	}
 
+	/** Nobody can do anything else with the purchase. */
+	final boolean isFinal() {
+		return accepted.isEmpty();
+	}
+
 	/** Whether the supplier keeps apart what it accepted. */
 	boolean reserves() {
 		return false;

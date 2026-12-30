@@ -33,4 +33,10 @@ class ArchitectureTest {
 	static final ArchRule noModuleCallsTheNetwork = noClasses().that().resideOutsideOfPackage("com.stockempresas.network..")
 		.should().dependOnClassesThat().resideInAPackage("com.stockempresas.network..");
 
+	/** A purchase needs its companies, so "account" asks through SellingGuard and never knows who answers. */
+	@ArchTest
+	static final ArchRule accountDoesNotKnowThePurchases = noClasses().that()
+		.resideInAPackage("com.stockempresas.account..")
+		.should().dependOnClassesThat().resideInAPackage("com.stockempresas.purchase..");
+
 }

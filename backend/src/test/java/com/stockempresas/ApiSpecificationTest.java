@@ -174,6 +174,12 @@ class ApiSpecificationTest extends AbstractApiTest {
 	}
 
 	@Test
+	void saysWhoCanUseTheSettingsOfTheCompanyAndTheirBusinessErrors() {
+		assertWhoAndCodes(Map.of("GET /api/v1/company/settings", Set.of(), "PUT /api/v1/company/settings",
+				Set.of("OPEN_PURCHASES", "BUSY")), "/api/v1/company/settings");
+	}
+
+	@Test
 	void showsTheLimitOfLinesOfAShipment() {
 		for (String name : Set.of("POST /api/v1/shipments", "POST /api/v1/shipments/{id}/count")) {
 			var request = schema(operation(name).at("/requestBody/content/application~1json/schema"));

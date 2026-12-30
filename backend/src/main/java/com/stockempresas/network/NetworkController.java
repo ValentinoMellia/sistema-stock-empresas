@@ -45,7 +45,8 @@ class NetworkController {
 	}
 
 	@Operation(summary = "Crear mi red",
-			description = "Una por empresa. Quién puede: administrador de una empresa que vende a otras.")
+			description = "Una por empresa. Errores propios: COMPANY_DOES_NOT_SELL (403), NETWORK_EXISTS (409) y BUSY "
+				+ "(503). Quién puede: administrador de una empresa que vende a otras.")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	NetworkResponse create(@AuthenticationPrincipal SignedInUser user, @Valid @RequestBody CreateNetworkRequest request) {
@@ -62,8 +63,8 @@ class NetworkController {
 	}
 
 	@Operation(summary = "Invitar una empresa",
-			description = "Queda como invitada hasta que responda. Quién puede: administrador de una empresa que "
-				+ "vende a otras.")
+			description = "Queda como invitada hasta que responda. Errores propios: COMPANY_DOES_NOT_SELL (403), "
+				+ "ALREADY_INVITED (409) y BUSY (503). Quién puede: administrador de una empresa que vende a otras.")
 	@PostMapping("/members")
 	@ResponseStatus(HttpStatus.CREATED)
 	NetworkMemberResponse invite(@AuthenticationPrincipal SignedInUser user,
