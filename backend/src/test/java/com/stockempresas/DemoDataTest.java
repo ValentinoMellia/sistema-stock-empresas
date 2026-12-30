@@ -37,9 +37,10 @@ class DemoDataTest extends AbstractMigrationTest {
 		DataSource dataSource;
 
 		@Test
-		void loadsThreeCompaniesAndOneUserPerRole() {
+		void keepsTheFirstThreeCompaniesAndTheirSixPeople() {
 			assertThat(demoJdbc.queryForList("""
 					SELECT concat_ws('|', name, type, sells_to_companies, delivers) FROM company
+					WHERE cuit IN ('30710000014', '30710000022', '30710000030')
 					""", String.class))
 					.containsExactlyInAnyOrder(
 							"Distribuidora del Centro|DISTRIBUTOR|t|t",
@@ -47,6 +48,8 @@ class DemoDataTest extends AbstractMigrationTest {
 							"Almacén Don Pepe|RETAILER|f|f");
 			assertThat(demoJdbc.queryForList("""
 					SELECT concat_ws('|', c.name, u.role) FROM app_user u JOIN company c ON c.id = u.company_id
+					WHERE u.email IN ('admin@distribuidora.example', 'supervisor@distribuidora.example', 'operador@distribuidora.example',
+						'codigo@distribuidora.example', 'admin@kiosco.example', 'admin@almacen.example')
 					""", String.class))
 					.containsExactlyInAnyOrder(
 							"Distribuidora del Centro|ADMIN",
@@ -68,7 +71,7 @@ class DemoDataTest extends AbstractMigrationTest {
 			var encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
 			assertThat(demoJdbc.queryForList("SELECT password_hash FROM app_user", String.class))
-					.hasSize(6)
+					.hasSize(40)
 					.allMatch(hash -> encoder.matches("demo-password-2026", hash));
 		}
 
@@ -77,7 +80,7 @@ class DemoDataTest extends AbstractMigrationTest {
 		void runningTheDemoScriptAgainLeavesTheSameRows() {
 			var companies = demoJdbc.queryForList("SELECT * FROM company ORDER BY id");
 			var users = demoJdbc.queryForList("SELECT * FROM app_user ORDER BY id");
-			assertThat(users).hasSize(6);
+			assertThat(users).hasSize(40);
 
 			new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo_data.sql")).execute(dataSource);
 
@@ -92,6 +95,7 @@ class DemoDataTest extends AbstractMigrationTest {
 					FROM product p JOIN company c ON c.id = p.company_id
 					LEFT JOIN stock_movement m ON m.product_id = p.id
 					LEFT JOIN app_user u ON u.id = m.user_id AND u.company_id = p.company_id
+					WHERE c.cuit IN ('30710000014', '30710000022') AND p.code IN ('A-100', 'J-200', 'P-300', '001', '002')
 					""", String.class))
 					.containsExactlyInAnyOrder(
 							"Distribuidora del Centro|A-100|Agua mineral 500 ml|2000000000015|470|INITIAL_STOCK|480|480|Carla Muestra",
@@ -105,14 +109,15 @@ class DemoDataTest extends AbstractMigrationTest {
 		@Test
 		void pricesTheProductsOfTheDistributorAndPublishesTwo() {
 			assertThat(demoJdbc.queryForList("""
-					SELECT concat_ws('|', code, price, published) FROM product ORDER BY code
+					SELECT concat_ws('|', code, price, published) FROM product
+					WHERE code IN ('A-100', 'J-200', 'P-300', '001', '002') ORDER BY code
 					""", String.class))
 					.containsExactly("001|f", "002|f", "A-100|850.00|t", "J-200|1900.00|t", "P-300|2300.00|f");
 			assertThat(demoJdbc.queryForList("""
 					SELECT concat_ws('|', p.code, n.type, n.name, n.old_price, n.new_price, n.visible, u.name)
 					FROM catalog_change n JOIN product p ON p.id = n.product_id AND p.company_id = n.company_id
 					JOIN app_user u ON u.id = n.user_id
-					ORDER BY p.code, n.id
+					WHERE p.code IN ('A-100', 'J-200', 'P-300') ORDER BY p.code, n.id
 					""", String.class))
 					.containsExactly(
 							"A-100|PRICE|Agua mineral 500 ml|850.00|f|Carla Muestra",
@@ -127,8 +132,8 @@ class DemoDataTest extends AbstractMigrationTest {
 			var products = demoJdbc.queryForList("SELECT * FROM product ORDER BY id");
 			var movements = demoJdbc.queryForList("SELECT * FROM stock_movement ORDER BY id");
 			var notices = demoJdbc.queryForList("SELECT * FROM catalog_change ORDER BY id");
-			assertThat(movements).hasSize(5);
-			assertThat(notices).hasSize(5);
+			assertThat(movements).hasSizeGreaterThan(5);
+			assertThat(notices).hasSizeGreaterThan(5);
 
 			new ResourceDatabasePopulator(new ClassPathResource("db/demo/R__demo_products.sql")).execute(dataSource);
 
@@ -146,6 +151,7 @@ class DemoDataTest extends AbstractMigrationTest {
 					JOIN shipment_line l ON l.shipment_id = s.id JOIN product p ON p.id = l.origin_product_id
 					JOIN shipment_event e ON e.shipment_id = s.id JOIN app_user u ON u.id = e.user_id
 					JOIN stock_movement m ON m.shipment_id = s.id AND m.product_id = p.id
+					WHERE s.request_key = '00000000-0000-4000-8000-000000000001'
 					""", String.class))
 					.containsExactly("Distribuidora del Centro|Kiosco La Esquina|IN_TRANSIT|0|Agua mineral 500 ml|2000000000015"
 							+ "|850.00|10|A-100|DISPATCHED|Carla Muestra|SHIPMENT_DISPATCHED|-10");
@@ -155,7 +161,7 @@ class DemoDataTest extends AbstractMigrationTest {
 		void runningTheShipmentsScriptAgainLeavesTheSameRows() {
 			var tables = List.of("shipment", "shipment_line", "shipment_event", "stock_movement", "product");
 			var before = tables.stream().map(table -> demoJdbc.queryForList("SELECT * FROM " + table + " ORDER BY id")).toList();
-			assertThat(before.getFirst()).hasSize(1);
+			assertThat(before.getFirst()).hasSizeGreaterThan(12);
 
 			runShipments();
 
