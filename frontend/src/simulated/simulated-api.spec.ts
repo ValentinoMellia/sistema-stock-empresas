@@ -382,6 +382,17 @@ describe('simulatedApi', () => {
     },
   );
 
+  it.each([
+    ['admin@kiosco.example', 1],
+    ['operador@distribuidora.example', 2],
+  ])('offers %s nothing while the other company is suspended', async (email, other) => {
+    await signIn('plataforma@example.com');
+    await ask('POST', `/platform/companies/${other}/suspend`, { reason: 'No paga' });
+    await signIn(email);
+
+    expect(await ask('GET', '/purchases/128')).toMatchObject({ actions: [] });
+  });
+
   it('keeps one administrator, and the team closed to the rest', async () => {
     await signIn('operador@distribuidora.example');
     expect(await refused(ask('GET', '/users'))).toEqual([403, 'NOT_ALLOWED']);

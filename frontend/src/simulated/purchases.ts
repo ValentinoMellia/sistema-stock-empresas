@@ -34,12 +34,15 @@ function answer(call: Call, purchase: Purchase): object {
   const { buyerId, events, lines, ...rest } = purchase;
   const side = sideOf(call, purchase);
   const shipment = shipmentOf(data, purchase);
+  const other = side === 'buyer' ? purchase.supplierId : buyerId;
+  // Nothing can be done with a suspended company until it comes back.
+  const { suspended } = data.companies.find(({ id }) => id === other)!;
   return {
     ...rest,
     ...{ side: side === 'buyer' ? 'BOUGHT' : 'SOLD', total: totalOf(purchase) },
     ...{ buyer: nameOf(data, buyerId), supplier: nameOf(data, purchase.supplierId) },
     shipment: shipment ? { id: shipment.id, status: shipment.status } : null,
-    actions: ACTIONS[purchase.status][side],
+    actions: suspended ? [] : ACTIONS[purchase.status][side],
     lines: lines.map((line) => {
       const { stock, reserved } = productOf(data, line);
       return side === 'supplier'
