@@ -16,13 +16,17 @@ El control de stock no es nuevo. Lo que aporta esta solución:
 
 ## Cómo levantarlo
 
-Este Compose es para probar en la propia máquina, no para publicarlo: carga siempre las cuentas públicas de la demo y, salvo que se apague, Swagger.
+Este Compose es para probar en la propia máquina, no para publicarlo: carga siempre las cuentas públicas de la demo y, salvo que se apague con `API_DOCS=false`, Swagger.
 
-Solo hace falta Docker con Docker Compose. Desde la carpeta del repositorio:
+Solo hace falta Docker con Docker Compose, con Docker prendido y libres los puertos 5432, 8025, 8080 y 8081.
 
 ```bash
+git clone https://github.com/ValentinoMellia/sistema-stock-empresas
+cd sistema-stock-empresas
 docker compose up --build
 ```
+
+Está listo cuando en los registros aparece `Started BackendApplication`.
 
 | Qué | Dirección |
 |---|---|
@@ -38,15 +42,17 @@ Para apagarlo, `docker compose down`. Para borrar también los datos, `docker co
 
 Todas usan la contraseña `demo-password-2026`. Son cuentas públicas, solo para probar en la propia máquina. Hay doce empresas de ejemplo (cuatro venden a otras) y 40 personas, más la cuenta de la plataforma. Los mails terminan en `.example`; en la tabla, `admin@sur.example` se abrevia `admin@sur`.
 
+Estas son las más útiles para recorrerlo:
+
 | Empresa | Cuentas | Qué mirar |
 |---|---|---|
 | Distribuidora del Centro (proveedor) | `admin@distribuidora`, `supervisor@distribuidora`, `operador@distribuidora`, `codigo@distribuidora` | Operador: pedidos para responder, stock reservado, diferencias. Supervisor: correcciones de stock y actividad. Administrador: empleados y su red. `codigo@`: ingreso con código por mail |
 | Kiosco La Esquina (comercio) | `admin@kiosco`, `supervisor@kiosco`, `operador@kiosco` | Envíos para contar, pedidos y novedades de dos redes |
-| Almacén Don Pepe (comercio) | `admin@almacen`, `operador@almacen` | Pedidos aceptados que esperan el despacho, a dos proveedores |
-| Distribuidora del Sur (proveedor) | `admin@sur`, `operador@sur` | Pedidos en varios estados, envíos con diferencias y una invitación a un empleado pendiente |
+| Almacén Don Pepe (comercio) | `admin@almacen`, `operador@almacen` | Un pedido aceptado que espera el despacho, un envío en camino y otro con diferencias |
+| Distribuidora del Sur (proveedor) | `admin@sur`, `operador@sur` | Pedidos en varios estados, un envío que vuelve a contarse porque se rechazó la diferencia y una invitación a un empleado pendiente |
 | Mayorista La Cañada (proveedor) | `admin@canada` | Una red con miembros en los cuatro estados |
 | Fábrica Sierra Alta (proveedor) | `operador@sierra` | Envíos rechazados y en camino |
-| Minimercado Los Robles | `operador@robles` | Pedido en espera para modificar, ajustado y diferencia aceptada |
+| Minimercado Los Robles | `operador@robles` | Un pedido en espera para modificar, uno que se ajustó y se confirmó, y un envío con la diferencia aceptada |
 | Despensa Doña Clara | `admin@dona-clara` | Invitación a una red sin responder |
 | Autoservicio El Faro | `admin@faro` | Pedido ajustado para confirmar |
 | Kiosco Plaza Norte | `operador@plaza` | Un producto creado al recibir mercadería |
@@ -79,7 +85,7 @@ En PowerShell:
 $env:COMPOSE_PROFILES="observability"; docker compose up --build
 ```
 
-Grafana queda en <http://localhost:3000>. Su imagen ocupa 3,8 GB en disco y usa hasta 2 GB de memoria. Es para probar y demostrar, no pide contraseña y solo se ve desde la propia máquina. Hay que usar la variable: con `--profile observability` Grafana arranca, pero la aplicación no le manda nada.
+Grafana queda en <http://localhost:3000>. Su imagen es una descarga de cerca de 1 GB, ocupa 3,8 GB en disco (medido) y usa hasta 2 GB de memoria. Es para probar y demostrar, no pide contraseña y solo se ve desde la propia máquina. Hay que usar la variable: con `--profile observability` Grafana arranca, pero la aplicación no le manda nada.
 
 Para buscar un error: **Explore**, elegir **Tempo** y pegar el número. El número es el `traceId` de la respuesta de error, que también aparece en la consola del navegador (F12).
 
@@ -87,7 +93,7 @@ Para apagarlo, el mismo comando con `down`: `COMPOSE_PROFILES=observability dock
 
 ## Qué se construyó
 
-- Registro de una empresa con confirmación por mail, invitación de empleados, roles (operador, supervisor y administrador), bajas, verificación en dos pasos opcional y «Olvidé mi contraseña».
+- Registro de una empresa con confirmación por mail, invitación de empleados, roles (operador, supervisor y administrador), bajas, verificación en dos pasos opcional y «Olvidé mi contraseña»: al cambiarla se cierran las sesiones abiertas y llega un aviso por mail.
 - Productos con stock y reserva, entradas y salidas, corrección con motivo, historial de movimientos, precios y publicación.
 - Búsqueda de empresas y catálogo de cada proveedor.
 - Pedidos: mandar, aceptar, rechazar, ajustar, modificar, pausar, cancelar y despachar.
@@ -131,7 +137,7 @@ Tecnologías: Java 21, Spring Boot 4.2, PostgreSQL 18, Flyway, Angular 22, nginx
 | 1. Una transacción que escribe en varias tablas y no deja nada si falla a mitad | [ShipmentService](backend/src/main/java/com/stockempresas/shipment/ShipmentService.java) | [DispatchShipmentTest](backend/src/test/java/com/stockempresas/shipment/DispatchShipmentTest.java): `leavesNoTraceWhenTheSecondDiscountFails`, `leavesNoTraceWhenTheSecondMovementFails`, `leavesNoTraceWhenTheEventFails` | Despachar un envío: baja el stock y quedan el envío y los movimientos |
 | 2. Concurrencia optimista con 409 | [Product](backend/src/main/java/com/stockempresas/product/Product.java) (`@Version`) | [ProductTest](backend/src/test/java/com/stockempresas/product/ProductTest.java): `refusesAnEditionThatStartedFromAnOldVersion`, `keepsTheFirstOfTwoSimultaneousEditions` | Editar el mismo producto en dos pestañas y guardar en las dos |
 | 3. Listado paginado, filtrado y ordenado en el servidor, sin N+1 | [ProductService](backend/src/main/java/com/stockempresas/product/ProductService.java) y [ProductSpecifications](backend/src/main/java/com/stockempresas/product/ProductSpecifications.java) | [ProductListTest](backend/src/test/java/com/stockempresas/product/ProductListTest.java): `usesTheSameQueriesForOneAndForFiftyProducts`, `filtersTheList`, `sortsByEachAllowedField` | La pantalla Stock: buscar, filtrar y ordenar |
-| 4. Un solo formato de error, con errores por campo | [ApiExceptionHandler](backend/src/main/java/com/stockempresas/shared/ApiExceptionHandler.java) | [ApiExceptionHandlerTest](backend/src/test/java/com/stockempresas/shared/ApiExceptionHandlerTest.java): `reportsEveryWrongFieldWithoutLoggingTheValues` | Guardar un producto sin nombre |
+| 4. Un solo formato de error, con errores por campo | [ApiExceptionHandler](backend/src/main/java/com/stockempresas/shared/ApiExceptionHandler.java) | [ApiExceptionHandlerTest](backend/src/test/java/com/stockempresas/shared/ApiExceptionHandlerTest.java): `reportsEveryWrongFieldWithoutLoggingTheValues` | Con la sesión iniciada en la aplicación, en Swagger: `POST /api/v1/products` con `"name": ""` responde 400 y nombra el campo en `errors` |
 | 5. Autenticación con roles y una acción que un rol no puede hacer (403) | [StockService](backend/src/main/java/com/stockempresas/product/StockService.java), corregir stock: `@PreAuthorize("hasRole('SUPERVISOR')")` | [StockCorrectionTest](backend/src/test/java/com/stockempresas/product/StockCorrectionTest.java): `doesNotLetAnOperatorCorrect` | El operador no puede corregir stock; el supervisor sí |
 | 6. Esquema con migraciones versionadas | [db/migration](backend/src/main/resources/db/migration) (Flyway) | [AccountsMigrationTest](backend/src/test/java/com/stockempresas/AccountsMigrationTest.java): `migrationCreatesAccountTablesOnAnEmptyDatabase` | Se aplican solas al levantar |
 | 7. Pruebas de integración contra el mismo motor | [TestcontainersConfiguration](backend/src/test/java/com/stockempresas/TestcontainersConfiguration.java): `postgres:18-alpine`, la misma imagen que Compose | Las pruebas con base de datos la usan | `./mvnw verify` |
