@@ -180,6 +180,13 @@ class ApiSpecificationTest extends AbstractApiTest {
 	}
 
 	@Test
+	void saysWhoCanUseThePlatformAndItsBusinessErrors() {
+		assertWhoAndCodes(Map.of("GET /api/v1/platform/companies", Set.of(), "POST /api/v1/platform/companies/{id}/suspend",
+				Set.of("INVALID_STATUS", "BUSY"), "POST /api/v1/platform/companies/{id}/reactivate",
+				Set.of("INVALID_STATUS", "BUSY")), "/api/v1/platform/");
+	}
+
+	@Test
 	void showsTheLimitOfLinesOfAShipment() {
 		for (String name : Set.of("POST /api/v1/shipments", "POST /api/v1/shipments/{id}/count")) {
 			var request = schema(operation(name).at("/requestBody/content/application~1json/schema"));
@@ -250,6 +257,9 @@ class ApiSpecificationTest extends AbstractApiTest {
 	@Test
 	void offersSortOnlyWhereTheListCanBeOrdered() {
 		browser.signIn(EMAIL, PASSWORD);
+		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
+		var platform = new Browser(port);
+		platform.signIn("sol@prueba.example", PASSWORD);
 		var lists = operations().entrySet()
 			.stream()
 			.filter(operation -> operation.getKey().startsWith("GET ") && names(operation.getValue()).contains("page"))
@@ -257,7 +267,8 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 		assertThat(lists).hasSizeGreaterThan(5).allSatisfy(list -> {
 			var path = list.getKey().substring("GET ".length()).replaceAll("\\{[^}]+}", "999999");
-			var answer = browser.get(path + "?sort=zzz").response();
+			var who = path.contains("/platform/") ? platform : browser;
+			var answer = who.get(path + "?sort=zzz").response();
 			// Anything else, such as a 403 or a 404, would pass without having looked at "sort".
 			assertThat(answer.statusCode()).as(list.getKey()).isEqualTo(400);
 			var refused = answer.body().contains("Esta lista no se puede ordenar");

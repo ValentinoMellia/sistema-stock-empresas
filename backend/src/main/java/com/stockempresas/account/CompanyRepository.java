@@ -7,6 +7,7 @@ import jakarta.persistence.QueryHint;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
@@ -63,5 +64,8 @@ interface CompanyRepository extends Repository<Company, Long> {
 			and (:sells is null or c.sellsToCompanies = :sells)
 			and (locate(lower(:q), lower(c.name)) > 0 or c.cuit = :q)""")
 	Page<Company> search(Long exceptId, String q, Boolean sells, Pageable pageable);
+
+	/** Only for the platform: it does not look at who is visible. */
+	Page<Company> findAll(Specification<Company> specification, Pageable pageable);
 
 }
