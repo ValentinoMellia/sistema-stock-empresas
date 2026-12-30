@@ -294,18 +294,25 @@ describe('simulatedApi', () => {
     await signIn('plataforma@example.com');
     await ask('POST', '/platform/companies/1/suspend', { reason: 'No paga' });
     const other = [409, 'OTHER_COMPANY_SUSPENDED'];
-    const count = (version: number) => ask('POST', '/shipments/57/count', { version, lines: [] });
+    const count = (version: number, ...lines: object[]) =>
+      ask('POST', '/shipments/57/count', { version, lines });
+    const written = { lineId: 1, quantity: 24 };
     const reject = (reason: string, version = 0) =>
       ask('POST', '/shipments/57/reject', { reason, version });
 
     await signIn('admin@almacen.example');
-    expect(await refused(count(0))).toEqual([404, 'NOT_FOUND']);
+    expect(await refused(count(0, written))).toEqual([404, 'NOT_FOUND']);
     await signIn('admin@kiosco.example');
     // Before the version and the lines, which are not looked at.
-    expect(await refused(count(7))).toEqual(other);
+    expect(await refused(count(7, written))).toEqual(other);
     expect(await refused(reject('Ya no', 7))).toEqual(other);
     // A badly written request is refused before looking anything up.
-    expect(await refused(reject(' '))).toEqual([400, 'VALIDATION_ERROR']);
+    const badly = [400, 'VALIDATION_ERROR'];
+    expect(await refused(reject(' '))).toEqual(badly);
+    expect(await refused(count(0))).toEqual(badly);
+    for (const quantity of [null, -1]) {
+      expect(await refused(count(0, { lineId: 1, quantity }))).toEqual(badly);
+    }
     expect(await ask('GET', '/shipments/57')).toMatchObject({ status: 'IN_TRANSIT', actions: [] });
   });
 

@@ -22,7 +22,7 @@ export const eventOf = (
 export const nameOf = (data: Data, companyId: number) =>
   data.companies.find(({ id }) => id === companyId)!.name;
 
-const isSuspended = (data: Data, companyId: number) =>
+export const isSuspended = (data: Data, companyId: number) =>
   data.companies.find(({ id }) => id === companyId)!.suspended;
 
 /** After a difference is accepted, what counts is what arrived. */
@@ -148,6 +148,16 @@ function mustBeWellWritten(companyId: number, destinationId: number, lines: Want
   });
 }
 
+/** As mustBeWellWritten, for what is counted. */
+function mustBeWellCounted(lines: { quantity: number }[]): void {
+  if (
+    !lines?.length ||
+    lines.some((line) => !Number.isInteger(line?.quantity) || line.quantity < 0)
+  ) {
+    throw wrong('lines', 'Contá todos los productos');
+  }
+}
+
 /** Who receives matches by barcode: without one, each shipment would create another product. */
 function mustHaveBarcode(wanted: { product: Product }[]): void {
   const productIds = wanted
@@ -255,6 +265,7 @@ export const SHIPMENTS: Operation[] = [
     path: '/shipments/:id/count',
     roles: TEAM,
     run: (call) => {
+      mustBeWellCounted(call.body.lines);
       const shipment = find(call, 'destination', 'IN_TRANSIT');
       const { data, me, body } = call;
       for (const line of shipment.lines) {
