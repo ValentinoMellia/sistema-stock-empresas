@@ -19,8 +19,10 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import com.stockempresas.Browser;
 import com.stockempresas.Browser.Answer;
@@ -38,6 +40,9 @@ class PasswordResetTest extends AbstractRegistrationTest {
 	private static final String NOBODY = "nadie@prueba.example";
 
 	private static final String NOT_SENT = "Password reset: no mail, nobody can use it";
+
+	@Autowired
+	private ThreadPoolTaskExecutor background;
 
 	@Test
 	void choosesAnotherPasswordWithTheCodeOfTheMail() {
@@ -145,16 +150,26 @@ class PasswordResetTest extends AbstractRegistrationTest {
 		assertThat(mailsTo(EMAIL)).isEmpty();
 	}
 
+	// The real one: without a maximum of threads it would grow instead of refusing.
 	@Test
 	void aFullQueueIsOnlyALineInTheLog(CapturedOutput output) {
-		var service = new PasswordResetService(null, passwords, null, null, new MailRequestLimit(clock), null, task -> {
-			throw new TaskRejectedException("full");
-		}, clock);
+		askForCode(EMAIL);
+		clock.advance(Duration.ofMinutes(1));
+		var free = new CountDownLatch(1);
+		try {
+			// The mail arrives before its task ends, and a task that ends leaves a place.
+			waitUntilNothingRuns();
+			fillTheQueue(free);
 
-		service.request(EMAIL);
-
-		assertThat(output).contains("Password reset: the mail was not sent. failure=TaskRejectedException")
-			.doesNotContain(EMAIL);
+			assertThat(ask(EMAIL).status()).isEqualTo(202);
+			assertThat(output).contains("Password reset: the mail was not sent. failure=TaskRejectedException");
+			assertThat(output).doesNotContain(EMAIL);
+		}
+		finally {
+			free.countDown();
+			waitUntilNothingRuns();
+		}
+		assertThat(mailsTo(EMAIL)).hasSize(1);
 	}
 
 	@ParameterizedTest
@@ -385,6 +400,29 @@ class PasswordResetTest extends AbstractRegistrationTest {
 		assertThat(ask(email).status()).isEqualTo(202);
 		waitForMails(email, before + 1);
 		return codeSentTo(email);
+	}
+
+	private void waitUntilNothingRuns() {
+		await().atMost(Duration.ofSeconds(20)).until(() -> background.getActiveCount() == 0);
+	}
+
+	/** More than what fits, counting the threads. */
+	private void fillTheQueue(CountDownLatch free) {
+		for (int task = 0; task < 200; task++) {
+			try {
+				background.execute(() -> {
+					try {
+						free.await();
+					}
+					catch (InterruptedException ex) {
+						Thread.currentThread().interrupt();
+					}
+				});
+			}
+			catch (TaskRejectedException ex) {
+				return;
+			}
+		}
 	}
 
 	private void waitForMails(String email, int mails) {
