@@ -46,7 +46,7 @@ class SuspensionTest extends AbstractPurchaseTest {
 	void aSuspendedCompanyGetsNoPurchases() {
 		changeCompany("suspend", companyId, "{\"reason\":\"Falta de pago\"}");
 
-		assertThat(order().status()).isGreaterThanOrEqualTo(400);
+		assertThat(order().error()).isEqualTo("404 NOT_FOUND");
 		assertThat(rows("SELECT id::text FROM purchase")).isEmpty();
 
 		changeCompany("reactivate", companyId, "");

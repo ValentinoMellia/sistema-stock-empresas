@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.EnumSource.Mode;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -134,10 +133,11 @@ class StopSellingTest extends AbstractPurchaseTest {
 		assertSells(false);
 	}
 
-	// Whoever asks belongs to the company that is being suspended: the session was right when the request arrived.
+	// The session was right when the request arrived. Whoever buys is of another company, and only stops seeing this one.
 	@ParameterizedTest
-	@EnumSource(mode = Mode.EXCLUDE, names = "PURCHASE")
-	void refusesWhatArrivesWhileTheCompanyIsBeingSuspended(Sale sale) {
+	@CsvSource({ "PURCHASE, 404 NOT_FOUND", "PUBLICATION, 403 COMPANY_SUSPENDED", "SHIPMENT, 403 COMPANY_SUSPENDED",
+			"NETWORK, 403 COMPANY_SUSPENDED", "INVITATION, 403 COMPANY_SUSPENDED" })
+	void refusesWhatArrivesWhileTheCompanyIsBeingSuspended(Sale sale, String error) {
 		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
 		var sol = signedIn("sol@prueba.example");
 		prepare(sale);
@@ -152,7 +152,7 @@ class StopSellingTest extends AbstractPurchaseTest {
 				});
 
 		assertThat(answers.getFirst().status()).isEqualTo(200);
-		assertThat(answers.getLast().error()).isEqualTo("403 COMPANY_SUSPENDED");
+		assertThat(answers.getLast().error()).isEqualTo(error);
 		assertThat(sales()).isEqualTo(before);
 	}
 

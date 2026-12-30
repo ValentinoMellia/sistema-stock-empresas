@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 
 import jakarta.validation.Validator;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -46,6 +47,12 @@ class PlatformAdminSetupTest extends AbstractApiTest {
 
 	@Autowired
 	private Validator validator;
+
+	// The application already created it when it started, before the first test only.
+	@BeforeEach
+	void deleteThePlatformAdministrators() {
+		jdbc.update("DELETE FROM app_user WHERE role = 'PLATFORM_ADMIN'");
+	}
 
 	@Test
 	void createsAnAccountThatCanSignIn() {
