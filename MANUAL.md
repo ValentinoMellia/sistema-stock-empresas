@@ -239,3 +239,87 @@ Cualquiera de las dos empresas puede cancelar mientras el pedido no haya salido:
 
 ![Pedido cancelado](docs/manual/34-pedido-cancelado.png)
 
+## 7. Empleados, red y novedades
+
+### Invitar a un empleado (administrador)
+
+1. Entrar en **Mi empresa** y elegir **Invitar empleado**.
+
+![Lista de empleados de la empresa](docs/manual/35-mi-empresa.png)
+
+2. Escribir el mail, elegir el rol y elegir **Mandar invitación**.
+
+![Ventana para invitar a un empleado, con el mail y el rol](docs/manual/36-invitar-empleado.png)
+
+3. La persona recibe un enlace que vence en 48 horas y sirve una sola vez. Al abrirlo, escribe su nombre, su teléfono y una contraseña, y elige **Crear mi cuenta**.
+
+![Pantalla para aceptar la invitación y crear la cuenta](docs/manual/37-aceptar-invitacion.png)
+
+En la misma lista, **Cambiar** permite cambiar el rol de una persona o desactivarla.
+
+### La red de un proveedor
+
+La red sirve para avisar cambios de precio y de catálogo a los clientes. Nadie ve el stock.
+
+1. El administrador de quien vende entra en **Mi empresa**, pestaña **Mi red**. La primera vez, escribe el nombre de la red y elige **Crear mi red**.
+2. Elegir **Invitar a la red**, escribir el CUIT de la empresa y mandar la invitación.
+
+![Red de la Distribuidora, con una empresa miembro y otra invitada](docs/manual/39-red-invitada.png)
+
+3. El administrador de la otra empresa la ve en **Novedades** y elige **Aceptar** o **Rechazar**.
+
+![Invitación a una red dentro de Novedades](docs/manual/40-invitacion-a-la-red.png)
+
+Puede pedirle mercadería a la proveedora aunque no esté en su red.
+
+### Novedades
+
+En **Novedades** aparecen los cambios de las redes en las que está la empresa: productos nuevos y precios, con el valor de antes y el de ahora. **Marcar como vistas** quita la marca de **Nueva**.
+
+![Lista de novedades con un cambio de precio de 850 a 900 pesos](docs/manual/41-novedades.png)
+
+## 8. Errores comunes y qué hacer
+
+El texto en negrita es el que muestra la pantalla.
+
+### Al ingresar o registrarse
+
+| Lo que dice | Qué hacer |
+|---|---|
+| **El mail o la contraseña no coinciden.** | Revisar los dos datos y probar otra vez. |
+| **Podés volver a ingresar en 1 minuto.** | Hubo varios intentos seguidos. Esperar el tiempo que indica. |
+| **Tu sesión venció. Volvé a ingresar.** | Escribir de nuevo el mail y la contraseña. |
+| **El código no coincide o venció. Pedí otro.** | Elegir **Pedir otro código** y usar el último que llegó. |
+| **Ya hay una empresa registrada con ese CUIT.** | Revisar el CUIT. Si la empresa ya está, pedirle una invitación a su administrador. |
+| **Tiene que tener 12 caracteres o más.** | Elegir una contraseña más larga. |
+| **Este enlace ya no sirve.** | La invitación venció o ya se usó. Pedir otra al administrador. |
+
+![Mensaje de mail o contraseña que no coinciden](docs/manual/error-mail-o-contrasena.png)
+
+### Con los productos
+
+| Lo que dice | Qué hacer |
+|---|---|
+| **Ya tenés un producto con ese código.** | Usar otro código, o buscar el producto que ya existe en **Stock**. |
+| **Solo hay 0 unidades para vender.** (al registrar una salida) | Escribir una cantidad menor. Si el stock está mal, pedir que un supervisor lo corrija. |
+
+![Aviso de código de producto repetido](docs/manual/error-codigo-repetido.png)
+
+### Con los pedidos
+
+| Lo que dice | Qué hacer |
+|---|---|
+| **Escribí la cantidad de al menos un producto.** | Poner una cantidad antes de revisar el pedido. |
+| **«Agua mineral 500 ml» ahora sale $ 900. Revisá el total antes de mandar.** | El precio cambió mientras se armaba el pedido. Mirar el total nuevo y, si sirve, mandarlo. |
+| **Solo hay 114 unidades.** | No alcanza lo disponible. Escribir una cantidad menor. |
+| **Si no podés mandar nada, rechazá el pedido.** | Elegir **Rechazar** y escribir el motivo. |
+| **Escribí el motivo.** | Completar el motivo para rechazar o cancelar. |
+| **Otra persona lo modificó. Mirá cómo quedó.** | Alguien cambió o canceló lo que estaba en pantalla. Revisar cómo quedó antes de seguir. |
+
+![Aviso de que el precio cambió mientras se armaba el pedido](docs/manual/error-cambio-precio.png)
+
+![Aviso de que otra persona modificó el pedido](docs/manual/error-otro-lo-cambio.png)
+
+### Cualquier otro caso
+
+Si aparece **No pudimos completar la operación. Probá de nuevo.**, actualizar la página, mirar si el cambio se guardó y, si no, repetirlo.
