@@ -1,7 +1,7 @@
 import { Data, Purchase, PurchaseLine } from './data';
 import { Answer, Call, Operation, Refusal, TEAM, nextId, pageOf, wrong } from './server';
 import { mustReach } from './products';
-import { dispatch, eventOf, nameOf, reasonOf } from './shipments';
+import { dispatch, eventOf, isSuspended, nameOf, reasonOf } from './shipments';
 
 type Side = 'buyer' | 'supplier';
 type Status = Purchase['status'];
@@ -36,13 +36,12 @@ function answer(call: Call, purchase: Purchase): object {
   const shipment = shipmentOf(data, purchase);
   const other = side === 'buyer' ? purchase.supplierId : buyerId;
   // Nothing can be done with a suspended company until it comes back.
-  const { suspended } = data.companies.find(({ id }) => id === other)!;
   return {
     ...rest,
     ...{ side: side === 'buyer' ? 'BOUGHT' : 'SOLD', total: totalOf(purchase) },
     ...{ buyer: nameOf(data, buyerId), supplier: nameOf(data, purchase.supplierId) },
     shipment: shipment ? { id: shipment.id, status: shipment.status } : null,
-    actions: suspended ? [] : ACTIONS[purchase.status][side],
+    actions: isSuspended(data, other) ? [] : ACTIONS[purchase.status][side],
     lines: lines.map((line) => {
       const { stock, reserved } = productOf(data, line);
       return side === 'supplier'
@@ -73,7 +72,7 @@ function findTo(action: string, call: Call): Purchase {
     throw new Refusal(403, 'NOT_ALLOWED');
   }
   const other = side === 'buyer' ? purchase.supplierId : purchase.buyerId;
-  if (data.companies.find(({ id }) => id === other)!.suspended) {
+  if (isSuspended(data, other)) {
     throw new Refusal(409, 'OTHER_COMPANY_SUSPENDED');
   }
   if (action !== 'dispatch' && purchase.version !== body.version) {
