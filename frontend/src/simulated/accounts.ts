@@ -158,6 +158,27 @@ export const ACCOUNTS: Operation[] = [
     },
   },
   { method: 'POST', path: '/email-confirmations/resend', run: () => ACCEPTED },
+  { method: 'POST', path: '/password-resets', run: () => ACCEPTED },
+  {
+    method: 'POST',
+    path: '/password-resets/confirmations',
+    run: ({ data, body }) => {
+      // Before the code, so that a short password does not use it up.
+      if (body.password.length < 12) {
+        throw wrong('password', 'Tiene que tener 12 caracteres o más.');
+      }
+      checkCode(body.code);
+      const person = byEmail(data, body.email);
+      const company = data.companies.find(({ id }) => id === person?.companyId);
+      // One answer for all, so nobody can find out who has an account.
+      if (!person?.active || !person.confirmed || company?.suspended) {
+        throw new Refusal(401, 'INVALID_CODE');
+      }
+      data.signedIn = data.signedIn === person.id ? null : data.signedIn;
+      data.halfSignedIn = data.halfSignedIn === person.id ? null : data.halfSignedIn;
+      return NO_CONTENT;
+    },
+  },
   {
     method: 'POST',
     path: '/invitations/check',

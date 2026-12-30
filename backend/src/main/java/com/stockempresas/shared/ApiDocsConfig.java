@@ -109,7 +109,7 @@ class ApiDocsConfig {
 			.addProperty("detail", typed("string").description("Qué pasó, para mostrarle a la persona."))
 			.addProperty("instance", typed("string"))
 			.addProperty("code", typed("string").description("Código fijo, como NOT_FOUND."))
-			.addProperty("traceId", typed("string").description("Para buscar el problema en los registros."))
+			.addProperty("traceId", typed("string").description("Para buscar el problema en los registros y en las trazas."))
 			.addProperty("data", typed("object").description("Lo necesario para seguir, o null."))
 			.addProperty("errors", typed("array").description("Solo en el 400: qué campo está mal.")
 				.items(typed("object").addProperty("field", typed("string")).addProperty("message", typed("string"))));

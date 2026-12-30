@@ -76,7 +76,7 @@ class VerificationCodes {
 	/** A code works only for what it was asked for: confirming the email does not serve to sign in. */
 	enum Purpose {
 
-		CONFIRM_EMAIL, SIGN_IN
+		CONFIRM_EMAIL, SIGN_IN, RESET_PASSWORD
 
 	}
 

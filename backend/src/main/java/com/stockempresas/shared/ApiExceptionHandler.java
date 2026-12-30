@@ -4,12 +4,16 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
+
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.hibernate.TransactionException;
 import org.hibernate.exception.LockAcquisitionException;
 import org.hibernate.exception.LockTimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.QueryTimeoutException;
@@ -54,6 +58,13 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	private static final String DEADLOCK = "40P01";
 
 	private static final String INVALID_VALUE = "El valor no es válido.";
+
+	// Optional: a test of the web layer alone starts without tracing.
+	private final ObjectProvider<Tracer> tracer;
+
+	ApiExceptionHandler(ObjectProvider<Tracer> tracer) {
+		this.tracer = tracer;
+	}
 
 	/**
 	 * The parameters of a list are records, so only their constructor reads the address. Without this, Spring
@@ -239,7 +250,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
 		problem.setType(URI.create("about:blank"));
 		problem.setProperty("code", code.name());
-		problem.setProperty("traceId", newTraceId());
+		problem.setProperty("traceId", traceId());
 		problem.setProperty("data", data);
 		if (status.value() == HttpStatus.BAD_REQUEST.value()) {
 			problem.setProperty("errors", List.of());
@@ -257,9 +268,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		}
 	}
 
-	/** T36 replaces this with the id of the real trace. */
-	private String newTraceId() {
-		return UUID.randomUUID().toString().replace("-", "");
+	/**
+	 * The number of the trace of this request, the same one the log lines carry. Without a trace, such as in a
+	 * test of the web layer alone, a new one, so that there is always a number to ask for.
+	 */
+	private String traceId() {
+		Tracer current = tracer.getIfAvailable();
+		Span span = current == null ? null : current.currentSpan();
+		return span == null || span.context().traceId().isEmpty()
+				? UUID.randomUUID().toString().replace("-", "") : span.context().traceId();
 	}
 
 	private record WrongField(String field, String message) {

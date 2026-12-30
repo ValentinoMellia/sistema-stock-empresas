@@ -111,8 +111,8 @@ class ApiSpecificationTest extends AbstractApiTest {
 		var codes = new LinkedHashMap<String, Set<String>>();
 		codes.put("GET /api/v1/shipments", Set.of());
 		codes.put("GET /api/v1/shipments/{id}", Set.of());
-		codes.put("POST /api/v1/shipments", Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK", "BARCODE_REQUIRED",
-				"KEY_REUSED", "BUSY"));
+		codes.put("POST /api/v1/shipments", Set.of("COMPANY_DOES_NOT_SELL", "COMPANY_SUSPENDED", "NOT_ENOUGH_STOCK",
+				"BARCODE_REQUIRED", "KEY_REUSED", "BUSY"));
 		codes.put("POST /api/v1/shipments/{id}/count",
 				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 		codes.put("POST /api/v1/shipments/{id}/reject",
@@ -127,7 +127,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 		codes.put("PUT /api/v1/products/{id}", Set.of("CODE_TAKEN", "BARCODE_TAKEN", "VERSION_CONFLICT", "BUSY"));
 		codes.put("PUT /api/v1/products/{id}/price", Set.of("VERSION_CONFLICT", "BUSY"));
 		codes.put("PUT /api/v1/products/{id}/publication",
-				Set.of("COMPANY_DOES_NOT_SELL", "PRICE_REQUIRED", "VERSION_CONFLICT", "BUSY"));
+				Set.of("COMPANY_DOES_NOT_SELL", "COMPANY_SUSPENDED", "PRICE_REQUIRED", "VERSION_CONFLICT", "BUSY"));
 		codes.put("GET /api/v1/products/{id}/price-changes", Set.of());
 		codes.put("GET /api/v1/products/{id}/movements", Set.of());
 		codes.put("POST /api/v1/products/{id}/movements", Set.of("NOT_ENOUGH_STOCK", "KEY_REUSED", "BUSY"));
@@ -171,6 +171,19 @@ class ApiSpecificationTest extends AbstractApiTest {
 						"KEY_REUSED", "VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 
 		assertWhoAndCodes(codes, "/api/v1/purchases");
+	}
+
+	@Test
+	void saysWhoCanUseTheSettingsOfTheCompanyAndTheirBusinessErrors() {
+		assertWhoAndCodes(Map.of("GET /api/v1/company/settings", Set.of(), "PUT /api/v1/company/settings",
+				Set.of("OPEN_PURCHASES", "BUSY")), "/api/v1/company/settings");
+	}
+
+	@Test
+	void saysWhoCanUseThePlatformAndItsBusinessErrors() {
+		assertWhoAndCodes(Map.of("GET /api/v1/platform/companies", Set.of(), "POST /api/v1/platform/companies/{id}/suspend",
+				Set.of("INVALID_STATUS", "BUSY"), "POST /api/v1/platform/companies/{id}/reactivate",
+				Set.of("INVALID_STATUS", "BUSY")), "/api/v1/platform/");
 	}
 
 	@Test
@@ -244,6 +257,9 @@ class ApiSpecificationTest extends AbstractApiTest {
 	@Test
 	void offersSortOnlyWhereTheListCanBeOrdered() {
 		browser.signIn(EMAIL, PASSWORD);
+		insertUser(null, "sol@prueba.example", "PLATFORM_ADMIN");
+		var platform = new Browser(port);
+		platform.signIn("sol@prueba.example", PASSWORD);
 		var lists = operations().entrySet()
 			.stream()
 			.filter(operation -> operation.getKey().startsWith("GET ") && names(operation.getValue()).contains("page"))
@@ -251,7 +267,8 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 		assertThat(lists).hasSizeGreaterThan(5).allSatisfy(list -> {
 			var path = list.getKey().substring("GET ".length()).replaceAll("\\{[^}]+}", "999999");
-			var answer = browser.get(path + "?sort=zzz").response();
+			var who = path.contains("/platform/") ? platform : browser;
+			var answer = who.get(path + "?sort=zzz").response();
 			// Anything else, such as a 403 or a 404, would pass without having looked at "sort".
 			assertThat(answer.statusCode()).as(list.getKey()).isEqualTo(400);
 			var refused = answer.body().contains("Esta lista no se puede ordenar");

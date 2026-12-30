@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockempresas.shared.BusinessException;
@@ -19,8 +20,11 @@ public class CompanyService {
 
 	private final CompanyRepository companies;
 
-	CompanyService(CompanyRepository companies) {
+	private final AppUserRepository users;
+
+	CompanyService(CompanyRepository companies, AppUserRepository users) {
 		this.companies = companies;
+		this.users = users;
 	}
 
 	/** The other companies. The own one is left out: nobody looks for it here. */
@@ -38,6 +42,49 @@ public class CompanyService {
 		return companies.findVisible(id)
 			.map(CompanyResponse::of)
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/**
+	 * The same, for whoever is about to depend on what it answers: the company does not change until the transaction of
+	 * the caller ends. The company goes before any purchase, shipment or product: another order could leave two
+	 * operations waiting for each other.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public CompanyResponse lockVisible(Long id) {
+		return companies.findVisibleForShare(id)
+			.map(CompanyResponse::of)
+			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+	}
+
+	/**
+	 * For what only a company that sells can do. The session says what was true when the request arrived, and an
+	 * administrator may be changing it, or the platform suspending the company: this waits, and then the company goes
+	 * on as it is until the transaction of the caller ends. It goes first, as lockVisible.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireSelling(SignedInUser user) {
+		Company company = companies.findByIdForShare(user.companyId());
+		if (company.suspended()) {
+			throw new BusinessException(ErrorCode.COMPANY_SUSPENDED);
+		}
+		if (!company.sellsToCompanies()) {
+			throw new BusinessException(ErrorCode.COMPANY_DOES_NOT_SELL);
+		}
+	}
+
+	/**
+	 * The same, for what only its administrators can do. Changing a role or deactivating someone locks the company, so
+	 * whoever asks goes on being one too.
+	 */
+	@PreAuthorize("hasRole('ADMIN')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireSellingAdministrator(SignedInUser user) {
+		requireSelling(user);
+		if (!users.isActiveAdministrator(user.id(), user.companyId())) {
+			throw new BusinessException(ErrorCode.NOT_ALLOWED);
+		}
 	}
 
 }

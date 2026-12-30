@@ -18,6 +18,14 @@ class AccountsMigrationTest extends AbstractMigrationTest {
 	}
 
 	@Test
+	void anAccountStartsWithoutAPasswordChange() {
+		Long userId = insertUser(insertCompany("20111111112"), "ana@empresa.example");
+
+		assertThat(jdbc.queryForMap("SELECT password_changed_at FROM app_user WHERE id = ?", userId))
+				.containsEntry("password_changed_at", null);
+	}
+
+	@Test
 	void rejectsRepeatedCuit() {
 		insertCompany("20111111112");
 

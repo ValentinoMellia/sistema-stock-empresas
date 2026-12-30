@@ -148,6 +148,7 @@ class InvitationService {
 			.filter(this::works)
 			.orElseThrow(InvitationService::invalid);
 		Optional<AppUser> account = users.findByEmailForUpdate(invitation.email());
+		companies.findUnconfirmedForUpdate(account.stream().toList());
 		if (account.filter(InvitationService::stays).isPresent()) {
 			throw invalid();
 		}

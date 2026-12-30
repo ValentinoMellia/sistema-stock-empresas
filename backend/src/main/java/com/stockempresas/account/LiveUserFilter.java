@@ -18,8 +18,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Reads the user again on every request, so a new role, a deactivation or a suspension
- * applies at once. It costs one query per request.
+ * Reads the user again on every request, so a new role, a deactivation, a suspension
+ * or another password applies at once. It costs one query per request.
  */
 class LiveUserFilter extends OncePerRequestFilter {
 
@@ -41,7 +41,7 @@ class LiveUserFilter extends OncePerRequestFilter {
 		if (saved != null && saved.getPrincipal() instanceof SignedInUser user) {
 			Optional<SignedInUser> current;
 			try {
-				current = auth.reread(user.id());
+				current = auth.reread(user);
 			}
 			catch (RuntimeException ex) {
 				// No controller has run yet, so ApiExceptionHandler would not see this failure by itself.
@@ -54,7 +54,7 @@ class LiveUserFilter extends OncePerRequestFilter {
 			}
 			else {
 				// The request goes on as anonymous, and the rules of SecurityConfig answer the 401.
-				log.info("Session closed: user deactivated or company suspended. userId={}", user.id());
+				log.info("Session closed: user deactivated, company suspended or password changed. userId={}", user.id());
 				new SecurityContextLogoutHandler().logout(request, response, saved);
 			}
 		}

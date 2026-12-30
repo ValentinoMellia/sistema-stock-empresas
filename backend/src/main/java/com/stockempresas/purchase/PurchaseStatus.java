@@ -1,5 +1,8 @@
 package com.stockempresas.purchase;
 
+import java.util.List;
+import java.util.stream.Stream;
+
 /** Where a purchase is. The last three are final. Each one has its class, which says what it accepts. */
 enum PurchaseStatus {
 
@@ -10,6 +13,11 @@ enum PurchaseStatus {
 
 	PurchaseStatus(PurchaseState state) {
 		this.state = state;
+	}
+
+	/** The ones that are not final. */
+	static List<PurchaseStatus> open() {
+		return Stream.of(values()).filter(status -> !status.state.isFinal()).toList();
 	}
 
 	PurchaseState state() {

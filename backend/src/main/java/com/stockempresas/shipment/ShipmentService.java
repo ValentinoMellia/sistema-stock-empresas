@@ -61,7 +61,7 @@ public class ShipmentService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(timeout = MAX_SECONDS)
 	ShipmentResponse dispatch(SignedInUser user, IdempotencyKey key, DispatchRequest request) {
-		user.requireSelling();
+		companies.requireSelling(user);
 		var repeated = findRepeated(user, key);
 		if (repeated.isPresent()) {
 			return repeated.get();
