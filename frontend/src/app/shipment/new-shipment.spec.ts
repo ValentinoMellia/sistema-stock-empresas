@@ -258,6 +258,23 @@ describe('A shipment whose answer was lost', () => {
     return screen;
   }
 
+  const short = {
+    code: 'NOT_ENOUGH_STOCK',
+    data: { products: [{ productId: 1, requested: 7, available: 3 }] },
+  };
+
+  it('says that the stock does not reach when the retry finds it so', async () => {
+    const screen = await lose();
+
+    (await screen.send()).flush(short, CONFLICT);
+    await screen.stable();
+    await vi.waitFor(() => expect(screen.dialog()).toBeNull());
+
+    expect(screen.text()).toContain('«Producto 1»: solo hay 3 unidades.');
+    expect(screen.has('Quitar del envío')).toBe(true);
+    expect(screen.text()).not.toContain(UNKNOWN);
+  });
+
   it('says that the barcode is missing when the retry finds it so', async () => {
     const screen = await lose();
 
@@ -271,6 +288,22 @@ describe('A shipment whose answer was lost', () => {
 
   it('warns that it may have gone out when the person goes back', async () => {
     const screen = await lose();
+
+    screen.press('Volver');
+
+    await vi.waitFor(() => expect(screen.text()).toContain(UNKNOWN));
+  });
+
+  it('warns about a later lost answer after a shortage', async () => {
+    const screen = await lose();
+    (await screen.send()).flush(short, CONFLICT);
+    await screen.stable();
+    await vi.waitFor(() => expect(screen.dialog()).toBeNull());
+    // The shortage asks for the products again.
+    (await screen.asked('/api/v1/products')).flush(pageOf([product(1, 3)]));
+    await screen.review('1');
+    (await screen.send()).error(new ProgressEvent('error'));
+    await vi.waitFor(() => expect(screen.text()).toContain('No pudimos completar la operación.'));
 
     screen.press('Volver');
 

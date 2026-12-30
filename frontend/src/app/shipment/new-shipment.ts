@@ -129,6 +129,7 @@ export class NewShipment {
   private created?: number;
   private shortages: Shortage[] = [];
   private gone = false;
+  private refused = false;
   private barcodeRefusal?: { ids: number[]; text: string };
   private readonly focusAfterRender = focusLater();
   private readonly banner = viewChild(ProblemBanner);
@@ -208,6 +209,7 @@ export class NewShipment {
    * each product again would use up what a person can ask in a minute.
    */
   protected outdated(message: string): void {
+    this.refused = true;
     for (const { product } of this.basket.lines()) {
       const short = this.shortages.find(({ productId }) => productId === product.id);
       if (short) {
@@ -228,12 +230,14 @@ export class NewShipment {
     } else if (this.barcodeRefusal) {
       this.complain(this.missingBarcode(this.barcodeRefusal));
       this.barcodeRefusal = undefined;
-    } else if (uncertain) {
+    } else if (uncertain && !this.refused) {
       this.products.reload();
       this.complain({
         text: 'No sabemos si el envío salió. Fijate en Envíos antes de mandarlo de nuevo.',
       });
     }
+    // After a lost answer, a refusal for the stock says that nothing was sent.
+    this.refused = false;
   }
 
   private missingBarcode({ ids, text }: { ids: number[]; text: string }): ShipmentProblem {
