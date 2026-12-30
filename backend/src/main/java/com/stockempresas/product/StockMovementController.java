@@ -39,7 +39,8 @@ class StockMovementController {
 	 * that is why the name can come from the session.
 	 */
 	@Operation(summary = "Registrar una entrada o salida",
-			description = "No puede salir más que lo disponible. Quién puede: operador, supervisor o administrador.")
+			description = "No puede salir más que lo disponible. El motivo es opcional. Errores propios: NOT_ENOUGH_STOCK (409), "
+				+ "KEY_REUSED (422) y BUSY (503). Quién puede: operador, supervisor o administrador.")
 	@PostMapping("/movements")
 	@ResponseStatus(HttpStatus.CREATED)
 	MovementResponse register(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
@@ -60,7 +61,10 @@ class StockMovementController {
 	}
 
 	@Operation(summary = "Corregir el stock",
-			description = "Deja el stock en un valor contado a mano. Quién puede: supervisor o administrador.")
+			description = "Deja el stock en un valor contado a mano, con su motivo. seenStock y version son los que se vieron en "
+				+ "pantalla: si el stock cambió, STOCK_CHANGED; si cambió otra cosa del producto, VERSION_CONFLICT. "
+				+ "Errores propios: además de esos dos, BELOW_RESERVED (409), KEY_REUSED (422) y BUSY (503). "
+				+ "Quién puede: supervisor o administrador.")
 	@PostMapping("/corrections")
 	@ResponseStatus(HttpStatus.CREATED)
 	MovementResponse correct(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,

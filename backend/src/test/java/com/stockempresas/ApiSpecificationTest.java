@@ -107,7 +107,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 	/** The codes of each operation are exactly these, so none is missing and none is promised in vain. */
 	@Test
-	void saysWhoCanUseEachOperationOfShipmentsAndItsBusinessErrors() {
+	void saysWhoCanUseEachOperationOfShipmentsAndProductsAndItsBusinessErrors() {
 		var codes = new LinkedHashMap<String, Set<String>>();
 		codes.put("GET /api/v1/shipments", Set.of());
 		codes.put("GET /api/v1/shipments/{id}", Set.of());
@@ -121,8 +121,22 @@ class ApiSpecificationTest extends AbstractApiTest {
 				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "OTHER_COMPANY_LIMIT", "BUSY"));
 		codes.put("POST /api/v1/shipments/{id}/reject-difference",
 				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("GET /api/v1/products", Set.of());
+		codes.put("POST /api/v1/products", Set.of("CODE_TAKEN", "BARCODE_TAKEN"));
+		codes.put("GET /api/v1/products/{id}", Set.of());
+		codes.put("PUT /api/v1/products/{id}", Set.of("CODE_TAKEN", "BARCODE_TAKEN", "VERSION_CONFLICT", "BUSY"));
+		codes.put("PUT /api/v1/products/{id}/price", Set.of("VERSION_CONFLICT", "BUSY"));
+		codes.put("PUT /api/v1/products/{id}/publication",
+				Set.of("COMPANY_DOES_NOT_SELL", "PRICE_REQUIRED", "VERSION_CONFLICT", "BUSY"));
+		codes.put("GET /api/v1/products/{id}/price-changes", Set.of());
+		codes.put("GET /api/v1/products/{id}/movements", Set.of());
+		codes.put("POST /api/v1/products/{id}/movements", Set.of("NOT_ENOUGH_STOCK", "KEY_REUSED", "BUSY"));
+		codes.put("POST /api/v1/products/{id}/corrections",
+				Set.of("STOCK_CHANGED", "BELOW_RESERVED", "VERSION_CONFLICT", "KEY_REUSED", "BUSY"));
 
-		assertThat(operations().keySet().stream().filter(name -> name.contains("/api/v1/shipments")))
+		assertThat(operations().keySet()
+			.stream()
+			.filter(name -> name.contains("/api/v1/shipments") || name.contains("/api/v1/products")))
 			.containsExactlyInAnyOrderElementsOf(codes.keySet());
 		codes.forEach((name, expected) -> {
 			var description = operation(name).path("description").asString("");
