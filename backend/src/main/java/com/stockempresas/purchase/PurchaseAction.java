@@ -10,7 +10,8 @@ enum PurchaseAction {
 
 	ACCEPT("accept", true, PurchaseSide.SOLD), REJECT("reject", true, PurchaseSide.SOLD),
 	ADJUST("adjust", true, PurchaseSide.SOLD), CONFIRM_ADJUSTMENT("confirm-adjustment", false, PurchaseSide.BOUGHT),
-	CANCEL("cancel", false, PurchaseSide.BOUGHT, PurchaseSide.SOLD), DISPATCH("dispatch", true, PurchaseSide.SOLD);
+	CANCEL("cancel", false, PurchaseSide.BOUGHT, PurchaseSide.SOLD), DISPATCH("dispatch", true, PurchaseSide.SOLD),
+	HOLD("hold", true, PurchaseSide.SOLD), MODIFY("lines", false, PurchaseSide.BOUGHT);
 
 	private final String code;
 

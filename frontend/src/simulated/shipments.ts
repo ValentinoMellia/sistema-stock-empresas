@@ -22,6 +22,9 @@ export const eventOf = (
 export const nameOf = (data: Data, companyId: number) =>
   data.companies.find(({ id }) => id === companyId)!.name;
 
+export const isSuspended = (data: Data, companyId: number) =>
+  data.companies.find(({ id }) => id === companyId)!.suspended;
+
 /** After a difference is accepted, what counts is what arrived. */
 const totalOf = ({ status, lines }: Shipment): number | null => {
   const quantity = (line: ShipmentLine) =>
@@ -46,12 +49,15 @@ function ownProduct(data: Data, companyId: number, line: ShipmentLine): Product 
 function answer(data: Data, companyId: number, shipment: Shipment): object {
   const { originId, destinationId, status, lines, ...rest } = shipment;
   const sent = originId === companyId;
-  const actions = {
-    IN_TRANSIT: sent ? [] : ['count', 'reject'],
-    WITH_DIFFERENCES: sent ? ['accept-difference', 'reject-difference'] : [],
-    RECEIVED: [],
-    REJECTED: [],
-  }[status];
+  // Nothing can be done with a suspended company until it comes back.
+  const actions = isSuspended(data, sent ? destinationId : originId)
+    ? []
+    : {
+        IN_TRANSIT: sent ? [] : ['count', 'reject'],
+        WITH_DIFFERENCES: sent ? ['accept-difference', 'reject-difference'] : [],
+        RECEIVED: [],
+        REJECTED: [],
+      }[status];
   return {
     ...rest,
     ...{ status, actions, side: sent ? 'SENT' : 'RECEIVED', total: totalOf(shipment) },
@@ -74,6 +80,10 @@ function find({ data, company, ids, body }: Call, side?: Side, status?: string):
   }
   if (side && shipment[`${side}Id`] !== company.id) {
     throw new Refusal(403, 'NOT_ALLOWED');
+  }
+  const other = side === 'origin' ? shipment.destinationId : shipment.originId;
+  if (side && isSuspended(data, other)) {
+    throw new Refusal(409, 'OTHER_COMPANY_SUSPENDED');
   }
   if (side && shipment.version !== body.version) {
     throw new Refusal(409, 'VERSION_CONFLICT');
@@ -138,6 +148,27 @@ function mustBeWellWritten(companyId: number, destinationId: number, lines: Want
   });
 }
 
+/** As mustBeWellWritten, for what is counted. */
+function mustBeWellCounted(lines: { quantity: number }[]): void {
+  if (
+    !lines?.length ||
+    lines.some((line) => !Number.isInteger(line?.quantity) || line.quantity < 0)
+  ) {
+    throw wrong('lines', 'Contá todos los productos');
+  }
+}
+
+/** Who receives matches by barcode: without one, each shipment would create another product. */
+function mustHaveBarcode(wanted: { product: Product }[]): void {
+  const productIds = wanted
+    .filter(({ product }) => !product.barcode)
+    .map(({ product }) => product.id)
+    .sort((a, b) => a - b);
+  if (productIds.length) {
+    throw new Refusal(409, 'BARCODE_REQUIRED', { data: { productIds } });
+  }
+}
+
 /** Takes it out of the stock of who sends, all or nothing. */
 export function dispatch(
   { data, me }: Call,
@@ -145,6 +176,7 @@ export function dispatch(
   wanted: { product: Product; quantity: number; unitPrice: number | null }[],
   purchaseId: number | null = null,
 ): Shipment {
+  mustHaveBarcode(wanted);
   mustReach(wanted);
   const shipment: Shipment = {
     ...{ id: nextId(data), originId: me.companyId!, destinationId, status: 'IN_TRANSIT' },
@@ -233,6 +265,7 @@ export const SHIPMENTS: Operation[] = [
     path: '/shipments/:id/count',
     roles: TEAM,
     run: (call) => {
+      mustBeWellCounted(call.body.lines);
       const shipment = find(call, 'destination', 'IN_TRANSIT');
       const { data, me, body } = call;
       for (const line of shipment.lines) {
@@ -274,8 +307,10 @@ export const SHIPMENTS: Operation[] = [
     path: '/shipments/:id/reject-difference',
     roles: TEAM,
     run: (call) => {
+      // A badly written request is refused before looking anything up.
+      const reason = reasonOf(call);
       const shipment = find(call, 'origin', 'WITH_DIFFERENCES');
-      const event = eventOf(call.data, call.me, 'DIFFERENCE_REJECTED', reasonOf(call));
+      const event = eventOf(call.data, call.me, 'DIFFERENCE_REJECTED', reason);
       return change(call, shipment, 'IN_TRANSIT', event);
     },
   },
@@ -284,9 +319,10 @@ export const SHIPMENTS: Operation[] = [
     path: '/shipments/:id/reject',
     roles: TEAM,
     run: (call) => {
+      const reason = reasonOf(call);
       const shipment = find(call, 'destination', 'IN_TRANSIT');
       const { data, me } = call;
-      const event = eventOf(data, me, 'REJECTED', reasonOf(call));
+      const event = eventOf(data, me, 'REJECTED', reason);
       shipment.lines.forEach((line) =>
         moveStock(data, productOf(data, line), 'SHIPMENT_RETURNED', line.sentQuantity, me.name),
       );

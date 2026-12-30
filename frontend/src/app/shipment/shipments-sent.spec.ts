@@ -132,6 +132,15 @@ describe('A shipment, for who sends it', () => {
     expect(text()).toContain('$ 31.000');
   });
 
+  it('does not offer to answer a difference while the other company is suspended', async () => {
+    const { text } = await openShipment({ ...DIFFERENT, actions: [] });
+
+    expect(text()).toContain('La otra empresa está suspendida. Vas a poder seguir');
+    expect(text()).toContain('Kiosco Don Pepe contó menos');
+    expect(text()).not.toContain('Si aceptás');
+    expect(text()).not.toContain('Si no aceptás');
+  });
+
   it('says that the total is zero when nothing arrived', async () => {
     const lines = SENT.lines.map((l) => ({
       ...l,
