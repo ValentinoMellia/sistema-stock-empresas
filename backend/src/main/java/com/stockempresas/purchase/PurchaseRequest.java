@@ -21,6 +21,7 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.groups.Default;
 
 import com.stockempresas.shared.IdempotencyKey;
+import com.stockempresas.shared.InvalidFieldException;
 
 /**
  * What the screen sends. The seen price is only compared: the one that is saved, and the total, come
@@ -66,12 +67,11 @@ record PurchaseRequest(@NotNull(message = "Falta el proveedor") Long supplierId,
 		return IdempotencyKey.of(header, content.toArray());
 	}
 
-	boolean repeatsAProduct() {
-		return lines.stream().map(Line::productId).distinct().count() < lines.size();
-	}
-
-	/** Only when no product is repeated. */
-	Map<Long, Line> linesByProduct() {
+	/** The same for any list of lines: a product can be only once. */
+	static Map<Long, Line> byProduct(List<Line> lines) {
+		if (lines.stream().map(Line::productId).distinct().count() < lines.size()) {
+			throw new InvalidFieldException("lines", "Cada producto puede estar una sola vez");
+		}
 		return lines.stream().collect(Collectors.toMap(Line::productId, Function.identity()));
 	}
 

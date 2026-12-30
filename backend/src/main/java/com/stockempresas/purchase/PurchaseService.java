@@ -80,16 +80,15 @@ class PurchaseService {
 		if (repeated.isPresent()) {
 			return repeated.get();
 		}
-		requireValid(user, request);
-		var asked = request.linesByProduct();
-		var published = findPublished(request.supplierId(), asked);
-		requireSeenPrices(published, asked);
+		var asked = PurchaseRequest.byProduct(request.lines());
+		requireSupplier(user, request.supplierId());
+		var published = findOnSale(request.supplierId(), asked);
 		// The database keeps microseconds.
 		var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		var purchase = purchases.save(new Purchase(user.companyId(), request.supplierId(), key, now));
 		// The database lets only one of two equal requests go on.
 		purchases.flush();
-		published.forEach(product -> lines.save(new PurchaseLine(purchase, product, asked.get(product.id()).quantity())));
+		saveLines(purchase, published, asked);
 		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.SENT, user.id(), now));
 		return purchase.id();
 	}
@@ -265,16 +264,24 @@ class PurchaseService {
 		});
 	}
 
-	private void requireValid(SignedInUser user, PurchaseRequest request) {
-		if (request.repeatsAProduct()) {
-			throw new InvalidFieldException("lines", "Cada producto puede estar una sola vez");
-		}
-		if (request.supplierId().equals(user.companyId())) {
+	private void requireSupplier(SignedInUser user, Long supplierId) {
+		if (supplierId.equals(user.companyId())) {
 			throw new InvalidFieldException("supplierId", "Tiene que ser otra empresa");
 		}
-		if (!companies.findVisible(request.supplierId()).sellsToCompanies()) {
+		if (!companies.findVisible(supplierId).sellsToCompanies()) {
 			throw new InvalidFieldException("supplierId", "Esta empresa no vende a otras");
 		}
+	}
+
+	/** What was asked, as it is sold today and at the prices that the person saw. */
+	private List<PublishedProduct> findOnSale(Long supplierId, Map<Long, PurchaseRequest.Line> asked) {
+		var published = findPublished(supplierId, asked);
+		requireSeenPrices(published, asked);
+		return published;
+	}
+
+	private void saveLines(Purchase purchase, List<PublishedProduct> published, Map<Long, PurchaseRequest.Line> asked) {
+		published.forEach(product -> lines.save(new PurchaseLine(purchase, product, asked.get(product.id()).quantity())));
 	}
 
 	/** A product of another company is answered as a missing one: its existence is not told. */
