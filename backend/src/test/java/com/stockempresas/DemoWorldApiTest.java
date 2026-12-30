@@ -95,6 +95,32 @@ class DemoWorldApiTest {
 		assertThat(countAll(receiver, shipment.body())).isEqualTo("RECEIVED");
 	}
 
+	@Test
+	@SuppressWarnings("unchecked")
+	void theAcceptedDemoPurchaseCanBeDispatchedAndReceived() {
+		var supplier = signedIn("operador@sur.example");
+		var buyer = signedIn("operador@dona-clara.example");
+		var purchase = "/api/v1/purchases/" + jdbc.queryForObject(
+				"SELECT id FROM purchase WHERE request_key = '00000000-0000-4000-9000-000000000005'", Long.class);
+
+		var shipment = withKey(supplier, purchase + "/dispatch",
+				"{\"version\":" + supplier.get(purchase).body().get("version") + "}");
+		assertThat(shipment.status()).as(shipment.response().body()).isLessThan(300);
+
+		assertThat(countAll(buyer, shipment.body())).isEqualTo("RECEIVED");
+	}
+
+	@Test
+	void theDemoShipmentOnItsWayCanBeReceived() {
+		var receiver = signedIn("operador@kiosco.example");
+		var shipment = receiver.get("/api/v1/shipments/" + jdbc.queryForObject("""
+				SELECT s.id FROM shipment s JOIN app_user u ON u.company_id = s.origin_id
+				WHERE u.email = 'admin@sierra.example' AND s.request_key = '00000000-0000-4000-9000-000000000012'
+				""", Long.class)).body();
+
+		assertThat(countAll(receiver, shipment)).isEqualTo("RECEIVED");
+	}
+
 	/** Counts every line as it was sent and answers the status that is left. */
 	@SuppressWarnings("unchecked")
 	private Object countAll(Browser receiver, Map<String, Object> shipment) {
