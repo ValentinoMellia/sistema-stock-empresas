@@ -4,6 +4,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { doesNotExist } from '../core/api-error.model';
 import { totalOf } from '../core/basket';
+import { OTHER_SUSPENDED_MESSAGE } from '../core/error-messages';
 import { moneyText, unitsText } from '../core/formats';
 import { ActionBar } from '../ui/action-bar';
 import { ActionDialog } from '../ui/action-dialog';
@@ -17,7 +18,7 @@ import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
 import { TakeFocus } from '../ui/take-focus';
 import { Timeline } from '../ui/timeline';
-import { REASONS, STATUSES, Shipment, missingOf, stepsOf } from './shipment.model';
+import { REASONS, STATUSES, Shipment, isPaused, missingOf, stepsOf } from './shipment.model';
 
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
 
@@ -56,6 +57,8 @@ export class ShipmentDetail {
   protected readonly statuses = STATUSES;
   protected readonly reasons = REASONS;
   protected readonly missingOf = missingOf;
+  protected readonly isPaused = isPaused;
+  protected readonly suspendedMessage = OTHER_SUSPENDED_MESSAGE;
   protected readonly money = moneyText;
   protected readonly units = unitsText;
   protected readonly steps = computed(() => stepsOf(this.current()!));

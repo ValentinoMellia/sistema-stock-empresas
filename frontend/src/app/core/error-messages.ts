@@ -2,6 +2,10 @@ import { apiErrorOf, minutesToWait } from './api-error.model';
 
 export const GENERAL_MESSAGE = 'No pudimos completar la operación. Probá de nuevo.';
 
+/** Also said by the screens that have nothing to offer until the other company comes back. */
+export const OTHER_SUSPENDED_MESSAGE =
+  'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.';
+
 /**
  * The only place that turns a code of the API into words. The screens can add what they know,
  * such as how much stock is left, but never show the code.
@@ -41,10 +45,9 @@ const MESSAGES = new Map([
   ['STOCK_CHANGED', 'El stock cambió mientras lo corregías. Mirá cuánto hay ahora.'],
   ['BELOW_RESERVED', 'No puede quedar menos stock que el reservado para pedidos.'],
   // Purchases and network
-  [
-    'OTHER_COMPANY_SUSPENDED',
-    'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.',
-  ],
+  ['OTHER_COMPANY_SUSPENDED', OTHER_SUSPENDED_MESSAGE],
+  // Trying again would not help.
+  ['OTHER_COMPANY_LIMIT', 'No pudimos completar la operación. Hablalo con la otra empresa.'],
   [
     'PRICE_CHANGED',
     'Cambió un precio mientras armabas el pedido. Revisá el total antes de mandar.',
