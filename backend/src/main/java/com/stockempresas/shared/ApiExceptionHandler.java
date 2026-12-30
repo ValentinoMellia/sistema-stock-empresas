@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.hibernate.TransactionException;
+import org.hibernate.exception.LockAcquisitionException;
 import org.hibernate.exception.LockTimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +49,9 @@ import tools.jackson.databind.DatabindException;
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+	/** How PostgreSQL names a deadlock. */
+	private static final String DEADLOCK = "40P01";
 
 	private static final String INVALID_VALUE = "El valor no es válido.";
 
@@ -102,9 +106,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return send(ex, ErrorCode.VALIDATION_ERROR, request);
 	}
 
-	/** The wait for a row ended (see ProductRepository). The other lock failures, such as a deadlock, are ours. */
+	/**
+	 * The wait for a row ended (see ProductRepository), or PostgreSQL stopped one of two operations that waited for
+	 * each other. Nothing was saved, so trying again is enough. The other lock failures are ours.
+	 */
 	@ExceptionHandler(CannotAcquireLockException.class)
 	ResponseEntity<Object> lockFailure(CannotAcquireLockException ex, WebRequest request) {
+		if (ex.getCause() instanceof LockAcquisitionException cause && DEADLOCK.equals(cause.getSQLState())) {
+			ResponseEntity<Object> answer = send(ex, ErrorCode.BUSY, request);
+			// A deadlock is not a normal wait: many of them would mean that an operation locks in another order.
+			log.warn("Deadlock. traceId={}", ((ProblemDetail) answer.getBody()).getProperties().get("traceId"));
+			return answer;
+		}
 		return send(ex, ex.getCause() instanceof LockTimeoutException ? ErrorCode.BUSY : ErrorCode.UNEXPECTED_ERROR, request);
 	}
 

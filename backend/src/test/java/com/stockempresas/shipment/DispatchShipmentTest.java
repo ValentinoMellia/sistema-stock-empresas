@@ -556,6 +556,27 @@ class DispatchShipmentTest extends AbstractApiTest {
 		assertOneShipment();
 	}
 
+	// The other transaction has the chips and asks for the soda, which the shipment has while it waits for the chips.
+	// It would take 10 seconds to notice, so PostgreSQL always stops the shipment, which looks after one.
+	@Test
+	void answersBusyWhenPostgresStopsItForADeadlock(CapturedOutput output, @Autowired TransactionTemplate transaction) {
+		var answer = transaction.execute(status -> {
+			jdbc.execute("SET LOCAL deadlock_timeout = '10s'");
+			jdbc.queryForList("SELECT id FROM product WHERE id = ? FOR UPDATE", chips);
+			var running = CompletableFuture.supplyAsync(() -> dispatch(KEY, tenAndFive()));
+			waitUntilBlocked(1);
+			jdbc.queryForList("SELECT id FROM product WHERE id = ? FOR UPDATE", soda);
+			return running;
+		}).join();
+
+		assertThat(answer.error()).isEqualTo("503 BUSY");
+		assertThat(answer.body()).containsEntry("data", null);
+		assertThat(output).contains("Deadlock. traceId=" + answer.body().get("traceId")).doesNotContain("Request failed");
+		assertNothingChanged();
+		assertThat(dispatch(KEY, tenAndFive()).status()).isEqualTo(201);
+		assertOneShipment();
+	}
+
 	// The other transaction has the key and does not end. This wait has no limit of its own.
 	@Test
 	void answersBusyWhenTheKeyIsNotReleased(CapturedOutput output) throws SQLException {

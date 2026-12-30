@@ -233,8 +233,9 @@ public class StockService {
 
 	/**
 	 * Splits a shipment between its two companies: what arrived enters in the receiver and the rest goes back to
-	 * the sender. All the products are locked first, together: receive and giveBack ask again for rows that are
-	 * already taken. Returns the same as receive.
+	 * the sender. All the products are locked first, together, so receive and giveBack usually ask again for rows that
+	 * are already taken. The exception is a product that gets one of the barcodes in between: receive finds it and locks
+	 * it out of order. If that ends in a deadlock, nothing is saved and the answer is BUSY. Returns the same as receive.
 	 */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(propagation = Propagation.MANDATORY)
