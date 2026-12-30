@@ -37,7 +37,8 @@ import com.stockempresas.shipment.ShipmentResponse;
 				+ "(«Rechazado», REJECTED) o lo ajusta («Para confirmar», ADJUSTED) y quien compra confirma el ajuste. "
 				+ "Aceptado, quien vende lo despacha («Despachado», DISPATCHED) o lo pone en espera («En espera», "
 				+ "ON_HOLD). En «Mandado» o «En espera», quien compra lo puede modificar. Antes de salir, cualquiera "
-				+ "de las dos lo puede cancelar («Cancelado», CANCELLED).")
+				+ "de las dos lo puede cancelar («Cancelado», CANCELLED). Despachado, la pantalla muestra el estado de "
+				+ "su envío, por ejemplo «En camino».")
 @RestController
 @RequestMapping("/api/v1/purchases")
 class PurchaseController {
@@ -79,7 +80,9 @@ class PurchaseController {
 
 	@Operation(summary = "Mandar un pedido",
 			description = "El pedido queda «Mandado» para quien compra y «Para responder» para quien vende: todavía no "
-				+ "se reserva nada. Se manda el proveedor y hasta 100 renglones: cada producto publicado una "
+				+ "se reserva nada. El proveedor es otra empresa que vende a otras; si no, 400 en supplierId, y "
+				+ "si no existe, está suspendido o no confirmó el mail, 404. "
+				+ "Se manda el proveedor y hasta 100 renglones: cada producto publicado una "
 				+ "sola vez, con la cantidad y en seenPrice el precio que se vio. Si un precio cambió, data "
 				+ "trae los de hoy. Repetir la misma Idempotency-Key devuelve el pedido ya creado, como esté "
 				+ "ahora. Errores propios: PRICE_CHANGED y PRODUCT_UNAVAILABLE (409), KEY_REUSED (422) y BUSY "
