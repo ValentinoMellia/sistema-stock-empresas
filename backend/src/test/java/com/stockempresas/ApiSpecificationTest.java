@@ -122,14 +122,34 @@ class ApiSpecificationTest extends AbstractApiTest {
 		codes.put("POST /api/v1/shipments/{id}/reject-difference",
 				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 
-		assertThat(operations().keySet().stream().filter(name -> name.contains("/api/v1/shipments")))
-			.containsExactlyInAnyOrderElementsOf(codes.keySet());
-		codes.forEach((name, expected) -> {
-			var description = operation(name).path("description").asString("");
-			assertThat(description).as(name).contains("Quién puede:");
-			assertThat(ERROR_CODE.matcher(description).results().map(MatchResult::group).distinct()).as(name)
-				.containsExactlyInAnyOrderElementsOf(expected);
-		});
+		assertWhoAndCodes("/api/v1/shipments", codes);
+	}
+
+	/** As with shipments: the codes of each operation are exactly these. */
+	@Test
+	void saysWhoCanUseEachOperationOfPurchasesAndItsBusinessErrors() {
+		var codes = new LinkedHashMap<String, Set<String>>();
+		codes.put("GET /api/v1/purchases", Set.of());
+		codes.put("GET /api/v1/purchases/{id}", Set.of());
+		codes.put("POST /api/v1/purchases", Set.of("PRICE_CHANGED", "PRODUCT_UNAVAILABLE", "KEY_REUSED", "BUSY"));
+		codes.put("PUT /api/v1/purchases/{id}/lines", Set.of("PRICE_CHANGED", "PRODUCT_UNAVAILABLE",
+				"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/accept", Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK",
+				"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/adjust", Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK",
+				"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/reject", Set.of("COMPANY_DOES_NOT_SELL", "VERSION_CONFLICT",
+				"INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/confirm-adjustment",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/cancel",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/hold", Set.of("COMPANY_DOES_NOT_SELL", "VERSION_CONFLICT",
+				"INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/dispatch", Set.of("COMPANY_DOES_NOT_SELL", "BARCODE_REQUIRED",
+				"KEY_REUSED", "VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+
+		assertWhoAndCodes("/api/v1/purchases", codes);
 	}
 
 	@Test
@@ -205,22 +225,28 @@ class ApiSpecificationTest extends AbstractApiTest {
 					"No se pudo en este momento: probar de nuevo.");
 	}
 
+	private void assertWhoAndCodes(String path, Map<String, Set<String>> codes) {
+		assertThat(operations().keySet().stream().filter(name -> name.contains(path)))
+			.containsExactlyInAnyOrderElementsOf(codes.keySet());
+		codes.forEach((name, expected) -> {
+			var description = operation(name).path("description").asString("");
+			assertThat(description).as(name).contains("Quién puede:");
+			assertThat(ERROR_CODE.matcher(description).results().map(MatchResult::group).distinct()).as(name)
+				.containsExactlyInAnyOrderElementsOf(expected);
+		});
+	}
+
 	private Collection<String> names(JsonNode operation) {
 		return operation.path("parameters").valueStream().map(parameter -> parameter.path("name").asString()).toList();
 	}
 
-	/** PurchaseController is documented apart. */
 	@Test
-	void documentsEveryOperationOutsidePurchases() {
-		var documented = operations().entrySet()
-			.stream()
-			.filter(operation -> !operation.getKey().contains("/api/v1/purchases"))
-			.toList();
+	void documentsEveryOperation() {
 		var tags = new TreeMap<String, String>();
 		specification.path("tags").forEach(tag -> tags.put(tag.path("name").asString(),
 				tag.path("description").asString("")));
 
-		assertThat(documented).isNotEmpty().allSatisfy(operation -> {
+		assertThat(operations().entrySet()).isNotEmpty().allSatisfy(operation -> {
 			assertThat(operation.getValue().path("summary").asString("")).as(operation.getKey()).isNotBlank();
 			assertThat(operation.getValue().path("description").asString("")).as(operation.getKey())
 				.contains("Quién puede:");
