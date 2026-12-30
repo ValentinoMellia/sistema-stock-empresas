@@ -107,6 +107,11 @@ class DemoUsedDatabaseTest extends AbstractMigrationTest {
 
 		assertThat(rows("SELECT * FROM company WHERE id = " + taken)).isEqualTo(company);
 		assertThat(rows("SELECT * FROM app_user WHERE company_id = " + taken)).isEqualTo(accounts);
+		// Nor a network, a membership, a shipment or a purchase with the other demo companies.
+		assertThat(count("network WHERE company_id = " + taken)).isZero();
+		assertThat(count("network_member WHERE company_id = " + taken)).isZero();
+		assertThat(count("shipment WHERE origin_id = " + taken + " OR destination_id = " + taken)).isZero();
+		assertThat(count("purchase WHERE buyer_id = " + taken + " OR supplier_id = " + taken)).isZero();
 		// The other two of the first three have their accounts.
 		assertThat(count("company c WHERE c.cuit IN ('30710000014', '30710000022', '30710000030') AND c.id <> "
 				+ taken + " AND EXISTS (SELECT 1 FROM app_user u WHERE u.company_id = c.id)")).isEqualTo(2);
