@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { apiErrorOf, minutesToWait } from './api-error.model';
 
 export const GENERAL_MESSAGE = 'No pudimos completar la operación. Probá de nuevo.';
@@ -24,6 +23,7 @@ const MESSAGES = new Map([
   ['BAD_CREDENTIALS', 'El mail o la contraseña no coinciden.'],
   ['EMAIL_NOT_CONFIRMED', 'Falta confirmar tu mail.'],
   ['INVALID_CODE', 'El código no coincide o venció. Pedí otro.'],
+  ['COMPANY_SUSPENDED', 'Tu empresa está suspendida.'],
   ['MAIL_UNAVAILABLE', 'No pudimos mandar el mail. Probá de nuevo en unos minutos.'],
   ['CUIT_TAKEN', 'Ya hay una empresa registrada con ese CUIT.'],
   [
@@ -41,6 +41,10 @@ const MESSAGES = new Map([
   ['BELOW_RESERVED', 'No puede quedar menos stock que el reservado para pedidos.'],
   // Purchases and network
   [
+    'OTHER_COMPANY_SUSPENDED',
+    'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.',
+  ],
+  [
     'PRICE_CHANGED',
     'Cambió un precio mientras armabas el pedido. Revisá el total antes de mandar.',
   ],
@@ -51,12 +55,6 @@ const MESSAGES = new Map([
 
 export function errorMessage(error: unknown): string {
   const code = apiErrorOf(error)?.code;
-  if (code === 'COMPANY_SUSPENDED') {
-    // The API uses the same code for my company (403) and for the other one (409).
-    return (error as HttpErrorResponse).status === 409
-      ? 'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.'
-      : 'Tu empresa está suspendida.';
-  }
   // "A moment" would not be true: a limit can ask for almost an hour.
   const minutes = code === 'TOO_MANY_REQUESTS' ? (minutesToWait(error) ?? 0) : 0;
   if (minutes > 1) {

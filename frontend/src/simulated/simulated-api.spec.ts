@@ -371,6 +371,18 @@ describe('simulatedApi', () => {
     expect(await refused(signIn('admin@kiosco.example'))).toEqual([403, 'COMPANY_SUSPENDED']);
   });
 
+  it('says that the other company is suspended with its own code', async () => {
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/1/suspend', { reason: 'No paga' });
+    await signIn('admin@kiosco.example');
+    const lines = [{ productId: 10, quantity: 1, seenPrice: 1500 }];
+    const other = [409, 'OTHER_COMPANY_SUSPENDED'];
+
+    expect(await refused(ask('POST', '/purchases', { supplierId: 1, lines }, 'a'))).toEqual(other);
+    const cancel = { version: 0, reason: 'Ya no' };
+    expect(await refused(ask('POST', '/purchases/128/cancel', cancel))).toEqual(other);
+  });
+
   it('does not tell in the list of invitations who already has an account', async () => {
     await signIn('admin@distribuidora.example');
     await ask('POST', '/invitations', { email: 'admin@kiosco.example', role: 'OPERATOR' });
