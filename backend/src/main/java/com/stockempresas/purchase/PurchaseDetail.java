@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import com.stockempresas.product.PurchaseProducts.StockLevel;
 import com.stockempresas.shipment.ShipmentDirectory.Step;
 
@@ -12,7 +14,8 @@ import com.stockempresas.shipment.ShipmentDirectory.Step;
  * shows a button for each action. The shipment is null until it is dispatched.
  */
 record PurchaseDetail(Long id, PurchaseSide side, String buyer, String supplier, Long supplierId,
-		PurchaseStatus status, Shipment shipment, BigDecimal total, Instant createdAt, long version,
+		PurchaseStatus status, Shipment shipment, BigDecimal total, Instant createdAt,
+		@Schema(description = PurchaseRequest.VERSION) long version,
 		List<String> actions, List<Line> lines, List<Event> events) {
 
 	/** The shipment that carries the purchase. */

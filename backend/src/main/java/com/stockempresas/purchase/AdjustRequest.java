@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import com.stockempresas.shared.InvalidFieldException;
 
 import jakarta.validation.Valid;
@@ -16,9 +19,11 @@ import jakarta.validation.constraints.Size;
  * What the supplier can send of each product. It is checked as PurchaseRequest: first how many lines there are, then
  * each one.
  */
-record AdjustRequest(@NotNull(message = "Falta la versión") Long version,
+record AdjustRequest(@Schema(description = PurchaseRequest.VERSION) @NotNull(message = "Falta la versión") Long version,
 		@NotEmpty(message = "Falta al menos un producto")
-		@Size(max = 100, groups = PurchaseRequest.Amount.class, message = "Puede tener hasta 100 productos")
+		@Size(max = PurchaseRequest.MAX_LINES, groups = PurchaseRequest.Amount.class,
+				message = "Puede tener hasta 100 productos")
+		@ArraySchema(maxItems = PurchaseRequest.MAX_LINES)
 		List<@NotNull(message = "Falta el producto") @Valid Line> lines) {
 
 	/** Zero is for a product that the supplier cannot send. */

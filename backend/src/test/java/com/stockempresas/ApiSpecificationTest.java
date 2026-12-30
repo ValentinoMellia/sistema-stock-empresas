@@ -134,16 +134,43 @@ class ApiSpecificationTest extends AbstractApiTest {
 		codes.put("POST /api/v1/products/{id}/corrections",
 				Set.of("STOCK_CHANGED", "BELOW_RESERVED", "VERSION_CONFLICT", "KEY_REUSED", "BUSY"));
 
-		assertThat(operations().keySet()
-			.stream()
-			.filter(name -> name.contains("/api/v1/shipments") || name.contains("/api/v1/products")))
-			.containsExactlyInAnyOrderElementsOf(codes.keySet());
-		codes.forEach((name, expected) -> {
-			var description = operation(name).path("description").asString("");
-			assertThat(description).as(name).contains("Quién puede:");
-			assertThat(ERROR_CODE.matcher(description).results().map(MatchResult::group).distinct()).as(name)
-				.containsExactlyInAnyOrderElementsOf(expected);
-		});
+		assertWhoAndCodes(codes, "/api/v1/shipments", "/api/v1/products");
+	}
+
+	/** As with shipments: the codes of each operation are exactly these. */
+	@Test
+	void saysWhoCanUseEachOperationOfPurchasesAndItsBusinessErrors() {
+		var codes = new LinkedHashMap<String, Set<String>>();
+		codes.put("GET /api/v1/purchases", Set.of());
+		codes.put("GET /api/v1/purchases/{id}", Set.of());
+		codes.put("POST /api/v1/purchases",
+				Set.of("PRICE_CHANGED", "PRODUCT_UNAVAILABLE", "KEY_REUSED", "BUSY"));
+		codes.put("PUT /api/v1/purchases/{id}/lines",
+				Set.of("PRICE_CHANGED", "PRODUCT_UNAVAILABLE",
+						"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/accept",
+				Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK",
+						"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/adjust",
+				Set.of("COMPANY_DOES_NOT_SELL", "NOT_ENOUGH_STOCK",
+						"VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/reject",
+				Set.of("COMPANY_DOES_NOT_SELL", "VERSION_CONFLICT",
+						"INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/confirm-adjustment",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS",
+						"OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/cancel",
+				Set.of("VERSION_CONFLICT", "INVALID_STATUS",
+						"OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/hold",
+				Set.of("COMPANY_DOES_NOT_SELL", "VERSION_CONFLICT",
+						"INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("POST /api/v1/purchases/{id}/dispatch",
+				Set.of("COMPANY_DOES_NOT_SELL", "BARCODE_REQUIRED",
+						"KEY_REUSED", "VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+
+		assertWhoAndCodes(codes, "/api/v1/purchases");
 	}
 
 	@Test
@@ -156,12 +183,39 @@ class ApiSpecificationTest extends AbstractApiTest {
 	}
 
 	@Test
+	void saysWhatTheVersionOfAPurchaseIsFor() {
+		var versions = new LinkedHashMap<String, JsonNode>();
+		for (String action : Set.of("accept", "reject", "adjust", "confirm-adjustment", "cancel", "hold", "dispatch")) {
+			var name = "POST /api/v1/purchases/{id}/" + action;
+			versions.put(name, operation(name).at("/requestBody/content/application~1json/schema"));
+		}
+		versions.put("PUT /api/v1/purchases/{id}/lines",
+				operation("PUT /api/v1/purchases/{id}/lines").at("/requestBody/content/application~1json/schema"));
+		versions.put("GET /api/v1/purchases/{id}",
+				operation("GET /api/v1/purchases/{id}").at("/responses/200/content/application~1json/schema"));
+
+		versions.forEach((name, body) -> assertThat(schema(body).at("/properties/version/description").asString(""))
+			.as(name)
+			.contains("VERSION_CONFLICT"));
+	}
+
+	@Test
 	void showsTheTypesThatTheTwoFactorRequestAccepts() {
 		var request = schema(
 				operation("PUT /api/v1/session/two-factor").at("/requestBody/content/application~1json/schema"));
 
 		assertThat(request.at("/properties/enabled/type").asString("")).isEqualTo("boolean");
 		assertThat(request.at("/properties/password/type").asString("")).isEqualTo("string");
+	}
+
+	@Test
+	void showsTheLimitOfLinesOfAPurchase() {
+		for (String name : Set.of("POST /api/v1/purchases", "PUT /api/v1/purchases/{id}/lines",
+				"POST /api/v1/purchases/{id}/adjust")) {
+			var request = schema(operation(name).at("/requestBody/content/application~1json/schema"));
+
+			assertThat(request.at("/properties/lines/maxItems").asInt()).as(name).isEqualTo(100);
+		}
 	}
 
 	@Test
@@ -221,22 +275,29 @@ class ApiSpecificationTest extends AbstractApiTest {
 					"No se pudo en este momento: probar de nuevo.");
 	}
 
+	/** "paths" are all the ones that "codes" has to cover: a new operation under them makes this fail. */
+	private void assertWhoAndCodes(Map<String, Set<String>> codes, String... paths) {
+		assertThat(operations().keySet().stream().filter(name -> Stream.of(paths).anyMatch(name::contains)))
+			.containsExactlyInAnyOrderElementsOf(codes.keySet());
+		codes.forEach((name, expected) -> {
+			var description = operation(name).path("description").asString("");
+			assertThat(description).as(name).contains("Quién puede:");
+			assertThat(ERROR_CODE.matcher(description).results().map(MatchResult::group).distinct()).as(name)
+				.containsExactlyInAnyOrderElementsOf(expected);
+		});
+	}
+
 	private Collection<String> names(JsonNode operation) {
 		return operation.path("parameters").valueStream().map(parameter -> parameter.path("name").asString()).toList();
 	}
 
-	/** PurchaseController is documented apart. */
 	@Test
-	void documentsEveryOperationOutsidePurchases() {
-		var documented = operations().entrySet()
-			.stream()
-			.filter(operation -> !operation.getKey().contains("/api/v1/purchases"))
-			.toList();
+	void documentsEveryOperation() {
 		var tags = new TreeMap<String, String>();
 		specification.path("tags").forEach(tag -> tags.put(tag.path("name").asString(),
 				tag.path("description").asString("")));
 
-		assertThat(documented).isNotEmpty().allSatisfy(operation -> {
+		assertThat(operations().entrySet()).isNotEmpty().allSatisfy(operation -> {
 			assertThat(operation.getValue().path("summary").asString("")).as(operation.getKey()).isNotBlank();
 			assertThat(operation.getValue().path("description").asString("")).as(operation.getKey())
 				.contains("Quién puede:");
