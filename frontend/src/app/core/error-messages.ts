@@ -45,6 +45,8 @@ const MESSAGES = new Map([
     'OTHER_COMPANY_SUSPENDED',
     'La otra empresa está suspendida. Vas a poder seguir cuando la reactiven.',
   ],
+  // Trying again would not help.
+  ['OTHER_COMPANY_LIMIT', 'No pudimos completar la operación. Hablalo con la otra empresa.'],
   [
     'PRICE_CHANGED',
     'Cambió un precio mientras armabas el pedido. Revisá el total antes de mandar.',

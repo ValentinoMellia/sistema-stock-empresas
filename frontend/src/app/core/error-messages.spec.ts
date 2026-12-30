@@ -29,6 +29,7 @@ const CODES = [
   'NOT_ENOUGH_STOCK',
   'NOT_FOUND',
   'OPEN_PURCHASES',
+  'OTHER_COMPANY_LIMIT',
   'OTHER_COMPANY_SUSPENDED',
   'PRICE_CHANGED',
   'PRICE_REQUIRED',
@@ -86,6 +87,12 @@ describe('errorMessage', () => {
 
   it.each(['1', '60', 'later', 'Infinity'])('asks to wait a moment with Retry-After %s', (wait) => {
     expect(errorMessage(tooMany(wait))).toBe('Esperá un momento y probá de nuevo.');
+  });
+
+  it('does not ask to try again when the other company cannot take more', () => {
+    expect(errorMessage(answer('OTHER_COMPANY_LIMIT'))).toBe(
+      'No pudimos completar la operación. Hablalo con la otra empresa.',
+    );
   });
 
   it('tells my suspended company from the other one by the code', () => {
