@@ -81,7 +81,7 @@ Aparece **Ya cambiaste tu contraseña. Ingresá con la nueva.** Por seguridad, l
 
 ![Pantalla que pide el código de 6 números que llegó por mail](docs/manual/43-codigo-por-mail.png)
 
-Las personas que activan la **doble verificación** (en **Mi cuenta**, abajo a la izquierda, sobre su nombre) reciben un código como este cada vez que ingresan.
+Las personas que activan la **doble verificación** (tocando el nombre propio, abajo a la izquierda, se abre **Mi cuenta**) reciben un código como este cada vez que ingresan.
 
 Para salir, usar el botón **Salir**, abajo a la izquierda.
 
@@ -108,7 +108,7 @@ Al entrar, **Inicio** muestra lo que hay para hacer y lo que está esperando a o
 
 ### Carla acepta y despacha
 
-1. En **Inicio**, elegir **Responder** en el pedido de Pedro.
+1. En **Inicio**, elegir **Responder** en el pedido que mandó Pedro. El número está en la columna **Cuál**.
 
 ![Inicio de Carla: un pedido para responder, uno para despachar y una diferencia para revisar](docs/manual/07-inicio-vendedor.png)
 
@@ -130,7 +130,7 @@ El envío queda **En camino**. Con **Ver remito** se abre el remito del envío.
 
 ### Pedro cuenta y recibe
 
-1. En **Inicio**, elegir **Contar** en el envío.
+1. En **Inicio**, elegir **Contar** en el envío que despachó Carla. El número está en la columna **Cuál**.
 2. Escribir cuántas unidades llegaron de cada producto. No se muestra cuántas mandaron, para que se cuente de verdad.
 
 ![Pantalla para contar lo que llegó, con las cantidades escritas](docs/manual/13-contar.png)
@@ -143,7 +143,7 @@ El stock de Pedro ya está actualizado. Si un producto no estaba en su lista, se
 
 ![Envío recibido: las cantidades coinciden y se sumaron al stock](docs/manual/15-envio-recibido.png)
 
-Si no corresponde recibir nada, desde el envío se puede elegir **Rechazar todo** y escribir el motivo. La mercadería vuelve al stock de quien la mandó.
+Si no corresponde recibir nada, entrar en **Envíos**, abrir el envío, elegir **Rechazar todo**, escribir el motivo y confirmar con **Rechazar el envío**. La mercadería vuelve al stock de quien la mandó.
 
 Quien vende también puede mandar mercadería sin que se la pidan, con **Envío sin pedido** en **Inicio**.
 
@@ -165,14 +165,16 @@ Ejemplo: mandaron 10 aguas y llegaron 8.
 ![Carla ve lo que contó el comprador y cuántas unidades faltan](docs/manual/18-revisar-diferencia.png)
 
 5. Carla tiene dos caminos:
-   - **Aceptar la diferencia:** a Pedro se le suman las 8 y a Carla le vuelven las 2.
-   - **No acepto:** escribe el motivo y Pedro tiene que contar de nuevo. Mientras tanto no cambia ningún stock.
+   - **Aceptar la diferencia** y confirmar: a Pedro se le suman las 8 y a Carla le vuelven las 2.
+   - **No acepto:** escribe el motivo y elige **Pedir otro conteo**. Pedro tiene que contar de nuevo. Mientras tanto no cambia ningún stock.
 
 ![Envío recibido después de que Carla aceptó la diferencia](docs/manual/19-diferencia-aceptada.png)
 
 Si las 2 unidades en realidad se perdieron, un supervisor lo corrige después en **Stock**.
 
 ## 5. Productos, precios y catálogo
+
+Los ejemplos usan la cuenta de Carla. El catálogo es para empresas que le venden a otras: si no aparece **Publicar**, un administrador lo activa en **Mi cuenta**, con **Le vendo a otras empresas**.
 
 ### Cargar un producto
 
@@ -233,13 +235,13 @@ Cambia las cantidades, elige **Revisar pedido** y lo manda de nuevo.
 
 ![Cambio mandado, con lo pedido y lo que se va a mandar](docs/manual/29-cambio-mandado.png)
 
-3. Pedro entra al pedido, mira las cantidades nuevas y elige **Confirmar el cambio**, o lo cancela.
+3. Pedro entra al pedido, mira las cantidades nuevas y elige **Confirmar el cambio** y lo confirma en la ventana, o cancela el pedido.
 
 ![Pedro ve que le mandan menos y puede confirmar el cambio](docs/manual/30-confirmar-cambio.png)
 
 ### Pausar (quien vende)
 
-Carla puede elegir **Pausar pedido** y, si quiere, escribir el motivo. La reserva se libera.
+Después de aceptar un pedido y antes de despacharlo, Carla puede elegir **Pausar pedido** y, si quiere, escribir el motivo. La reserva se libera.
 
 ![Ventana para pausar un pedido, con el motivo escrito](docs/manual/31-pausar.png)
 
@@ -275,7 +277,7 @@ En la misma lista, **Cambiar** permite cambiar el rol de una persona o desactiva
 
 ### Tipo de empresa y a quién le vende (administrador)
 
-Se cambia en **Mi cuenta** (abajo a la izquierda, sobre el nombre), en el bloque **Tu empresa**:
+Tocar el nombre propio, abajo a la izquierda. Se abre **Mi cuenta**; el bloque es **Tu empresa**:
 
 - **Tipo:** Fábrica, Distribuidor, Subdistribuidor o Comercio.
 - **Le vendo a otras empresas:** marcarlo para que la empresa pueda ofrecer un catálogo.
