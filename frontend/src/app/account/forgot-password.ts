@@ -10,7 +10,7 @@ import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { waitForAnotherCode } from './enter-code';
-import { mailRules } from './sign-in';
+import { mailRules } from './person-rules';
 
 /** Asks for the code that lets who forgot their password choose another one. */
 @Component({

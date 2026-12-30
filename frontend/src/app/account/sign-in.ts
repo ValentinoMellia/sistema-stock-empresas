@@ -1,13 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import {
-  FormField,
-  FormRoot,
-  SchemaPath,
-  TreeValidationResult,
-  email,
-  form,
-  required,
-} from '@angular/forms/signals';
+import { FormField, FormRoot, TreeValidationResult, form, required } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorOf, minutesToWait } from '../core/api-error.model';
 import { errorMessage } from '../core/error-messages';
@@ -18,15 +10,10 @@ import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { Arrival, TOO_LATE } from './enter-code';
+import { mailRules } from './person-rules';
 
 /** Tells this screen that the person has just chosen a new password. */
 export const PASSWORD_CHANGED = 'password-changed';
-
-/** The mail of an account that already exists, asked for the same way everywhere. */
-export function mailRules(mail: SchemaPath<string>): void {
-  required(mail, { message: 'Escribí tu mail.' });
-  email(mail, { message: 'Tiene que ser como nombre@empresa.com.' });
-}
 
 @Component({
   selector: 'app-sign-in',

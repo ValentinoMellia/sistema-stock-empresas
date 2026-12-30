@@ -5,7 +5,6 @@ import {
   FormRoot,
   SchemaPath,
   TreeValidationResult,
-  email,
   form,
   hidden,
   required,
@@ -21,6 +20,7 @@ import { Banner } from '../ui/banner';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
+import { mailRules } from './person-rules';
 
 /**
  * What the previous screen knows. It travels with the navigation, which only lives in memory: the
@@ -128,8 +128,7 @@ export class EnterCode {
       const notNeeded = () => !this.confirming() || !!this.known;
       hidden(step.email, notNeeded);
       hidden(step.password, notNeeded);
-      required(step.email, { message: 'Escribí tu mail.' });
-      email(step.email, { message: 'Tiene que ser como nombre@empresa.com.' });
+      mailRules(step.email);
       required(step.password, { message: 'Escribí tu contraseña.' });
       codeRules(step.code);
     },

@@ -11,8 +11,8 @@ import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { codeRules, waitForAnotherCode, withoutSpaces } from './enter-code';
-import { newPasswordRules } from './person-rules';
-import { PASSWORD_CHANGED, mailRules } from './sign-in';
+import { mailRules, newPasswordRules } from './person-rules';
+import { PASSWORD_CHANGED } from './sign-in';
 
 /** The code of the mail and the new password, for who forgot theirs. */
 @Component({
