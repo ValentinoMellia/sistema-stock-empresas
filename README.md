@@ -34,7 +34,7 @@ Está listo cuando en los registros aparece `Started BackendApplication`.
 | Documentación de la API (Swagger) | <http://localhost:8080/swagger-ui.html> |
 | Bandeja de mails de prueba | <http://127.0.0.1:8025> |
 
-Ningún mail sale a internet: todos quedan en la bandeja de prueba, incluidos los códigos y las invitaciones. La primera vez tarda más, porque descarga las imágenes y compila.
+Por defecto, ningún mail sale a internet: todos quedan en la bandeja de prueba, incluidos los códigos y las invitaciones. La primera vez tarda más, porque descarga las imágenes y compila.
 
 Para apagarlo, `docker compose down`. Para borrar también los datos, `docker compose down -v`.
 
@@ -177,7 +177,7 @@ GitHub Actions corre las dos en cada pull request.
 - Una dirección mal formada que rechaza el servidor antes de llegar a la aplicación responde 400 con otro formato de error.
 - La Content-Security-Policy de la web hoy solo impide mostrarla dentro de un marco.
 - El servidor recibe también la clave del usuario dueño de la base, para correr las migraciones al arrancar.
-- Para publicarlo detrás de un proxy con HTTPS habría que marcar la cookie como `Secure` y revisar el límite de pedidos por conexión.
+- Para publicarlo detrás de un proxy con HTTPS habría que sacar los datos de ejemplo, cambiar las claves de la base, no publicar el puerto 8080, marcar la cookie como `Secure` y revisar el límite de pedidos por conexión.
 - Los códigos que se mandan por mail viven en memoria: si el servidor se reinicia, hay que pedir otro.
 - Un pedido abierto con una empresa suspendida impide dejar de vender hasta que la reactiven.
 - Si dos administradores guardan a la vez los datos de la empresa, queda lo último.
