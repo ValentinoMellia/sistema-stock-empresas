@@ -41,6 +41,8 @@ class PasswordResetTest extends AbstractRegistrationTest {
 
 	private static final String NOT_SENT = "Password reset: no mail, nobody can use it";
 
+	private static final String NOTICE = "Cambió la contraseña de tu cuenta";
+
 	@Autowired
 	private ThreadPoolTaskExecutor background;
 
@@ -153,7 +155,7 @@ class PasswordResetTest extends AbstractRegistrationTest {
 	// The real one: without a maximum of threads it would grow instead of refusing.
 	@Test
 	void aFullQueueIsOnlyALineInTheLog(CapturedOutput output) {
-		askForCode(EMAIL);
+		String code = askForCode(EMAIL);
 		clock.advance(Duration.ofMinutes(1));
 		var free = new CountDownLatch(1);
 		try {
@@ -163,13 +165,64 @@ class PasswordResetTest extends AbstractRegistrationTest {
 
 			assertThat(ask(EMAIL).status()).isEqualTo(202);
 			assertThat(output).contains("Password reset: the mail was not sent. failure=TaskRejectedException");
-			assertThat(output).doesNotContain(EMAIL);
+			assertThat(send(EMAIL, code, NEW_PASSWORD).status()).isEqualTo(204);
+			assertThat(output).contains("Password reset: the notice was not sent. failure=TaskRejectedException")
+				.doesNotContain(EMAIL);
 		}
 		finally {
 			free.countDown();
 			waitUntilNothingRuns();
 		}
+		assertThat(passwords.matches(NEW_PASSWORD, storedHash())).isTrue();
 		assertThat(mailsTo(EMAIL)).hasSize(1);
+	}
+
+	@Test
+	void tellsThePersonThatThePasswordChanged() {
+		String code = askForCode(EMAIL);
+
+		assertThat(send(EMAIL, code, NEW_PASSWORD).status()).isEqualTo(204);
+
+		waitForMails(EMAIL, 2);
+		assertThat(lastMailTo(EMAIL)).startsWith(NOTICE)
+			.contains("Si fuiste vos, no hace falta que hagas nada", "Olvidé mi contraseña")
+			.doesNotContain(code, NEW_PASSWORD, "Lucía", "Distribuidora");
+	}
+
+	@Test
+	void theChangeDoesNotWaitForTheNotice() throws InterruptedException {
+		String code = askForCode(EMAIL);
+		var sending = new CountDownLatch(1);
+		var answered = new CountDownLatch(1);
+		doAnswer(call -> {
+			sending.countDown();
+			assertThat(answered.await(20, TimeUnit.SECONDS)).isTrue();
+			return call.callRealMethod();
+		}).when(mailer).send(any(), any(), any());
+
+		assertThat(send(EMAIL, code, NEW_PASSWORD).status()).isEqualTo(204);
+
+		assertThat(sending.await(20, TimeUnit.SECONDS)).isTrue();
+		// Already stored: the notice never tells about a change that did not happen.
+		assertThat(passwords.matches(NEW_PASSWORD, storedHash())).isTrue();
+		answered.countDown();
+		waitForMails(EMAIL, 2);
+	}
+
+	@Test
+	void thePasswordChangesAlsoWithoutTheNotice(CapturedOutput output) {
+		String code = askForCode(EMAIL);
+		mailServerFails(100);
+		try {
+			assertThat(send(EMAIL, code, NEW_PASSWORD).status()).isEqualTo(204);
+			waitForLine(output, "Password reset: the notice was not sent. failure=BusinessException");
+		}
+		finally {
+			mailServerFails(0);
+		}
+
+		assertThat(output).doesNotContain(EMAIL, code, NEW_PASSWORD);
+		assertThat(browser.signIn(EMAIL, NEW_PASSWORD).status()).isEqualTo(200);
 	}
 
 	// Whoever knew the old password could have used up the codes of the hour.
@@ -344,6 +397,7 @@ class PasswordResetTest extends AbstractRegistrationTest {
 		assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(204, 401);
 		String winner = candidates.get(answers.getFirst().status() == 204 ? 0 : 1);
 		assertThat(passwords.matches(winner, storedHash())).isTrue();
+		waitForMails(EMAIL, 2);
 	}
 
 	@Test
@@ -401,7 +455,17 @@ class PasswordResetTest extends AbstractRegistrationTest {
 		return browser.send("POST", RESETS, "{\"email\":\"%s\"}".formatted(email));
 	}
 
+	/** Waits for the notice too, so that it does not arrive in the middle of what comes next. */
 	private Answer change(String email, String code, String password) {
+		var answer = send(email, code, password);
+		if (answer.status() == 204) {
+			await().atMost(Duration.ofSeconds(20))
+				.untilAsserted(() -> assertThat(mailsTo(email)).anyMatch(mail -> NOTICE.equals(mail.get("Subject"))));
+		}
+		return answer;
+	}
+
+	private Answer send(String email, String code, String password) {
 		return browser.send("POST", RESET_CONFIRMATIONS, confirmation(email, code, password));
 	}
 
