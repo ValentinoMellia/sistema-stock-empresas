@@ -246,7 +246,7 @@ flowchart TD
 4. Pull request con la suite completa en GitHub Actions.
 5. Merge común, sin aplastar los commits, y tarea cerrada en Jira.
 
-**En Jira** hay 8 épicas y 61 tareas del proyecto. Las historias tienen sus reglas de negocio, validaciones y criterios. Los pull requests indican su tarea, por ejemplo `KAN-111`, así que se puede ir de un requerimiento al código que lo resuelve.
+**En Jira** hay 8 épicas y 61 tareas del proyecto. Las historias tienen sus reglas de negocio, validaciones y criterios. Casi todos los pull requests llevan la clave de su tarea, por ejemplo `KAN-111`, así que se puede ir de un requerimiento al código que lo resuelve.
 
 ### Qué revisé y probé yo
 
