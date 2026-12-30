@@ -51,7 +51,7 @@ Estas son las más útiles para recorrerlo:
 | Almacén Don Pepe (comercio) | `admin@almacen`, `operador@almacen` | Un pedido aceptado que espera el despacho, un envío en camino y otro con diferencias |
 | Distribuidora del Sur (proveedor) | `admin@sur`, `operador@sur` | Pedidos en varios estados, un envío que vuelve a contarse porque se rechazó la diferencia y una invitación a un empleado pendiente |
 | Mayorista La Cañada (proveedor) | `admin@canada` | Una red con miembros en los cuatro estados |
-| Fábrica Sierra Alta (proveedor) | `operador@sierra` | Envíos rechazados y en camino |
+| Fábrica Sierra Alta (proveedor) | `operador@sierra` | Un envío rechazado, uno en camino y otro con diferencias para resolver |
 | Minimercado Los Robles | `operador@robles` | Un pedido en espera para modificar, uno que se ajustó y se confirmó, y un envío con la diferencia aceptada |
 | Despensa Doña Clara | `admin@dona-clara` | Invitación a una red sin responder |
 | Autoservicio El Faro | `admin@faro` | Pedido ajustado para confirmar |
@@ -188,12 +188,12 @@ GitHub Actions corre las dos en cada pull request.
 
 ## Uso de IA
 
-**Herramientas:**
+Usé la IA para el código y para el flujo de trabajo. Yo planifiqué, especifiqué, revisé el código y probé las funcionalidades.
 
-- **Claude Code** con los modelos Claude Opus 5.6 y Sonnet 5.6: investigar, planificar, escribir código, pruebas y documentación, y revisar cada cambio en sesiones separadas de la que lo escribió.
-- **Orca**, para tener varios agentes en paralelo, cada uno en su rama.
-- **Figma**, con ayuda de la IA, para los bocetos de las pantallas.
-
-**Cómo se trabajó:** la IA investigó, propuso y escribió. Yo decidí el alcance, la arquitectura y los patrones, aprobé cada plan antes de programar y cada merge antes de integrarlo.
+| Herramienta | Para qué |
+|---|---|
+| **Claude Code**, con Claude Opus 5.6 y Sonnet 5.6 | Código: escribir la aplicación, las pruebas y la documentación. Flujo de trabajo: investigar, proponer planes y revisar cada cambio en una sesión distinta de la que lo escribió |
+| **Orca** | Flujo de trabajo: varios agentes en paralelo, cada uno en su rama |
+| **Figma**, con ayuda de la IA | Bocetos de las pantallas |
 
 **Un ejemplo de algo que corregí.** Para reconocer el producto al recibir un envío, la IA propuso reemplazar la cadena de responsabilidad (Chain of Responsibility) por un solo método, porque quedaban dos pasos y es más fácil de explicar. Mantuve la cadena: quiero poder sumar criterios sin tocar los que ya existen. Se ve en [ProductMatcher](backend/src/main/java/com/stockempresas/product/ProductMatcher.java): cada paso es una clase, y el orden se escribe en un solo lugar.
