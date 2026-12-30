@@ -76,7 +76,7 @@ class AuthService {
 		}
 		SignedInUser user = checkPassword(found.get(), password, this::startSignIn);
 		if (user.twoFactor()) {
-			PendingSignIn pending = sendCode(user.id(), found.get().email());
+			PendingSignIn pending = sendCode(user.id(), found.get().email(), user.passwordChangedAt());
 			log.info("Sign in waits for the code. userId={}", user.id());
 			return new SignInResult(null, pending);
 		}
@@ -96,8 +96,9 @@ class AuthService {
 		}
 		SignedInUser signedIn = transaction.execute(status -> {
 			AppUser user = users.findByIdForUpdate(pending.userId());
-			if (user == null || !user.active()) {
-				log.info("Sign in failed: user deactivated. userId={}", pending.userId());
+			// Checked again: the password may have changed since the code was used.
+			if (user == null || !user.active() || !user.samePasswordSince(pending.passwordChangedAt())) {
+				log.info("Sign in failed: user deactivated or password changed. userId={}", pending.userId());
 				throw new BusinessException(ErrorCode.INVALID_CODE);
 			}
 			if (user.companySuspended()) {
@@ -117,23 +118,26 @@ class AuthService {
 		}
 		AppUser user = users.findWithCompany(pending.userId()).filter(AppUser::canKeepWorking)
 			.orElseThrow(() -> new BusinessException(ErrorCode.SESSION_REQUIRED));
-		PendingSignIn renewed = sendCode(user.id(), user.email());
+		PendingSignIn renewed = sendCode(user.id(), user.email(), pending.passwordChangedAt());
 		log.info("Code sent again. userId={}", user.id());
 		return renewed;
 	}
 
+	/** With another password it waits no more: whoever knew the old one must not spend the attempts of the new code. */
 	private boolean stillWaits(PendingSignIn pending) {
-		return pending != null && pending.waitsAt(clock.instant());
+		return pending != null && pending.waitsAt(clock.instant()) && users.findWithCompany(pending.userId())
+			.filter(user -> user.samePasswordSince(pending.passwordChangedAt()))
+			.isPresent();
 	}
 
 	/**
 	 * The limit has its own key: anyone can use up the one of the registration, which goes by email. This one is
 	 * reached only with the right password. The mail goes outside of a transaction.
 	 */
-	private PendingSignIn sendCode(Long userId, String email) {
+	private PendingSignIn sendCode(Long userId, String email, Instant passwordChangedAt) {
 		limit.take("sign-in:" + userId);
 		channel.send(email, codes.create(Purpose.SIGN_IN, userId));
-		return new PendingSignIn(userId, clock.instant().plus(VerificationCodes.LIFETIME));
+		return new PendingSignIn(userId, clock.instant().plus(VerificationCodes.LIFETIME), passwordChangedAt);
 	}
 
 	/** Whoever finds a session open must not leave the account without the code. Turning it on takes nothing away. */
@@ -172,9 +176,12 @@ class AuthService {
 		return attempt.user();
 	}
 
-	/** The person as the database has them now, or empty if they can no longer use the system. */
-	Optional<SignedInUser> reread(Long userId) {
-		return users.findWithCompany(userId).filter(AppUser::canKeepWorking).map(AppUser::toSignedInUser);
+	/** The person as the database has them now, or empty if they can no longer use the system or changed the password. */
+	Optional<SignedInUser> reread(SignedInUser user) {
+		return users.findWithCompany(user.id())
+			.filter(AppUser::canKeepWorking)
+			.filter(current -> current.samePasswordSince(user.passwordChangedAt()))
+			.map(AppUser::toSignedInUser);
 	}
 
 	/** Everything is checked again: other attempts may have finished while this one compared the password. */

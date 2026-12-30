@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.system.CapturedOutput;
 
+import com.stockempresas.Browser;
+
 class LivePermissionsTest extends AbstractAccountTest {
 
 	@Test
@@ -27,6 +29,23 @@ class LivePermissionsTest extends AbstractAccountTest {
 		assertThat(whoAmI()).isEqualTo("401 SESSION_REQUIRED");
 
 		jdbc.update("UPDATE company SET suspended_at = NULL, suspension_reason = NULL WHERE id = ?", companyId);
+		assertThat(whoAmI()).isEqualTo("401 SESSION_REQUIRED");
+	}
+
+	@Test
+	void closesEverySessionOpenedBeforeAPasswordChange() {
+		var phone = new Browser(port);
+		browser.signIn(EMAIL, PASSWORD);
+		phone.signIn(EMAIL, PASSWORD);
+
+		changePasswordAt("2026-12-30 10:00:00.123456Z");
+		assertThat(whoAmI()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(phone.get("/api/v1/session").error()).isEqualTo("401 SESSION_REQUIRED");
+
+		// One opened afterwards stays, until the next change.
+		browser.signIn(EMAIL, PASSWORD);
+		assertThat(status("/api/v1/session")).isEqualTo(200);
+		changePasswordAt("2026-12-30 10:00:00.123457Z");
 		assertThat(whoAmI()).isEqualTo("401 SESSION_REQUIRED");
 	}
 
@@ -80,6 +99,10 @@ class LivePermissionsTest extends AbstractAccountTest {
 
 	private int status(String path) {
 		return browser.get(path).status();
+	}
+
+	private void changePasswordAt(String time) {
+		jdbc.update("UPDATE app_user SET password_changed_at = ?::timestamptz WHERE id = ?", time, userId);
 	}
 
 	private void changeRole(String role) {

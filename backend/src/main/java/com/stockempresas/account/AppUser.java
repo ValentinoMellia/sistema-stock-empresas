@@ -2,6 +2,7 @@ package com.stockempresas.account;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -35,6 +36,9 @@ class AppUser {
 	private String phone;
 
 	private String passwordHash;
+
+	/** Null if they never changed it. What was opened before it is closed. */
+	private Instant passwordChangedAt;
 
 	@Enumerated(EnumType.STRING)
 	private Role role;
@@ -90,6 +94,11 @@ class AppUser {
 
 	String passwordHash() {
 		return passwordHash;
+	}
+
+	/** Whether the password is still the one of whoever had this date. */
+	boolean samePasswordSince(Instant changedAt) {
+		return Objects.equals(passwordChangedAt, changedAt);
 	}
 
 	Role role() {
@@ -158,9 +167,9 @@ class AppUser {
 	}
 
 	SignedInUser toSignedInUser() {
-		return company == null ? new SignedInUser(id, name, role, null, null, false, twoFactor)
+		return company == null ? new SignedInUser(id, name, role, null, null, false, twoFactor, passwordChangedAt)
 				: new SignedInUser(id, name, role, company.id(), company.name(), company.sellsToCompanies(),
-						twoFactor);
+						twoFactor, passwordChangedAt);
 	}
 
 }

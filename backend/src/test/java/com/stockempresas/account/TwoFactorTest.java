@@ -435,6 +435,46 @@ class TwoFactorTest extends AbstractRegistrationTest {
 	}
 
 	@Test
+	void aPasswordChangedMeanwhileStopsTheSignIn() {
+		String code = askForCode(browser);
+		changePassword();
+		clock.advance(Duration.ofMinutes(1));
+
+		assertThat(resend(browser).error()).isEqualTo("401 SESSION_REQUIRED");
+		assertThat(enter(browser, code).error()).isEqualTo("401 INVALID_CODE");
+
+		assertThat(browser.get(SESSION).status()).isEqualTo(401);
+		assertThat(mailsTo(EMAIL)).hasSize(1);
+	}
+
+	// Whoever knew the old password must not leave the owner without the new code.
+	@Test
+	void aSignInWithTheOldPasswordDoesNotSpendTheAttemptsOfTheNewOne() {
+		var thief = new Browser(port);
+		askForCode(thief);
+		changePassword();
+		clock.advance(Duration.ofMinutes(1));
+		String code = askForCode(browser);
+
+		for (int attempt = 1; attempt <= 5; attempt++) {
+			assertThat(enter(thief, wrong(code)).error()).isEqualTo("401 INVALID_CODE");
+		}
+
+		assertThat(enter(browser, code).status()).isEqualTo(200);
+	}
+
+	@Test
+	void aPasswordChangeThatIsBeingSavedAlsoStopsTheCode() {
+		String code = askForCode(browser);
+
+		var answers = overlapping("UPDATE app_user SET password_changed_at = now() WHERE id = " + userId,
+				() -> enter(browser, code));
+
+		assertThat(answers.getFirst().error()).isEqualTo("401 INVALID_CODE");
+		assertThat(browser.get(SESSION).status()).isEqualTo(401);
+	}
+
+	@Test
 	void withoutMailNobodySignsInAndNothingIsLeftHalfDone() {
 		requireCode();
 		withoutMail(() -> assertThat(browser.signIn(EMAIL, PASSWORD).error()).isEqualTo("503 MAIL_UNAVAILABLE"));
@@ -571,6 +611,10 @@ class TwoFactorTest extends AbstractRegistrationTest {
 
 	private void requireCode() {
 		jdbc.update("UPDATE app_user SET two_factor = true WHERE id = ?", userId);
+	}
+
+	private void changePassword() {
+		jdbc.update("UPDATE app_user SET password_changed_at = now() WHERE id = ?", userId);
 	}
 
 	private String askForCode(Browser who) {
