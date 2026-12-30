@@ -1,13 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
-import {
-  FormField,
-  FormRoot,
-  TreeValidationResult,
-  email,
-  form,
-  required,
-} from '@angular/forms/signals';
+import { FormField, FormRoot, TreeValidationResult, form } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mayBeDone } from '../core/api-error.model';
@@ -19,7 +12,7 @@ import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { codeRules, waitForAnotherCode, withoutSpaces } from './enter-code';
 import { newPasswordRules } from './person-rules';
-import { PASSWORD_CHANGED } from './sign-in';
+import { PASSWORD_CHANGED, mailRules } from './sign-in';
 
 /** The code of the mail and the new password, for who forgot theirs. */
 @Component({
@@ -85,8 +78,7 @@ export class ResetPassword {
       password: '',
     }),
     (reset) => {
-      required(reset.email, { message: 'Escribí tu mail.' });
-      email(reset.email, { message: 'Tiene que ser como nombre@empresa.com.' });
+      mailRules(reset.email);
       codeRules(reset.code);
       newPasswordRules(reset.password);
     },

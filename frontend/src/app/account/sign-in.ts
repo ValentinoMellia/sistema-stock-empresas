@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import {
   FormField,
   FormRoot,
+  SchemaPath,
   TreeValidationResult,
   email,
   form,
@@ -20,6 +21,12 @@ import { Arrival, TOO_LATE } from './enter-code';
 
 /** Tells this screen that the person has just chosen a new password. */
 export const PASSWORD_CHANGED = 'password-changed';
+
+/** The mail of an account that already exists, asked for the same way everywhere. */
+export function mailRules(mail: SchemaPath<string>): void {
+  required(mail, { message: 'Escribí tu mail.' });
+  email(mail, { message: 'Tiene que ser como nombre@empresa.com.' });
+}
 
 @Component({
   selector: 'app-sign-in',
@@ -68,6 +75,7 @@ export const PASSWORD_CHANGED = 'password-changed';
         />
         <button appButton type="submit" [working]="signInForm().submitting()">Ingresar</button>
       </form>
+      <a routerLink="/forgot-password" queryParamsHandling="preserve">Olvidé mi contraseña</a>
       <p>¿Tu empresa todavía no está?</p>
       <a appButton="secondary" routerLink="/register">Registrar mi empresa</a>
       <p>Si trabajás en una empresa que ya está, pedile a tu administrador que te invite.</p>
@@ -91,8 +99,7 @@ export class SignIn {
   protected readonly signInForm = form(
     signal({ email: '', password: '' }),
     (person) => {
-      required(person.email, { message: 'Escribí tu mail.' });
-      email(person.email, { message: 'Tiene que ser como nombre@empresa.com.' });
+      mailRules(person.email);
       required(person.password, { message: 'Escribí tu contraseña.' });
     },
     { submission: { action: () => this.signIn(), onInvalid: focusFirstError } },

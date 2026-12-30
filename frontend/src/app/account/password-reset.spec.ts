@@ -217,3 +217,61 @@ describe('Choosing the new password', () => {
     await stable();
   });
 });
+
+describe('Asking for a code to reset the password', () => {
+  async function ask(address = '/forgot-password', mail = MAIL) {
+    const screen = await open(address);
+    screen.write('Mail', mail);
+    screen.press('Mandarme un código');
+    return screen;
+  }
+
+  it('is offered in sign in, and keeps where the person was going', async () => {
+    const screen = await open('/sign-in?returnTo=%2Fteam');
+    screen.follow('Olvidé mi contraseña');
+
+    await vi.waitFor(() => expect(screen.router.url).toBe('/forgot-password?returnTo=%2Fteam'));
+    await screen.stable();
+    expect(document.title).toBe('Olvidé mi contraseña · Pedidos y stock');
+    expect(screen.element().querySelector('h1')?.textContent).toBe('Olvidé mi contraseña');
+
+    screen.follow('Volver a ingresar');
+    await vi.waitFor(() => expect(screen.router.url).toBe('/sign-in?returnTo=%2Fteam'));
+  });
+
+  it.each([MAIL, 'nobody@example.com'])(
+    'goes on to the code with the mail out of the address: %s',
+    async (mail) => {
+      const screen = await ask('/forgot-password?returnTo=%2Fteam', mail);
+      const request = screen.server.expectOne({ method: 'POST', url: '/api/v1/password-resets' });
+      expect(request.request.body).toEqual({ email: mail });
+      request.flush(null, ACCEPTED);
+
+      await vi.waitFor(() =>
+        expect(screen.router.url).toBe('/forgot-password/code?returnTo=%2Fteam'),
+      );
+      await screen.stable();
+      expect(screen.box('Mail').value).toBe(mail);
+    },
+  );
+
+  it.each([
+    ['', 'Escribí tu mail.'],
+    ['pepe', 'Tiene que ser como nombre@empresa.com.'],
+  ])('does not send the mail "%s"', async (mail, message) => {
+    const { server, errorOf, stable } = await ask('/forgot-password', mail);
+    await stable();
+
+    expect(errorOf('Mail')?.textContent).toContain(message);
+    server.expectNone('/api/v1/password-resets');
+  });
+
+  it('says how long to wait, and stays', async () => {
+    const { server, router, alert, stable } = await ask();
+    server.expectOne('/api/v1/password-resets').flush({ code: 'TOO_MANY_REQUESTS' }, TOO_MANY);
+
+    await vi.waitFor(() => expect(alert()).toContain('Podés pedir otro código en 14 minutos.'));
+    await stable();
+    expect(router.url).toBe('/forgot-password');
+  });
+});
