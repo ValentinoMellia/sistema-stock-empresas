@@ -388,7 +388,7 @@ describe('simulatedApi', () => {
     await adjust(12);
     expect(await stock()).toMatchObject({ available: start.available - 12 });
     await as(buyer, 'POST', `${address}/confirm-adjustment`, { version: 4 });
-    await as(seller, 'POST', `${address}/dispatch`, undefined, 'four');
+    await as(seller, 'POST', `${address}/dispatch`, { version: 5 }, 'four');
     expect(await stock()).toMatchObject({
       ...{ stock: start.stock - 12, available: start.available - 12 },
     });
@@ -436,6 +436,19 @@ describe('simulatedApi', () => {
     await signIn(email);
 
     expect(await ask('GET', '/purchases/128')).toMatchObject({ actions: [] });
+  });
+
+  it('dispatches a purchase only as it was seen, and repeats it for the same key', async () => {
+    await signIn('operador@distribuidora.example');
+    await ask('POST', '/purchases/128/accept', { version: 0 });
+    const dispatch = (version: number, key: string) =>
+      ask<{ id: number }>('POST', '/purchases/128/dispatch', { version }, key);
+
+    expect(await refused(dispatch(0, 'old'))).toEqual([409, 'VERSION_CONFLICT']);
+    const { id } = await dispatch(1, 'seen');
+    // The key is looked at first: the purchase is not in that version any more.
+    expect((await dispatch(1, 'seen')).id).toBe(id);
+    expect(await refused(dispatch(1, 'another'))).toEqual([409, 'VERSION_CONFLICT']);
   });
 
   it('keeps one administrator, and the team closed to the rest', async () => {

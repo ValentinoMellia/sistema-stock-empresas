@@ -75,7 +75,7 @@ function findTo(action: string, call: Call): Purchase {
   if (isSuspended(data, other)) {
     throw new Refusal(409, 'OTHER_COMPANY_SUSPENDED');
   }
-  if (action !== 'dispatch' && purchase.version !== body.version) {
+  if (purchase.version !== body.version) {
     throw new Refusal(409, 'VERSION_CONFLICT');
   }
   if (!ACTIONS[purchase.status][side].includes(action)) {
