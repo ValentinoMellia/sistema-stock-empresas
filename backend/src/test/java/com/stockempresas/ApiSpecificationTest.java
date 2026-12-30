@@ -107,7 +107,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 	/** The codes of each operation are exactly these, so none is missing and none is promised in vain. */
 	@Test
-	void saysWhoCanUseEachOperationOfShipmentsAndItsBusinessErrors() {
+	void saysWhoCanUseEachOperationOfShipmentsAndProductsAndItsBusinessErrors() {
 		var codes = new LinkedHashMap<String, Set<String>>();
 		codes.put("GET /api/v1/shipments", Set.of());
 		codes.put("GET /api/v1/shipments/{id}", Set.of());
@@ -121,8 +121,20 @@ class ApiSpecificationTest extends AbstractApiTest {
 				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "OTHER_COMPANY_LIMIT", "BUSY"));
 		codes.put("POST /api/v1/shipments/{id}/reject-difference",
 				Set.of("VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
+		codes.put("GET /api/v1/products", Set.of());
+		codes.put("POST /api/v1/products", Set.of("CODE_TAKEN", "BARCODE_TAKEN"));
+		codes.put("GET /api/v1/products/{id}", Set.of());
+		codes.put("PUT /api/v1/products/{id}", Set.of("CODE_TAKEN", "BARCODE_TAKEN", "VERSION_CONFLICT", "BUSY"));
+		codes.put("PUT /api/v1/products/{id}/price", Set.of("VERSION_CONFLICT", "BUSY"));
+		codes.put("PUT /api/v1/products/{id}/publication",
+				Set.of("COMPANY_DOES_NOT_SELL", "PRICE_REQUIRED", "VERSION_CONFLICT", "BUSY"));
+		codes.put("GET /api/v1/products/{id}/price-changes", Set.of());
+		codes.put("GET /api/v1/products/{id}/movements", Set.of());
+		codes.put("POST /api/v1/products/{id}/movements", Set.of("NOT_ENOUGH_STOCK", "KEY_REUSED", "BUSY"));
+		codes.put("POST /api/v1/products/{id}/corrections",
+				Set.of("STOCK_CHANGED", "BELOW_RESERVED", "VERSION_CONFLICT", "KEY_REUSED", "BUSY"));
 
-		assertWhoAndCodes("/api/v1/shipments", codes);
+		assertWhoAndCodes(codes, "/api/v1/shipments", "/api/v1/products");
 	}
 
 	/** As with shipments: the codes of each operation are exactly these. */
@@ -158,7 +170,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 				Set.of("VALIDATION_ERROR", "NOT_ALLOWED", "NOT_FOUND", "COMPANY_DOES_NOT_SELL", "BARCODE_REQUIRED",
 						"KEY_REUSED", "VERSION_CONFLICT", "INVALID_STATUS", "OTHER_COMPANY_SUSPENDED", "BUSY"));
 
-		assertWhoAndCodes("/api/v1/purchases", codes);
+		assertWhoAndCodes(codes, "/api/v1/purchases");
 	}
 
 	@Test
@@ -223,7 +235,7 @@ class ApiSpecificationTest extends AbstractApiTest {
 			assertThat(key.path("required").asBoolean()).isTrue();
 			assertThat(key.at("/schema/format").asString()).isEqualTo("uuid");
 			assertThat(key.path("example").asString()).matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
-			assertThat(key.path("description").asString()).contains("misma respuesta",
+			assertThat(key.path("description").asString()).contains("lo ya creado",
 					"sin hacer la operación de nuevo", "KEY_REUSED", "422", "400");
 		});
 	}
@@ -253,16 +265,19 @@ class ApiSpecificationTest extends AbstractApiTest {
 
 		assertThat(Stream.of("400", "401", "403", "404", "409", "422", "429", "503")
 			.map(status -> responses.path(status).path("description").asString())).containsExactly(
-					"Hay un dato mal o falta.", "Falta ingresar, venció la sesión o los datos de ingreso no sirven.",
-					"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado, "
-							+ "la empresa activa y, si cambia algo, el encabezado CSRF.", "No existe, o es de otra empresa.",
+					"Hay un dato mal o falta.",
+					"Falta ingresar, venció la sesión o los datos de ingreso no sirven. También si, con la sesión abierta, la "
+							+ "empresa quedó suspendida o el usuario desactivado.",
+					"No lo puede hacer quien llama. Puede quien dice «Quién puede» en la operación, con el mail confirmado "
+							+ "y, si cambia algo, el encabezado CSRF. Al ingresar, también si la empresa está suspendida.", "No existe, o es de otra empresa.",
 					"Choca con cómo está ahora.", "La misma Idempotency-Key con otro contenido.",
 					"Demasiados pedidos: esperar lo que dice Retry-After.",
 					"No se pudo en este momento: probar de nuevo.");
 	}
 
-	private void assertWhoAndCodes(String path, Map<String, Set<String>> codes) {
-		assertThat(operations().keySet().stream().filter(name -> name.contains(path)))
+	/** "paths" are all the ones that "codes" has to cover: a new operation under them makes this fail. */
+	private void assertWhoAndCodes(Map<String, Set<String>> codes, String... paths) {
+		assertThat(operations().keySet().stream().filter(name -> Stream.of(paths).anyMatch(name::contains)))
 			.containsExactlyInAnyOrderElementsOf(codes.keySet());
 		codes.forEach((name, expected) -> {
 			var description = operation(name).path("description").asString("");

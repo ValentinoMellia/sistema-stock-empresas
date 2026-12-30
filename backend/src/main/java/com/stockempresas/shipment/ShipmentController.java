@@ -67,6 +67,7 @@ class ShipmentController {
 
 	@Operation(summary = "Despachar un envío",
 			description = "Saca las unidades del stock disponible, todo o nada: hasta 100 renglones, un producto por renglón. "
+				+ "Si el destino no existe o está suspendido, 404. "
 				+ "Errores propios: COMPANY_DOES_NOT_SELL (403), NOT_ENOUGH_STOCK y BARCODE_REQUIRED (409), "
 				+ "KEY_REUSED (422) y BUSY (503). "
 				+ "Quién puede: operador, supervisor o administrador de una empresa que vende a otras.")
@@ -80,6 +81,7 @@ class ShipmentController {
 
 	@Operation(summary = "Contar lo recibido",
 			description = "Si coincide, entra en el stock de quien recibe; si falta algo, queda esperando a quien mandó. "
+				+ "Van todos los renglones, una vez cada uno, y el motivo (reason) solo donde falta algo; si no, 400. "
 				+ "Errores propios: VERSION_CONFLICT, INVALID_STATUS y OTHER_COMPANY_SUSPENDED (409) y BUSY (503). "
 				+ "Quién puede: operador, supervisor o administrador de la empresa que recibe.")
 	@PostMapping("/{id}/count")

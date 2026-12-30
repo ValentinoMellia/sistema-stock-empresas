@@ -21,7 +21,7 @@ import com.stockempresas.account.SignedInUser;
 import com.stockempresas.shared.FixedOrder;
 import com.stockempresas.shared.PageQuery;
 
-/** Only the own products. The stock changes apart, in StockMovementController: each change there writes why. */
+/** Only the own products. The stock changes apart, in StockMovementController, where each change leaves a movement. */
 @Tag(name = "Productos", description = "Los productos de mi empresa, con su precio y publicación.")
 @RestController
 @RequestMapping("/api/v1/products")
@@ -34,8 +34,8 @@ class ProductController {
 	}
 
 	@Operation(summary = "Crear un producto",
-			description = "El código y el código de barras no se repiten dentro de la empresa. Quién puede: "
-				+ "operador, supervisor o administrador.")
+			description = "El código y el código de barras no se repiten dentro de la empresa. Errores propios: CODE_TAKEN y "
+				+ "BARCODE_TAKEN (409). Quién puede: operador, supervisor o administrador.")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	ProductResponse create(@AuthenticationPrincipal SignedInUser user, @Valid @RequestBody CreateProductRequest request) {
@@ -59,8 +59,8 @@ class ProductController {
 	}
 
 	@Operation(summary = "Editar un producto",
-			description = "Pide la version vista: si otra persona lo cambió, 409. Quién puede: operador, supervisor "
-				+ "o administrador.")
+			description = "Pide la version vista. Errores propios: CODE_TAKEN, BARCODE_TAKEN y VERSION_CONFLICT si otra persona "
+				+ "lo cambió (409), y BUSY (503). Quién puede: operador, supervisor o administrador.")
 	@PutMapping("/{id}")
 	ProductResponse edit(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Valid @RequestBody EditProductRequest request) {
@@ -68,8 +68,8 @@ class ProductController {
 	}
 
 	@Operation(summary = "Cambiar el precio",
-			description = "Queda guardado en el historial de precios. Quién puede: operador, supervisor o "
-				+ "administrador.")
+			description = "Queda guardado en el historial de precios. Pide la version vista. Errores propios: VERSION_CONFLICT "
+				+ "(409) y BUSY (503). Quién puede: operador, supervisor o administrador.")
 	@PutMapping("/{id}/price")
 	ProductResponse changePrice(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Valid @RequestBody ChangePriceRequest request) {
@@ -77,8 +77,9 @@ class ProductController {
 	}
 
 	@Operation(summary = "Publicar o dejar de publicar",
-			description = "Publicar pide tener precio. Dejar de publicar se puede siempre. Quién puede: operador, "
-				+ "supervisor o administrador; para publicar, además, la empresa tiene que vender a otras.")
+			description = "Publicar pide tener precio; dejar de publicar, no. Pide la version vista. Errores propios: "
+				+ "COMPANY_DOES_NOT_SELL (403), PRICE_REQUIRED y VERSION_CONFLICT (409) y BUSY (503). Quién puede: "
+				+ "operador, supervisor o administrador; para publicar, además, la empresa tiene que vender a otras.")
 	@PutMapping("/{id}/publication")
 	ProductResponse changePublication(@AuthenticationPrincipal SignedInUser user, @PathVariable Long id,
 			@Valid @RequestBody ChangePublicationRequest request) {
