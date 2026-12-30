@@ -8,8 +8,9 @@ Este manual explica cómo usar **Pedidos y stock** paso a paso. No hace falta sa
 - [4. Cuando llega distinto](#4-cuando-llega-distinto)
 - [5. Productos, precios y catálogo](#5-productos-precios-y-catálogo)
 - [6. Cambiar, pausar o cancelar un pedido](#6-cambiar-pausar-o-cancelar-un-pedido)
-- [7. Empleados, red y novedades](#7-empleados-red-y-novedades)
-- [8. Errores comunes y qué hacer](#8-errores-comunes-y-qué-hacer)
+- [7. Empleados, empresa, red, novedades y actividad](#7-empleados-empresa-red-novedades-y-actividad)
+- [8. Administración de la plataforma](#8-administración-de-la-plataforma)
+- [9. Errores comunes y qué hacer](#9-errores-comunes-y-qué-hacer)
 
 ## 1. Para qué sirve
 
@@ -44,14 +45,29 @@ La contraseña de todas es `demo-password-2026`.
 | Lucía Ejemplo | Distribuidora del Centro | Administrador | `admin@distribuidora.example` |
 | Rosa Inventada | Almacén Don Pepe | Administrador | `admin@almacen.example` |
 | Dora Demo | Distribuidora del Centro | Operador, con doble verificación | `codigo@distribuidora.example` |
+| Administración de la plataforma | (ninguna) | Administrador de la plataforma | `admin@plataforma.example` |
 
 El rol define qué puede hacer cada persona:
 
 - **Operador:** productos, stock, pedidos y envíos.
-- **Supervisor:** lo mismo, y además corregir el stock.
-- **Administrador:** todo lo anterior, y además invitar empleados, cambiar roles y manejar la red.
+- **Supervisor:** lo mismo, y además corregir el stock y ver la actividad del equipo.
+- **Administrador:** todo lo anterior, y además invitar empleados, cambiar roles, manejar la red y el tipo de empresa.
+- **Administrador de la plataforma:** no pertenece a ninguna empresa. Ve las empresas registradas y puede suspenderlas.
 
 En una instalación de prueba, los mails no salen a internet. Se leen en <http://127.0.0.1:8025>.
+
+### Olvidé mi contraseña
+
+1. En la pantalla de ingreso, elegir **Olvidé mi contraseña**.
+2. Escribir el mail y elegir **Mandarme un código**.
+
+![Pantalla para pedir el código, con el mail escrito](docs/manual/44-olvide-contrasena.png)
+
+3. Escribir el código de 6 números que llegó y la contraseña nueva, de 12 caracteres o más. Elegir **Cambiar mi contraseña**. El código vence en 5 minutos y sirve una sola vez; si no llegó, elegir **Pedir otro código**.
+
+![Pantalla con el código y la contraseña nueva](docs/manual/45-contrasena-nueva.png)
+
+Aparece **Ya cambiaste tu contraseña. Ingresá con la nueva.** Por seguridad, la pantalla no dice si ese mail tiene una cuenta.
 
 ### Registrar una empresa nueva
 
@@ -75,7 +91,7 @@ Para salir, usar el botón **Salir**, abajo a la izquierda.
 
 Al entrar, **Inicio** muestra lo que hay para hacer y lo que está esperando a otra empresa.
 
-![Inicio de Pedro: hay un envío para contar y un pedido mandado que espera respuesta](docs/manual/03-inicio-comprador.png)
+![Inicio de Pedro: hay dos envíos para contar, un pedido en espera para corregir y otro mandado que espera respuesta](docs/manual/03-inicio-comprador.png)
 
 1. Elegir **Hacer un pedido** y después la empresa proveedora.
 2. Escribir la cantidad al lado de cada producto. Abajo aparece el total.
@@ -94,7 +110,7 @@ Al entrar, **Inicio** muestra lo que hay para hacer y lo que está esperando a o
 
 1. En **Inicio**, elegir **Responder** en el pedido de Pedro.
 
-![Inicio de Carla con un pedido para responder](docs/manual/07-inicio-vendedor.png)
+![Inicio de Carla: un pedido para responder, uno para despachar y una diferencia para revisar](docs/manual/07-inicio-vendedor.png)
 
 2. Revisar las cantidades. Si alcanza para todo, elegir **Aceptar pedido**. También se puede **Rechazar**, y en ese caso hay que escribir el motivo.
 
@@ -211,7 +227,7 @@ Cambia las cantidades, elige **Revisar pedido** y lo manda de nuevo.
 
 1. Al responder, Carla escribe cuántas puede mandar de cada producto y elige **Aceptar con menos**.
 
-![Respuesta a un pedido con una cantidad menor que la pedida](docs/manual/28-aceptar-con-menos.png)
+![Respuesta a un pedido: piden 200 jugos, hay 120 disponibles y se van a mandar 100](docs/manual/28-aceptar-con-menos.png)
 
 2. El pedido queda **esperando que confirmen**.
 
@@ -239,7 +255,7 @@ Cualquiera de las dos empresas puede cancelar mientras el pedido no haya salido:
 
 ![Pedido cancelado](docs/manual/34-pedido-cancelado.png)
 
-## 7. Empleados, red y novedades
+## 7. Empleados, empresa, red, novedades y actividad
 
 ### Invitar a un empleado (administrador)
 
@@ -257,6 +273,20 @@ Cualquiera de las dos empresas puede cancelar mientras el pedido no haya salido:
 
 En la misma lista, **Cambiar** permite cambiar el rol de una persona o desactivarla.
 
+### Tipo de empresa y a quién le vende (administrador)
+
+Se cambia en **Mi cuenta** (abajo a la izquierda, sobre el nombre), en el bloque **Tu empresa**:
+
+- **Tipo:** Fábrica, Distribuidor, Subdistribuidor o Comercio.
+- **Le vendo a otras empresas:** marcarlo para que la empresa pueda ofrecer un catálogo.
+- **Llevo la mercadería:** marcarlo si la empresa hace el reparto.
+
+Elegir **Guardar cambios**. Aparece **Guardamos los cambios.**
+
+![Mi cuenta, con el tipo de empresa y la opción de venderle a otras](docs/manual/46-tipo-de-empresa.png)
+
+Si hay pedidos sin terminar, el sistema no deja dejar de vender. Primero hay que cerrarlos.
+
 ### La red de un proveedor
 
 La red sirve para avisar cambios de precio y de catálogo a los clientes. Nadie ve el stock.
@@ -264,11 +294,11 @@ La red sirve para avisar cambios de precio y de catálogo a los clientes. Nadie 
 1. El administrador de quien vende entra en **Mi empresa**, pestaña **Mi red**. La primera vez, escribe el nombre de la red y elige **Crear mi red**.
 2. Elegir **Invitar a la red**, escribir el CUIT de la empresa y mandar la invitación.
 
-![Red de la Distribuidora, con una empresa miembro y otra invitada](docs/manual/39-red-invitada.png)
+![Red de la Distribuidora del Sur, con una empresa invitada](docs/manual/39-red-invitada.png)
 
 3. El administrador de la otra empresa la ve en **Novedades** y elige **Aceptar** o **Rechazar**.
 
-![Invitación a una red dentro de Novedades](docs/manual/40-invitacion-a-la-red.png)
+![Novedades de un comercio, con dos invitaciones a redes y cambios de precio](docs/manual/40-invitacion-a-la-red.png)
 
 Puede pedirle mercadería a la proveedora aunque no esté en su red.
 
@@ -278,7 +308,33 @@ En **Novedades** aparecen los cambios de las redes en las que está la empresa: 
 
 ![Lista de novedades con un cambio de precio de 850 a 900 pesos](docs/manual/41-novedades.png)
 
-## 8. Errores comunes y qué hacer
+### Actividad del equipo (supervisor y administrador)
+
+En **Actividad** se ve quién hizo qué: envíos, pedidos, movimientos de stock y cambios de precio. **Ver** abre lo que se hizo.
+
+- Se puede filtrar por **Persona**, **Desde**, **Hasta** y **Tipo**.
+- Muestra los últimos 7 días. Se pueden elegir como mucho 90 días.
+- Los totales de arriba también filtran: tocar uno muestra solo ese tipo.
+
+![Actividad del equipo, con los filtros, los totales y la lista](docs/manual/47-actividad.png)
+
+## 8. Administración de la plataforma
+
+Es para el administrador de la plataforma. Al entrar ve **Empresas registradas**.
+
+1. Buscar por nombre o CUIT, o filtrar por **Estado**: Todas, Activas o Suspendidas.
+
+![Lista de empresas registradas, con su CUIT, tipo y estado](docs/manual/48-plataforma.png)
+
+2. Para suspender una empresa, elegir **Suspender**, escribir el motivo y confirmar. Sus usuarios no pueden entrar, nadie puede pedirle ni mandarle, y lo que está en curso queda en pausa.
+
+![Ventana para suspender una empresa, con el motivo escrito](docs/manual/49-suspender.png)
+
+![Empresa suspendida, con su motivo y el botón Reactivar](docs/manual/50-suspendida.png)
+
+3. Para devolverle el acceso, elegir **Reactivar** y confirmar. Sus usuarios vuelven a entrar y lo que estaba en pausa sigue.
+
+## 9. Errores comunes y qué hacer
 
 El texto en negrita es el que muestra la pantalla.
 
@@ -293,8 +349,11 @@ El texto en negrita es el que muestra la pantalla.
 | **Ya hay una empresa registrada con ese CUIT.** | Revisar el CUIT. Si la empresa ya está, pedirle una invitación a su administrador. |
 | **Tiene que tener 12 caracteres o más.** | Elegir una contraseña más larga. |
 | **Este enlace ya no sirve.** | La invitación venció o ya se usó. Pedir otra al administrador. |
+| **Tu empresa está suspendida.** | No se puede entrar hasta que el administrador de la plataforma la reactive. |
 
 ![Mensaje de mail o contraseña que no coinciden](docs/manual/error-mail-o-contrasena.png)
+
+![Mensaje de empresa suspendida al ingresar](docs/manual/error-empresa-suspendida.png)
 
 ### Con los productos
 
@@ -311,7 +370,7 @@ El texto en negrita es el que muestra la pantalla.
 |---|---|
 | **Escribí la cantidad de al menos un producto.** | Poner una cantidad antes de revisar el pedido. |
 | **«Agua mineral 500 ml» ahora sale $ 900. Revisá el total antes de mandar.** | El precio cambió mientras se armaba el pedido. Mirar el total nuevo y, si sirve, mandarlo. |
-| **Solo hay 114 unidades.** | No alcanza lo disponible. Escribir una cantidad menor. |
+| **Solo hay 120 unidades.** | No alcanza lo disponible. Escribir una cantidad menor. |
 | **Si no podés mandar nada, rechazá el pedido.** | Elegir **Rechazar** y escribir el motivo. |
 | **Escribí el motivo.** | Completar el motivo para rechazar o cancelar. |
 | **Otra persona lo modificó. Mirá cómo quedó.** | Alguien cambió o canceló lo que estaba en pantalla. Revisar cómo quedó antes de seguir. |
@@ -319,6 +378,18 @@ El texto en negrita es el que muestra la pantalla.
 ![Aviso de que el precio cambió mientras se armaba el pedido](docs/manual/error-cambio-precio.png)
 
 ![Aviso de que otra persona modificó el pedido](docs/manual/error-otro-lo-cambio.png)
+
+### Con la empresa y la actividad
+
+| Lo que dice | Qué hacer |
+|---|---|
+| **Hay pedidos sin terminar. Cerralos antes de hacer este cambio.** | Terminar o cancelar los pedidos abiertos y volver a guardar. |
+| **Elegí como mucho 90 días.** | Acercar las fechas **Desde** y **Hasta**. |
+| **«Desde» tiene que ser anterior a «Hasta».** | Corregir el orden de las fechas. |
+
+![Aviso de pedidos sin terminar al cambiar la empresa](docs/manual/error-pedidos-sin-terminar.png)
+
+![Aviso de que las fechas pasan los 90 días](docs/manual/error-actividad-90.png)
 
 ### Cualquier otro caso
 
