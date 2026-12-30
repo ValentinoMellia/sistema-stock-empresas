@@ -116,6 +116,15 @@ class Product {
 		stock -= quantity;
 	}
 
+	/**
+	 * Takes out units that were kept apart, from the stock and from what is reserved in one step: they are never
+	 * available in between. More than the reserved is a mistake of ours.
+	 */
+	void sellReserved(int quantity) {
+		release(quantity);
+		stock -= quantity;
+	}
+
 	/** Keeps units apart for a purchase: they are still here, and nobody else can take them. */
 	void reserve(int quantity) {
 		if (quantity > available()) {
@@ -128,7 +137,7 @@ class Product {
 	/** Gives back units that were kept apart: anyone can take them again. More than the reserved is a mistake of ours. */
 	void release(int quantity) {
 		if (quantity > reserved) {
-			throw new IllegalStateException("Product " + id + " has less reserved than what is released");
+			throw new IllegalStateException("Product " + id + " has less reserved than what is taken");
 		}
 		reserved -= quantity;
 	}

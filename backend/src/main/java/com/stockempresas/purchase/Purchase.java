@@ -67,8 +67,20 @@ class Purchase {
 		return buyerId.equals(companyId) ? supplierId : buyerId;
 	}
 
+	/**
+	 * Every change but the dispatch. Whoever comes this way gives back what was reserved, and a dispatch takes it out
+	 * of the stock: with both, the same units would count twice.
+	 */
 	void moveTo(PurchaseStatus next) {
+		if (next == PurchaseStatus.DISPATCHED) {
+			throw new IllegalStateException("A purchase is dispatched only with its shipment");
+		}
 		status = next;
+	}
+
+	/** Only once its shipment took the reserved units out of the stock. */
+	void dispatch() {
+		status = status.state().afterDispatch();
 	}
 
 	Long id() {

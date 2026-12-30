@@ -4,15 +4,19 @@ import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockempresas.account.CompanyDirectory;
 import com.stockempresas.account.CompanyService;
 import com.stockempresas.account.SignedInUser;
 import com.stockempresas.product.DispatchItem;
+import com.stockempresas.product.DispatchedItem;
 import com.stockempresas.product.ReceivedItem;
 import com.stockempresas.product.StockService;
 import com.stockempresas.shared.BusinessException;
@@ -22,7 +26,7 @@ import com.stockempresas.shared.InvalidFieldException;
 
 /** The transactions of the shipments. The stock is changed only by StockService, inside the same transaction. */
 @Service
-class ShipmentService {
+public class ShipmentService {
 
 	/** Each wait for a product has its own limit, but many of them add up, and waiting for a key has none. */
 	private static final int MAX_SECONDS = 5;
@@ -52,12 +56,7 @@ class ShipmentService {
 		this.clock = clock;
 	}
 
-	/**
-	 * The order matters. The key goes before the destination and the stock, because both may have
-	 * changed since the first time. The shipment is saved with its key before touching the stock, so
-	 * the database lets only one of two equal requests go on. The lines go after the stock, because
-	 * they copy the products once they are locked.
-	 */
+	/** The order matters: the key goes before the destination and the stock, because both may have changed since. */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(timeout = MAX_SECONDS)
 	ShipmentResponse dispatch(SignedInUser user, IdempotencyKey key, DispatchRequest request) {
@@ -67,11 +66,38 @@ class ShipmentService {
 			return repeated.get();
 		}
 		requireValid(user, request);
+		return create(user, request.destinationId(), null, key, id -> stock.dispatch(user, id, request.items()));
+	}
+
+	/**
+	 * Sends what was already reserved for a purchase, with its prices. Who calls has the purchase locked, and checked
+	 * who sends it and its key. It joins that transaction: alone, the purchase would not know that it left.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public ShipmentResponse dispatchReserved(SignedInUser user, IdempotencyKey key, ReservedGoods goods) {
+		var items = goods.lines().stream().map(line -> new DispatchItem(line.productId(), line.quantity())).toList();
+		var prices = goods.lines()
+			.stream()
+			.collect(Collectors.toMap(ReservedGoods.Line::productId, ReservedGoods.Line::unitPrice));
+		return create(user, goods.destinationId(), goods.purchaseId(), key,
+				id -> stock.dispatchReserved(user, id, items)
+					.stream()
+					.map(item -> item.withPrice(prices.get(item.productId())))
+					.toList());
+	}
+
+	/**
+	 * The shipment is saved with its key before touching the stock, so the database lets only one of two equal
+	 * requests go on. The lines go after the stock, because they copy the products once they are locked.
+	 */
+	private ShipmentResponse create(SignedInUser user, Long destinationId, Long purchaseId, IdempotencyKey key,
+			Function<Long, List<DispatchedItem>> discount) {
 		// The database keeps microseconds: with more digits, a repeated key would get another date.
 		var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-		var shipment = shipments.save(new Shipment(user.companyId(), request.destinationId(), key, now));
+		var shipment = shipments.save(new Shipment(user.companyId(), destinationId, purchaseId, key, now));
 		shipments.flush();
-		var sent = stock.dispatch(user, shipment.id(), request.items())
+		var sent = discount.apply(shipment.id())
 			.stream()
 			.map(item -> lines.save(new ShipmentLine(shipment, item)))
 			.toList();
@@ -79,10 +105,10 @@ class ShipmentService {
 		return respond(shipment, sent);
 	}
 
-	/** The shipment that already has this key, for the request that lost the race to save it. */
+	/** The shipment that already has this key. A company has only one use for each, with or without a purchase. */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(readOnly = true)
-	Optional<ShipmentResponse> repeated(SignedInUser user, IdempotencyKey key) {
+	public Optional<ShipmentResponse> repeated(SignedInUser user, IdempotencyKey key) {
 		user.requireSelling();
 		return findRepeated(user, key);
 	}

@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,9 @@ import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.IdempotencyKey;
 import com.stockempresas.shared.InvalidFieldException;
+import com.stockempresas.shipment.ReservedGoods;
+import com.stockempresas.shipment.ShipmentResponse;
+import com.stockempresas.shipment.ShipmentService;
 
 /** The transactions of the purchases. What is reserved is changed only by StockService, inside the same transaction. */
 @Service
@@ -42,6 +46,8 @@ class PurchaseService {
 
 	private final StockService stock;
 
+	private final ShipmentService shipments;
+
 	private final CompanyService companies;
 
 	private final CompanyDirectory directory;
@@ -49,12 +55,14 @@ class PurchaseService {
 	private final Clock clock;
 
 	PurchaseService(PurchaseRepository purchases, PurchaseLineRepository lines, PurchaseEventRepository events,
-			PurchaseProducts products, StockService stock, CompanyService companies, CompanyDirectory directory, Clock clock) {
+			PurchaseProducts products, StockService stock, ShipmentService shipments, CompanyService companies,
+			CompanyDirectory directory, Clock clock) {
 		this.purchases = purchases;
 		this.lines = lines;
 		this.events = events;
 		this.products = products;
 		this.stock = stock;
+		this.shipments = shipments;
 		this.companies = companies;
 		this.directory = directory;
 		this.clock = clock;
@@ -153,10 +161,32 @@ class PurchaseService {
 	}
 
 	/**
-	 * The only place that changes the status, so what is reserved always follows it: the units are kept apart when
+	 * The supplier sends what it accepted, without loading anything again: the shipment, the stock and the purchase
+	 * change together. The key goes before the version, because the first time changed it: repeating the request would
+	 * look like a conflict. Who cannot send does not get to the key.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(timeout = MAX_SECONDS)
+	ShipmentResponse dispatch(SignedInUser user, Long id, IdempotencyKey key, SeenVersionRequest request) {
+		var purchase = lockAllowed(PurchaseAction.DISPATCH, user, id);
+		var repeated = shipments.repeated(user, key);
+		if (repeated.isPresent()) {
+			return repeated.get();
+		}
+		requireReady(PurchaseAction.DISPATCH, user, purchase, request.version());
+		var goods = acceptedLines(purchase)
+			.map(line -> new ReservedGoods.Line(line.productId(), line.acceptedQuantity(), line.unitPrice()))
+			.toList();
+		var shipment = shipments.dispatchReserved(user, key, new ReservedGoods(purchase.id(), purchase.buyerId(), goods));
+		purchase.dispatch();
+		events.save(new PurchaseEvent(purchase.id(), PurchaseEventType.DISPATCHED, user.id(), clock.instant()));
+		return shipment;
+	}
+
+	/**
+	 * Every change of status goes through here, so what is reserved always follows it: the units are kept apart when
 	 * the purchase starts to need them and given back when it stops, only once each. What was accepted must be in the
-	 * lines already. A dispatch also leaves a status that reserves, but its units leave with it: it has to discount
-	 * them from the stock and from what is reserved, and not to release them here too.
+	 * lines already. The dispatch is the exception, and Purchase refuses it here: its units leave with the shipment.
 	 */
 	private void move(SignedInUser user, Purchase purchase, PurchaseStatus next) {
 		boolean reserved = purchase.status().state().reserves();
@@ -170,21 +200,27 @@ class PurchaseService {
 		purchase.moveTo(next);
 	}
 
-	/** A line where nothing was accepted has nothing reserved. */
 	private List<DispatchItem> acceptedItems(Purchase purchase) {
-		return lines.findByPurchaseIdOrderById(purchase.id())
-			.stream()
-			.filter(line -> line.acceptedQuantity() > 0)
-			.map(line -> new DispatchItem(line.productId(), line.acceptedQuantity()))
-			.toList();
+		return acceptedLines(purchase).map(line -> new DispatchItem(line.productId(), line.acceptedQuantity())).toList();
+	}
+
+	/** A line where nothing was accepted has nothing reserved, and nothing to send. */
+	private Stream<PurchaseLine> acceptedLines(Purchase purchase) {
+		return lines.findByPurchaseIdOrderById(purchase.id()).stream().filter(line -> line.acceptedQuantity() > 0);
+	}
+
+	/** The purchase, once nobody else is changing it and this person can do the action now. */
+	private Purchase lockFor(PurchaseAction action, SignedInUser user, Long id, long seenVersion) {
+		var purchase = lockAllowed(action, user, id);
+		requireReady(action, user, purchase, seenVersion);
+		return purchase;
 	}
 
 	/**
-	 * The purchase, once nobody else is changing it and this person can do the action. The order matters: who is not
-	 * part of it learns nothing, and only who can do the action learns that the other is suspended. The products are
-	 * locked later, always after the purchase.
+	 * The purchase, once nobody else is changing it, if the action belongs to this person. Who is not part of it
+	 * learns nothing. The products are locked later, always after the purchase.
 	 */
-	private Purchase lockFor(PurchaseAction action, SignedInUser user, Long id, long seenVersion) {
+	private Purchase lockAllowed(PurchaseAction action, SignedInUser user, Long id) {
 		var purchase = purchases.findVisibleForUpdate(id, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 		if (!action.isFor(purchase.sideOf(user.companyId()))) {
@@ -193,6 +229,11 @@ class PurchaseService {
 		if (action.needsSelling()) {
 			user.requireSelling();
 		}
+		return purchase;
+	}
+
+	/** Goes after lockAllowed: only who can do the action learns that the other company is suspended. */
+	private void requireReady(PurchaseAction action, SignedInUser user, Purchase purchase, long seenVersion) {
 		Long other = purchase.otherCompany(user.companyId());
 		if (directory.summariesOf(List.of(other)).get(other).suspended()) {
 			throw new BusinessException(ErrorCode.OTHER_COMPANY_SUSPENDED);
@@ -201,7 +242,6 @@ class PurchaseService {
 			throw new BusinessException(ErrorCode.VERSION_CONFLICT);
 		}
 		purchase.status().state().require(action);
-		return purchase;
 	}
 
 	private Optional<Long> findRepeated(SignedInUser user, IdempotencyKey key) {

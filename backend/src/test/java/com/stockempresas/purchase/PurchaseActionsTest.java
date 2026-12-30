@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -19,7 +20,7 @@ class PurchaseActionsTest extends AbstractAnswerTest {
 		String reason = "{\"version\":0,\"reason\":\"" + REASON + "\"}";
 		var bodies = Map.of("accept", version(0), "reject", reason, "adjust",
 				"{\"version\":0,\"lines\":[{\"productId\":" + soda + ",\"quantity\":1}]}", "confirm-adjustment", version(0),
-				"cancel", reason);
+				"cancel", reason, "dispatch", version(0));
 
 		for (Browser person : List.of(browser, pedro)) {
 			for (var action : bodies.entrySet()) {
@@ -32,10 +33,12 @@ class PurchaseActionsTest extends AbstractAnswerTest {
 				var offered = (List<?>) person.get(PURCHASES + "/" + id).body().get("actions");
 				String before = stored();
 
-				var answer = act(person, id, action.getKey(), action.getValue());
+				// Only the dispatch reads the key.
+				var answer = person.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
+						PURCHASES + "/" + id + "/" + action.getKey(), action.getValue());
 
 				if (offered.contains(action.getKey())) {
-					assertThat(answer.status()).isEqualTo(200);
+					assertThat(answer.status()).isEqualTo("dispatch".equals(action.getKey()) ? 201 : 200);
 				}
 				else {
 					assertThat(answer.error()).isIn("403 NOT_ALLOWED", "409 INVALID_STATUS");

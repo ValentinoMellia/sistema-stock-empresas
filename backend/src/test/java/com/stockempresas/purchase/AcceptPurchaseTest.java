@@ -39,7 +39,7 @@ class AcceptPurchaseTest extends AbstractAnswerTest {
 			.containsEntry("status", "ACCEPTED")
 			.containsEntry("version", 1)
 			.containsEntry("total", 18500.0)
-			.containsEntry("actions", List.of("cancel"));
+			.containsEntry("actions", List.of("cancel", "dispatch"));
 		assertThat(list(answer.body(), "lines"))
 			.extracting(line -> join(line.get("acceptedQuantity"), line.get("stock"), line.get("available")))
 			.containsExactly("10|300|290", "5|50|45");

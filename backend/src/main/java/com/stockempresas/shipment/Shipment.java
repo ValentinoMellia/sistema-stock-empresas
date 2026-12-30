@@ -33,6 +33,9 @@ class Shipment {
 
 	private Long destinationId;
 
+	/** Only its number. Null when it was sent without a purchase. */
+	private Long purchaseId;
+
 	@Enumerated(EnumType.STRING)
 	private ShipmentStatus status;
 
@@ -50,9 +53,10 @@ class Shipment {
 	}
 
 	/** Every shipment starts on its way. */
-	Shipment(Long originId, Long destinationId, IdempotencyKey key, Instant createdAt) {
+	Shipment(Long originId, Long destinationId, Long purchaseId, IdempotencyKey key, Instant createdAt) {
 		this.originId = originId;
 		this.destinationId = destinationId;
+		this.purchaseId = purchaseId;
 		this.status = ShipmentStatus.IN_TRANSIT;
 		this.requestKey = key.value();
 		this.requestHash = key.hash();
@@ -82,6 +86,10 @@ class Shipment {
 
 	Long destinationId() {
 		return destinationId;
+	}
+
+	Long purchaseId() {
+		return purchaseId;
 	}
 
 	ShipmentStatus status() {

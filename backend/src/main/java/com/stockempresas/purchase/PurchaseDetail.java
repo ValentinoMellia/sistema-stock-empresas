@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 
 import com.stockempresas.product.PurchaseProducts.StockLevel;
+import com.stockempresas.shipment.ShipmentDirectory.Step;
 
 /**
  * One purchase, as each of its two companies sees it: only the side and the stock differ. The screen
@@ -31,10 +32,11 @@ record PurchaseDetail(Long id, PurchaseSide side, String buyer, String supplier,
 
 	}
 
-	record Event(Long id, PurchaseEventType type, String user, String reason, Instant createdAt) {
+	/** A step of the purchase or of its shipment. Each of the two has its own numbers, so an id can appear twice. */
+	record Event(Long id, String type, String user, String reason, Instant createdAt) {
 
-		static Event of(PurchaseEvent event, String user) {
-			return new Event(event.id(), event.type(), user, event.reason(), event.createdAt());
+		static Event of(Step step, String user) {
+			return new Event(step.id(), step.type(), user, step.reason(), step.createdAt());
 		}
 
 	}

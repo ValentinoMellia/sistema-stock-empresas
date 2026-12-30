@@ -64,6 +64,11 @@ abstract class PurchaseState {
 		throw refused();
 	}
 
+	/** Where the purchase goes once its supplier sends it. */
+	PurchaseStatus afterDispatch() {
+		throw refused();
+	}
+
 	private BusinessException refused() {
 		return new BusinessException(ErrorCode.INVALID_STATUS);
 	}

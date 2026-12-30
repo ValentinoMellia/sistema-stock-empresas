@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.ObjIntConsumer;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
@@ -125,9 +126,32 @@ public class StockService {
 		}
 		requireBarcode(locked);
 		requireStock(locked, quantities);
+		return takeOut(user, shipmentId, locked, quantities, Product::sell);
+	}
+
+	/**
+	 * The same for an accepted purchase, whose units are already kept apart: they leave the stock and what is
+	 * reserved together. They are not released first, so nobody can take them in between.
+	 */
+	@PreAuthorize("hasRole('OPERATOR')")
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<DispatchedItem> dispatchReserved(SignedInUser user, Long shipmentId, List<DispatchItem> items) {
+		var quantities = items.stream().collect(Collectors.toMap(DispatchItem::productId, DispatchItem::quantity));
+		var locked = products.findAllByIdAndCompanyIdForUpdate(quantities.keySet(), user.companyId());
+		// The database does not let it happen. If it did, the purchase would leave without all its products.
+		if (locked.size() < quantities.size()) {
+			throw new IllegalStateException("A product to send is missing");
+		}
+		requireBarcode(locked);
+		return takeOut(user, shipmentId, locked, quantities, Product::sellReserved);
+	}
+
+	/** Discounts each product, already locked and checked, and writes its movement. */
+	private List<DispatchedItem> takeOut(SignedInUser user, Long shipmentId, List<Product> locked,
+			Map<Long, Integer> quantities, ObjIntConsumer<Product> discount) {
 		var dispatched = locked.stream().map(product -> {
 			int quantity = quantities.get(product.id());
-			product.sell(quantity);
+			discount.accept(product, quantity);
 			movements.save(StockMovement.ofShipment(shipmentId, product, MovementType.SHIPMENT_DISPATCHED, -quantity,
 					user.id(), now()));
 			return new DispatchedItem(product.id(), product.name(), product.barcode(), product.price(), quantity);
