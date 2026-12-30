@@ -175,9 +175,7 @@ export class MakePurchase {
     })),
   );
   protected readonly total = computed(() => totalOf(this.leaving()) ?? 0);
-  protected readonly summary = computed(() =>
-    this.basket.summary().replace(/Total: .*/, `Total: ${moneyText(this.total())}`),
-  );
+  protected readonly summary = computed(() => this.basket.summary(this.total()));
 
   /** What was written had nothing wrong. The address alone cannot say it: anyone can open it. */
   private readonly reviewed = signal(false);
