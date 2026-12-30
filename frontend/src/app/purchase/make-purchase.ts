@@ -43,6 +43,9 @@ interface Refused {
 /** The most different products, one line each, that the server takes in one purchase. */
 const MAX_PRODUCTS = 100;
 
+/** The server answers these only after finding that no purchase has the key: nothing was saved. */
+const NOT_SENT = ['PRICE_CHANGED', 'PRODUCT_UNAVAILABLE', 'NOT_FOUND', 'VALIDATION_ERROR'];
+
 /** The catalog of a company is the purchase: the quantities are written in it. Also changes one. */
 @Component({
   selector: 'app-make-purchase',
@@ -265,6 +268,9 @@ export class MakePurchase {
   private async explain(error: unknown): Promise<void> {
     const { code, data, errors } = apiErrorOf(error) ?? {};
     const refused = (data ?? {}) as Refused;
+    if (!this.changing() && NOT_SENT.includes(code ?? '')) {
+      this.uncertain = false;
+    }
     if (this.changing() && (code === 'VERSION_CONFLICT' || code === 'INVALID_STATUS')) {
       await this.lookAgain(errorMessage(error));
     } else if (
@@ -287,7 +293,8 @@ export class MakePurchase {
           ? { text: `«${product.name}» ya no está a la venta.`, product }
           : { text: errorMessage(error) },
       );
-    } else if (mayBeDone(error)) {
+    } else if (mayBeDone(error) || (this.uncertain && !this.changing())) {
+      // Whatever the retry got, the first one may have left: changing it now would send another.
       this.uncertain = true;
       this.complain({
         text: this.changing()

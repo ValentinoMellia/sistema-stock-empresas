@@ -421,25 +421,51 @@ describe('Making a purchase', () => {
     );
   });
 
-  it('does not say that nothing was saved when busy after a lost answer', async () => {
-    const { press, asked, text, stable } = await openReview();
-    press('Mandar pedido');
-    const first = await asked('/api/v1/purchases', 'POST');
+  const DOUBT = 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.';
+
+  /** Sends, and the answer never arrives. */
+  async function loseTheAnswer() {
+    const screen = await openReview();
+    screen.press('Mandar pedido');
+    const first = await screen.asked('/api/v1/purchases', 'POST');
     first.error(new ProgressEvent('error'));
-    await vi.waitFor(() => expect(text()).toContain('No sabemos si el pedido salió'));
+    await vi.waitFor(() => expect(screen.text()).toContain(DOUBT));
+    await screen.stable();
+    return { ...screen, first };
+  }
+
+  it.each(['BUSY', 'SOMETHING_NEW', 'TOO_MANY_REQUESTS'])(
+    'keeps saying that it may have left when the retry gets %s',
+    async (code) => {
+      const { press, asked, element, stable, first } = await loseTheAnswer();
+      press('Mandar pedido');
+      (await asked('/api/v1/purchases', 'POST')).flush({ code }, CONFLICT);
+      await stable();
+
+      await vi.waitFor(() =>
+        expect(element().querySelector('[role=alert]')?.textContent?.trim()).toBe(DOUBT),
+      );
+      press('Mandar pedido');
+      const third = await asked('/api/v1/purchases', 'POST');
+      expect(third.request.headers.get('Idempotency-Key')).toBe(
+        first.request.headers.get('Idempotency-Key'),
+      );
+    },
+  );
+
+  it('ends the doubt when the retry is refused for sure', async () => {
+    const { press, asked, text, stable } = await loseTheAnswer();
+    press('Mandar pedido');
+    const data = { prices: [{ productId: 7, seenPrice: 1500, currentPrice: 1650 }] };
+    (await asked('/api/v1/purchases', 'POST')).flush({ code: 'PRICE_CHANGED', data }, CONFLICT);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([SWEET, { ...SODA, price: 1650 }]));
+    await vi.waitFor(() => expect(text()).toContain('ahora sale'));
     await stable();
 
     press('Mandar pedido');
-    const second = await asked('/api/v1/purchases', 'POST');
-    second.flush({ code: 'BUSY' }, CONFLICT);
-    await vi.waitFor(() => expect(text()).toContain('No pudimos completar la operación.'));
-    expect(text()).not.toContain('no se guardó nada');
-
-    press('Mandar pedido');
-    const third = await asked('/api/v1/purchases', 'POST');
-    expect(third.request.headers.get('Idempotency-Key')).toBe(
-      first.request.headers.get('Idempotency-Key'),
-    );
+    (await asked('/api/v1/purchases', 'POST')).flush({ code: 'BUSY' }, CONFLICT);
+    await vi.waitFor(() => expect(text()).toContain('no se guardó nada'));
+    expect(text()).not.toContain(DOUBT);
   });
 
   const GONE = 'Esta empresa ya no está recibiendo pedidos.';
