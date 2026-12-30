@@ -4,11 +4,17 @@
 -- already taken is left as it is.
 
 DO $$
+DECLARE
+  demo record;
+  new_id bigint;
+  -- What was created now, one position for each product: the later steps only touch these.
+  ids bigint[] := '{}';
+  items int[] := '{}';
+  operators bigint[] := '{}';
+  supervisors bigint[] := '{}';
 BEGIN
-  CREATE TEMP TABLE demo_new (id bigint, company_id bigint, item int, sells boolean, operator_id bigint,
-                              supervisor_id bigint) ON COMMIT DROP;
-
   -- The list every company takes from. Item 1 has the barcode of the water of the first demo products.
+  FOR demo IN
   WITH item (item, barcode, name, price) AS (VALUES
     ( 1, '2000000000015', 'Agua mineral 500 ml',      850),
     ( 2, '2100000000027', 'Gaseosa cola 2,25 L',     2600),
@@ -49,44 +55,43 @@ BEGIN
     ('faro',          'EF', 1,  8),
     ('plaza',         'PN', 1,  8),
     ('tranquera',     'T',  1,  8)
-  ),
-  wanted AS (
-    SELECT c.id AS company_id, c.sells_to_companies AS sells, op.id AS operator_id, sup.id AS supervisor_id,
-           item.item, item.barcode, item.name, catalog.prefix || '-' || lpad(item.item::text, 2, '0') AS code,
-           -- One item of each eleven has no stock, one of each twelve no price, one of each six is not published.
-           CASE WHEN item.item % 11 = 0 THEN 0 WHEN c.sells_to_companies THEN 500 ELSE 20 + item.item END AS stock,
-           CASE WHEN item.item % 12 <> 0 THEN item.price END AS price,
-           c.sells_to_companies AND item.item % 6 <> 0 AS published
-    FROM catalog
-    JOIN app_user AS op ON op.email = 'operador@' || catalog.domain || '.example'
-    JOIN company c ON c.id = op.company_id
-    -- A small shop may have nobody but its administrator: they can do what a supervisor does.
-    JOIN LATERAL (SELECT id FROM app_user
-                  WHERE company_id = c.id AND role IN ('SUPERVISOR', 'ADMIN') AND active
-                  ORDER BY role DESC LIMIT 1) AS sup ON true
-    JOIN item ON item.item BETWEEN catalog.first_item AND catalog.last_item
-  ),
-  created AS (
-    INSERT INTO product (company_id, code, name, barcode, stock, price, published, version, created_at)
-    SELECT company_id, code, name, barcode, stock, price, published, CASE WHEN published THEN 1 ELSE 0 END,
-           now() - interval '58 days'
-    FROM wanted ORDER BY company_id, code
-    ON CONFLICT DO NOTHING
-    RETURNING id, company_id, code
   )
-  INSERT INTO demo_new
-  SELECT created.id, created.company_id, wanted.item, wanted.sells, wanted.operator_id, wanted.supervisor_id
-  FROM created JOIN wanted ON wanted.company_id = created.company_id AND wanted.code = created.code;
-
-  INSERT INTO stock_movement (product_id, company_id, type, quantity, resulting_stock, user_id, created_at)
-  SELECT p.id, p.company_id, 'INITIAL_STOCK', p.stock, p.stock, n.operator_id, p.created_at
-  FROM demo_new n JOIN product p ON p.id = n.id WHERE p.stock > 0;
+  SELECT c.id AS company_id, c.sells_to_companies AS sells, op.id AS operator_id, sup.id AS supervisor_id,
+         item.item, item.barcode, item.name, catalog.prefix || '-' || lpad(item.item::text, 2, '0') AS code,
+         -- One item of each eleven has no stock, one of each twelve no price, one of each six is not published.
+         CASE WHEN item.item % 11 = 0 THEN 0 WHEN c.sells_to_companies THEN 500 ELSE 20 + item.item END AS stock,
+         CASE WHEN item.item % 12 <> 0 THEN item.price END AS price,
+         c.sells_to_companies AND item.item % 6 <> 0 AS published
+  FROM catalog
+  JOIN app_user AS op ON op.email = 'operador@' || catalog.domain || '.example'
+  JOIN company c ON c.id = op.company_id
+  -- A small shop may have nobody but its administrator: they can do what a supervisor does.
+  JOIN LATERAL (SELECT id FROM app_user
+                WHERE company_id = c.id AND role IN ('SUPERVISOR', 'ADMIN') AND active
+                ORDER BY role DESC LIMIT 1) AS sup ON true
+  JOIN item ON item.item BETWEEN catalog.first_item AND catalog.last_item
+  ORDER BY company_id, code
+  LOOP
+    INSERT INTO product (company_id, code, name, barcode, stock, price, published, version, created_at)
+    VALUES (demo.company_id, demo.code, demo.name, demo.barcode, demo.stock, demo.price, demo.published,
+            CASE WHEN demo.published THEN 1 ELSE 0 END, now() - interval '58 days')
+    ON CONFLICT DO NOTHING
+    RETURNING id INTO new_id;
+    CONTINUE WHEN new_id IS NULL;
+    ids := ids || new_id;
+    items := items || demo.item;
+    operators := operators || demo.operator_id;
+    supervisors := supervisors || demo.supervisor_id;
+    INSERT INTO stock_movement (product_id, company_id, type, quantity, resulting_stock, user_id, created_at)
+    SELECT id, company_id, 'INITIAL_STOCK', stock, stock, demo.operator_id, created_at
+    FROM product WHERE id = new_id AND stock > 0;
+  END LOOP;
 
   -- As in the application: first the price, which nobody else sees yet, and then the publication.
   INSERT INTO catalog_change (company_id, product_id, type, name, new_price, visible, user_id, created_at)
   SELECT p.company_id, p.id, step.type, p.name, p.price, step.type = 'PUBLISHED', n.operator_id,
          p.created_at + step.delay
-  FROM demo_new n JOIN product p ON p.id = n.id
+  FROM unnest(ids, items, operators, supervisors) AS n (id, item, operator_id, supervisor_id) JOIN product p ON p.id = n.id
   CROSS JOIN (VALUES ('PRICE', interval '1 minute'), ('PUBLISHED', interval '1 hour')) AS step (type, delay)
   WHERE p.price IS NOT NULL AND (step.type = 'PRICE' OR p.published)
   ORDER BY step.delay, p.id;
@@ -101,7 +106,7 @@ BEGIN
   done AS (
     UPDATE product p
     SET stock = p.stock + move.quantity, version = p.version + CASE WHEN move.type = 'CORRECTION' THEN 1 ELSE 0 END
-    FROM demo_new n JOIN move ON move.remainder = n.item % 5
+    FROM unnest(ids, items, operators, supervisors) AS n (id, item, operator_id, supervisor_id) JOIN move ON move.remainder = n.item % 5
     WHERE p.id = n.id AND p.stock + move.quantity >= 0 AND p.stock > 0 AND n.item NOT IN (2, 4, 7, 9, 14, 16)
     RETURNING p.id, p.company_id, p.stock, move.type, move.quantity, move.reason,
               now() - make_interval(days => move.days) AS moved_at,
@@ -116,8 +121,9 @@ BEGIN
   WITH step (remainder, days, factor) AS (VALUES (0, 20, 1.10), (3, 9, 0.95)),
   old AS (
     SELECT p.id, p.price, step.days, step.factor, n.operator_id
-    FROM demo_new n JOIN product p ON p.id = n.id JOIN step ON step.remainder = n.item % 5
-    WHERE n.sells AND p.price IS NOT NULL
+    FROM unnest(ids, items, operators, supervisors) AS n (id, item, operator_id, supervisor_id) JOIN product p ON p.id = n.id JOIN step ON step.remainder = n.item % 5
+    JOIN company c ON c.id = p.company_id AND c.sells_to_companies
+    WHERE p.price IS NOT NULL
   ),
   changed AS (
     UPDATE product p SET price = round(old.price * old.factor, 2), version = p.version + 1
@@ -130,11 +136,9 @@ BEGIN
 
   WITH withdrawn AS (
     UPDATE product p SET published = false, version = p.version + 1
-    FROM demo_new n WHERE p.id = n.id AND n.item = 13 AND p.published
+    FROM unnest(ids, items, operators, supervisors) AS n (id, item, operator_id, supervisor_id) WHERE p.id = n.id AND n.item = 13 AND p.published
     RETURNING p.id, p.company_id, p.name, n.operator_id
   )
   INSERT INTO catalog_change (company_id, product_id, type, name, visible, user_id, created_at)
   SELECT company_id, id, 'WITHDRAWN', name, true, operator_id, now() - interval '5 days' FROM withdrawn ORDER BY id;
-
-  DROP TABLE demo_new;
 END $$;

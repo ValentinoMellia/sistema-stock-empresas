@@ -68,6 +68,18 @@ class DatabaseUsersTest {
 		assertDenied("CREATE TEMPORARY TABLE extra (id int)", "permission denied to create temporary tables");
 	}
 
+	// Compose loads the demo data like this: stock_owner cannot even create a temporary table.
+	@Test
+	void theOwnerLoadsTheDemoData() {
+		Flyway.configure()
+				.dataSource(postgres.getJdbcUrl(), "stock_owner", "owner-test-password")
+				.locations("classpath:db/migration", "classpath:db/demo")
+				.load()
+				.migrate();
+
+		assertThat(app.queryForObject("SELECT count(*) FROM network", Long.class)).isEqualTo(2);
+	}
+
 	private void assertDenied(String sql, String reason) {
 		assertThatThrownBy(() -> app.execute(sql)).hasStackTraceContaining(reason);
 	}
