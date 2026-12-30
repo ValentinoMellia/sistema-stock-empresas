@@ -620,16 +620,19 @@ describe('Making a purchase', () => {
     },
   );
 
-  it('warns about the first one, also when the answer to another is lost', async () => {
+  it('warns about both when the answer to another is lost too', async () => {
+    const both =
+      'Puede que este pedido y el anterior hayan salido. ' +
+      'Fijate en Pedidos antes de mandar de nuevo.';
     const { another, alert, press, asked, stable } = await sendAnother();
     another.error(new ProgressEvent('error'));
-    await vi.waitFor(() => expect(alert()).toBe(EARLIER));
+    await vi.waitFor(() => expect(alert()).toBe(both));
     await stable();
 
     press('Mandar pedido');
     (await asked('/api/v1/purchases', 'POST')).flush({ code: 'BUSY' }, CONFLICT);
     await stable();
-    await vi.waitFor(() => expect(alert()).toBe(EARLIER));
+    await vi.waitFor(() => expect(alert()).toBe(both));
   });
 
   it('warns about the first one and says why another was refused', async () => {

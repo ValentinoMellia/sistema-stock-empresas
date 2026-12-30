@@ -192,6 +192,8 @@ export class MakePurchase {
   /** The purchase is not as it was when this person began to change it. */
   protected readonly changed = signal(false);
   protected readonly working = signal(false);
+  /** The answer to a purchase other than the doubted one was lost too. */
+  private lostAnother = false;
   /** The answer to a change was lost: it may have been saved. */
   private uncertain = false;
   private readonly key = new RequestKey();
@@ -320,6 +322,7 @@ export class MakePurchase {
     } else {
       // The first one to be lost stays: another one does not take its place.
       this.doubted.update((doubted) => doubted ?? this.sent);
+      this.lostAnother ||= this.sent !== this.doubted();
       this.complain({ text: this.doubt() });
     }
   }
@@ -363,6 +366,7 @@ export class MakePurchase {
     const same = this.sent === this.doubted();
     if (same && NOT_SENT.includes(code ?? '')) {
       this.doubted.set(null);
+      this.lostAnother = false;
       return refusal;
     }
     if (ASKS_TO_RELOAD.includes(code ?? '')) {
@@ -377,8 +381,11 @@ export class MakePurchase {
   }
 
   private doubt(): string {
-    return this.sent === this.doubted()
-      ? 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.'
+    if (this.sent === this.doubted()) {
+      return 'No sabemos si el pedido salió. Mandalo de nuevo sin cambiarlo: no se repite.';
+    }
+    return this.lostAnother
+      ? 'Puede que este pedido y el anterior hayan salido. Fijate en Pedidos antes de mandar de nuevo.'
       : 'Puede que el pedido anterior haya salido. Fijate en Pedidos antes de mandar este.';
   }
 
