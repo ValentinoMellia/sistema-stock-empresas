@@ -4,7 +4,14 @@
   <app-banner tone="info" heading="Tu empresa no tiene activada la venta a otras." />
 } @else {
   @if (problem(); as problem) {
-    <app-problem-banner [problem]="problem" button="Quitar del envío" (remove)="remove($event)" />
+    <app-problem-banner [problem]="problem" button="Quitar del envío" (remove)="remove($event)">
+      @for (product of problem.withoutBarcode; track product.id) {
+        <!-- In another tab: what was written stays here. -->
+        <a [routerLink]="['/stock', product.id, 'edit']" target="_blank">
+          Cargar el código de {{ product.name }} (se abre en otra pestaña)
+        </a>
+      }
+    </app-problem-banner>
   }
   @if (destination(); as company) {
     <p class="destination" appTakeFocus>

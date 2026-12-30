@@ -171,6 +171,29 @@ describe('simulatedApi', () => {
     });
   });
 
+  it('looks at whose each product is, then at its barcode, then at its stock', async () => {
+    await signIn('operador@distribuidora.example');
+    const send = (key: string, ...wanted: [productId: number, quantity: number][]) => {
+      const lines = wanted.map(([productId, quantity]) => ({ productId, quantity }));
+      return ask('POST', '/shipments', { destinationId: 2, lines }, key);
+    };
+    const before = await ask('GET', '/products/10');
+
+    // Of another company, next to one without a barcode: nothing is said about the barcode.
+    expect(await refused(send('a', [20, 1], [12, 1]))).toEqual([404, 'NOT_FOUND']);
+    // Without stock nor barcode, and in the order of the server: all of them, by id.
+    await expect(send('b', [50, 5], [10, 1], [12, 99])).rejects.toMatchObject({
+      status: 409,
+      error: { code: 'BARCODE_REQUIRED', data: { productIds: [12, 50] } },
+    });
+    expect(await ask('GET', '/products/10')).toEqual(before);
+
+    const { version } = await ask<{ version: number }>('GET', '/products/12');
+    const fixed = { code: 'F-10', name: 'Fiambre por kilo', barcode: '7791234500116', version };
+    await ask('PUT', '/products/12', fixed);
+    await send('b', [12, 1]);
+  });
+
   it('takes no more than 100 products in a shipment, nor one of them twice', async () => {
     await signIn('operador@distribuidora.example');
     const send = (lines: object[], key: string) =>
@@ -369,6 +392,18 @@ describe('simulatedApi', () => {
     expect(await refused(stop('Otra vez'))).toEqual([409, 'INVALID_STATUS']);
     expect(await refused(ask('GET', '/purchases'))).toEqual([403, 'NOT_ALLOWED']);
     expect(await refused(signIn('admin@kiosco.example'))).toEqual([403, 'COMPANY_SUSPENDED']);
+  });
+
+  it('says that the other company is suspended with its own code', async () => {
+    await signIn('plataforma@example.com');
+    await ask('POST', '/platform/companies/1/suspend', { reason: 'No paga' });
+    await signIn('admin@kiosco.example');
+    const lines = [{ productId: 10, quantity: 1, seenPrice: 1500 }];
+    const other = [409, 'OTHER_COMPANY_SUSPENDED'];
+
+    expect(await refused(ask('POST', '/purchases', { supplierId: 1, lines }, 'a'))).toEqual(other);
+    const cancel = { version: 0, reason: 'Ya no' };
+    expect(await refused(ask('POST', '/purchases/128/cancel', cancel))).toEqual(other);
   });
 
   it('does not tell in the list of invitations who already has an account', async () => {

@@ -71,7 +71,7 @@ function findTo(action: string, call: Call): Purchase {
   }
   const other = side === 'buyer' ? purchase.supplierId : purchase.buyerId;
   if (data.companies.find(({ id }) => id === other)!.suspended) {
-    throw new Refusal(409, 'COMPANY_SUSPENDED');
+    throw new Refusal(409, 'OTHER_COMPANY_SUSPENDED');
   }
   if (action !== 'dispatch' && purchase.version !== body.version) {
     throw new Refusal(409, 'VERSION_CONFLICT');
@@ -199,7 +199,7 @@ export const PURCHASES: Operation[] = [
         throw wrong('supplierId', 'Elegí una empresa que venda');
       }
       if (supplier.suspended) {
-        throw new Refusal(409, 'COMPANY_SUSPENDED');
+        throw new Refusal(409, 'OTHER_COMPANY_SUSPENDED');
       }
       const purchase: Purchase = {
         ...{ id: nextId(data), buyerId: company.id, supplierId: supplier.id, status: 'SENT' },
