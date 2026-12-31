@@ -238,6 +238,21 @@ describe('Activity', () => {
     server.verify();
   });
 
+  it('offers once who came in two pages, because somebody joined in between', async () => {
+    const { asked, totals, list, element, stable } = await openActivity();
+    await totals();
+    await list();
+    (await asked('/api/v1/users')).flush(pageOfMembers(0, 130));
+    const moved = pageOfMembers(1, 130);
+    (await asked('/api/v1/users')).flush({ ...moved, content: [MEMBERS[99], ...moved.content] });
+    await stable();
+
+    expect(peopleOffered(element())).toEqual([
+      'Todas',
+      ...MEMBERS.slice(0, 130).map(({ name }) => name),
+    ]);
+  });
+
   it('asks only once for up to 100 people', async () => {
     const { server, asked, totals, list, element, stable } = await openActivity();
     await totals();

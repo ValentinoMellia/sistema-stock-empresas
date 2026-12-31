@@ -157,7 +157,11 @@ export class Activity {
         );
         return rest.length ? forkJoin([of(first), ...rest]) : of([first]);
       }),
-      map((pages) => pages.flatMap(({ content }) => content)),
+      map((pages) => {
+        // If somebody joins between two pages, one person comes in both.
+        const people = pages.flatMap(({ content }) => content);
+        return [...new Map(people.map((person) => [person.id, person])).values()];
+      }),
     );
   }
 
