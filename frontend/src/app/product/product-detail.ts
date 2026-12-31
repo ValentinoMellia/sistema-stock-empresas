@@ -27,6 +27,7 @@ import { ChangePublication } from './change-publication';
 import { CorrectStock } from './correct-stock';
 import { MoveStock } from './move-stock';
 import { Product } from './product.model';
+import { EmptyState } from '../ui/empty-state';
 
 interface Movement {
   id: number;
@@ -63,6 +64,7 @@ const TYPES = new Map([
 @Component({
   selector: 'app-product-detail',
   imports: [
+    EmptyState,
     ActionBar,
     Back,
     Banner,
