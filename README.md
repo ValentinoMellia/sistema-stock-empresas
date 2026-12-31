@@ -28,11 +28,13 @@ docker compose up --build
 
 Está listo cuando en los registros aparece `Started BackendApplication`.
 
-| Qué | Dirección |
-|---|---|
-| La aplicación | <http://localhost:8081> |
-| Documentación de la API (Swagger) | <http://localhost:8080/swagger-ui.html> |
-| Bandeja de mails de prueba | <http://127.0.0.1:8025> |
+
+| Qué                               | Dirección                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------ |
+| La aplicación                     | [http://localhost:8081](http://localhost:8081)                                 |
+| Documentación de la API (Swagger) | [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) |
+| Bandeja de mails de prueba        | [http://127.0.0.1:8025](http://127.0.0.1:8025)                                 |
+
 
 Por defecto, ningún mail sale a internet: todos quedan en la bandeja de prueba, incluidos los códigos y las invitaciones. La primera vez tarda más, porque descarga las imágenes y compila.
 
@@ -44,20 +46,22 @@ Todas usan la contraseña `demo-password-2026`. Son cuentas públicas, solo para
 
 Estas son las más útiles para recorrerlo:
 
-| Empresa | Cuentas | Qué mirar |
-|---|---|---|
+
+| Empresa                              | Cuentas                                                                                             | Qué mirar                                                                                                                                                                                |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Distribuidora del Centro (proveedor) | `admin@distribuidora`, `supervisor@distribuidora`, `operador@distribuidora`, `codigo@distribuidora` | Operador: pedidos para responder, stock reservado, diferencias. Supervisor: correcciones de stock y actividad. Administrador: empleados y su red. `codigo@`: ingreso con código por mail |
-| Kiosco La Esquina (comercio) | `admin@kiosco`, `supervisor@kiosco`, `operador@kiosco` | Envíos para contar, pedidos y novedades de dos redes |
-| Almacén Don Pepe (comercio) | `admin@almacen`, `operador@almacen` | Un pedido aceptado que espera el despacho, un envío en camino y otro con diferencias |
-| Distribuidora del Sur (proveedor) | `admin@sur`, `operador@sur` | Pedidos en varios estados, un envío que vuelve a contarse porque se rechazó la diferencia y una invitación a un empleado pendiente |
-| Mayorista La Cañada (proveedor) | `admin@canada` | Una red con miembros en los cuatro estados |
-| Fábrica Sierra Alta (proveedor) | `operador@sierra` | Un envío rechazado, uno en camino y otro con diferencias para resolver |
-| Minimercado Los Robles | `operador@robles` | Un pedido en espera para modificar, uno que se ajustó y se confirmó, y un envío con la diferencia aceptada |
-| Despensa Doña Clara | `admin@dona-clara` | Invitación a una red sin responder |
-| Autoservicio El Faro | `admin@faro` | Pedido ajustado para confirmar |
-| Kiosco Plaza Norte | `operador@plaza` | Un producto creado al recibir mercadería |
-| Almacén La Tranquera | `admin@tranquera` | No puede entrar: la empresa está suspendida |
-| Plataforma | `admin@plataforma` | Ver las empresas, suspender y reactivar |
+| Kiosco La Esquina (comercio)         | `admin@kiosco`, `supervisor@kiosco`, `operador@kiosco`                                              | Envíos para contar, pedidos y novedades de dos redes                                                                                                                                     |
+| Almacén Don Pepe (comercio)          | `admin@almacen`, `operador@almacen`                                                                 | Un pedido aceptado que espera el despacho, un envío en camino y otro con diferencias                                                                                                     |
+| Distribuidora del Sur (proveedor)    | `admin@sur`, `operador@sur`                                                                         | Pedidos en varios estados, un envío que vuelve a contarse porque se rechazó la diferencia y una invitación a un empleado pendiente                                                       |
+| Mayorista La Cañada (proveedor)      | `admin@canada`                                                                                      | Una red con miembros en los cuatro estados                                                                                                                                               |
+| Fábrica Sierra Alta (proveedor)      | `operador@sierra`                                                                                   | Un envío rechazado, uno en camino y otro con diferencias para resolver                                                                                                                   |
+| Minimercado Los Robles               | `operador@robles`                                                                                   | Un pedido en espera para modificar, uno que se ajustó y se confirmó, y un envío con la diferencia aceptada                                                                               |
+| Despensa Doña Clara                  | `admin@dona-clara`                                                                                  | Invitación a una red sin responder                                                                                                                                                       |
+| Autoservicio El Faro                 | `admin@faro`                                                                                        | Pedido ajustado para confirmar                                                                                                                                                           |
+| Kiosco Plaza Norte                   | `operador@plaza`                                                                                    | Un producto creado al recibir mercadería                                                                                                                                                 |
+| Almacén La Tranquera                 | `admin@tranquera`                                                                                   | No puede entrar: la empresa está suspendida                                                                                                                                              |
+| Plataforma                           | `admin@plataforma`                                                                                  | Ver las empresas, suspender y reactivar                                                                                                                                                  |
+
 
 Para ver un pedido completo, conviene abrir la distribuidora en un navegador y el kiosco en otro o en una ventana privada.
 
@@ -85,7 +89,7 @@ En PowerShell:
 $env:COMPOSE_PROFILES="observability"; docker compose up --build
 ```
 
-Grafana queda en <http://localhost:3000>. Su imagen es una descarga de cerca de 1 GB, ocupa 3,8 GB en disco (medido) y usa hasta 2 GB de memoria. Es para probar y demostrar, no pide contraseña y solo se ve desde la propia máquina. Hay que usar la variable: con `--profile observability` Grafana arranca, pero la aplicación no le manda nada.
+Grafana queda en [http://localhost:3000](http://localhost:3000). Su imagen es una descarga de cerca de 1 GB, ocupa 3,8 GB en disco (medido) y usa hasta 2 GB de memoria. Es para probar y demostrar, no pide contraseña y solo se ve desde la propia máquina. Hay que usar la variable: con `--profile observability` Grafana arranca, pero la aplicación no le manda nada.
 
 Para buscar un error: **Explore**, elegir **Tempo** y pegar el número. El número es el `traceId` de la respuesta de error, que también aparece en la consola del navegador (F12).
 
@@ -111,37 +115,41 @@ Fuera del MVP: importar remitos desde PDF, conversión entre cajas y unidades, e
 
 ## Decisiones importantes
 
-| Decisión | Problema que resuelve | Lo que se descartó |
-|---|---|---|
-| Monolito modular por función, con un paquete por área del negocio y una [prueba que impide ciclos](backend/src/test/java/com/stockempresas/ArchitectureTest.java) | Encontrar y cambiar una función sin recorrer toda la aplicación | Capas clásicas, que mezclan las funciones; hexagonal, que suma archivos para un solo servicio externo |
-| El stock solo lo cambia el módulo `product`, y cada cambio escribe un movimiento en la misma transacción | Stock que cambia sin que nadie sepa por qué | Cambiarlo desde pedidos o envíos, o usar un trigger |
-| Bloqueo de los productos en un orden fijo al mover stock, y versión (`@Version`) para las ediciones | Dos ventas a la vez, o dos personas guardando sobre lo mismo | Confiar solo en la versión para el stock: cada venta haría fallar una edición abierta |
-| Clave de idempotencia (`Idempotency-Key`), guardada en lo que se crea, en las operaciones que un doble clic repetiría | Doble clic o respuesta perdida que duplica un envío | Una tabla aparte de operaciones procesadas |
-| State: una clase por estado del pedido y del envío | Cancelar un pedido enviado no libera nada; uno aceptado, sí | `if` repetidos en cada método, o un `enum` de transiciones |
-| Specification para los filtros de las listas | Combinar filtros sin una consulta por cada combinación | Una `@Query` que crece con cada filtro |
-| Chain of Responsibility para reconocer el producto al recibir | Sumar un criterio sin tocar los que ya existen | Un método con los pasos adentro |
-| Permisos con Spring Security en cada service, y la empresa sale siempre de la sesión | Que alguien vea o cambie datos de otra empresa | Filtros globales, o confiar en lo que manda la pantalla |
-| Reintento, circuit breaker y tiempo máximo para el mail | Un servidor de mail caído deja todo esperando | Solo un tiempo máximo |
-| El cambio de precio publica un evento que se guarda en la misma transacción | Que cambie el precio y se pierda la novedad | Avisar después de confirmar |
-| `account` define la pregunta «¿tiene ventas abiertas?» y `purchase` la responde (inversión de dependencias) | Saber si una empresa puede dejar de vender sin que los dos módulos se usen entre sí | Que `account` consulte las tablas de pedidos |
-| Actividad arma una sola lista leyendo las cuatro historias, y ningún módulo depende de ella | Ordenar y paginar juntos envíos, pedidos, stock y precios | Pedir cada historia por separado y unirlas en memoria |
-| OpenTelemetry con el módulo oficial de Spring Boot, y Grafana opcional | Encontrar dónde falló o tardó un pedido a partir de su número | Sumar Grafana al arranque normal: es una descarga grande para quien solo quiere probar |
-| Dos usuarios de base: uno corre las migraciones y otro usa la aplicación | Las consultas de la aplicación no pueden modificar la estructura de la base | Un solo usuario dueño de todo |
+
+| Decisión                                                                                                                                                          | Problema que resuelve                                                               | Lo que se descartó                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Monolito modular por función, con un paquete por área del negocio y una [prueba que impide ciclos](backend/src/test/java/com/stockempresas/ArchitectureTest.java) | Encontrar y cambiar una función sin recorrer toda la aplicación                     | Capas clásicas, que mezclan las funciones; hexagonal, que suma archivos para un solo servicio externo |
+| El stock solo lo cambia el módulo `product`, y cada cambio escribe un movimiento en la misma transacción                                                          | Stock que cambia sin que nadie sepa por qué                                         | Cambiarlo desde pedidos o envíos, o usar un trigger                                                   |
+| Bloqueo de los productos en un orden fijo al mover stock, y versión (`@Version`) para las ediciones                                                               | Dos ventas a la vez, o dos personas guardando sobre lo mismo                        | Confiar solo en la versión para el stock: cada venta haría fallar una edición abierta                 |
+| Clave de idempotencia (`Idempotency-Key`), guardada en lo que se crea, en las operaciones que un doble clic repetiría                                             | Doble clic o respuesta perdida que duplica un envío                                 | Una tabla aparte de operaciones procesadas                                                            |
+| State: una clase por estado del pedido y del envío                                                                                                                | Cancelar un pedido enviado no libera nada; uno aceptado, sí                         | `if` repetidos en cada método, o un `enum` de transiciones                                            |
+| Specification para los filtros de las listas                                                                                                                      | Combinar filtros sin una consulta por cada combinación                              | Una `@Query` que crece con cada filtro                                                                |
+| Chain of Responsibility para reconocer el producto al recibir                                                                                                     | Sumar un criterio sin tocar los que ya existen                                      | Un método con los pasos adentro                                                                       |
+| Permisos con Spring Security en cada service, y la empresa sale siempre de la sesión                                                                              | Que alguien vea o cambie datos de otra empresa                                      | Filtros globales, o confiar en lo que manda la pantalla                                               |
+| Reintento, circuit breaker y tiempo máximo para el mail                                                                                                           | Un servidor de mail caído deja todo esperando                                       | Solo un tiempo máximo                                                                                 |
+| El cambio de precio publica un evento que se guarda en la misma transacción                                                                                       | Que cambie el precio y se pierda la novedad                                         | Avisar después de confirmar                                                                           |
+| `account` define la pregunta «¿tiene ventas abiertas?» y `purchase` la responde (inversión de dependencias)                                                       | Saber si una empresa puede dejar de vender sin que los dos módulos se usen entre sí | Que `account` consulte las tablas de pedidos                                                          |
+| Actividad arma una sola lista leyendo las cuatro historias, y ningún módulo depende de ella                                                                       | Ordenar y paginar juntos envíos, pedidos, stock y precios                           | Pedir cada historia por separado y unirlas en memoria                                                 |
+| OpenTelemetry con el módulo oficial de Spring Boot, y Grafana opcional                                                                                            | Encontrar dónde falló o tardó un pedido a partir de su número                       | Sumar Grafana al arranque normal: es una descarga grande para quien solo quiere probar                |
+| Dos usuarios de base: uno corre las migraciones y otro usa la aplicación                                                                                          | Las consultas de la aplicación no pueden modificar la estructura de la base         | Un solo usuario dueño de todo                                                                         |
+
 
 Tecnologías: Java 21, Spring Boot 4.2, PostgreSQL 18, Flyway, Angular 22, nginx, OpenTelemetry y Grafana.
 
 ## Los 8 puntos del núcleo
 
-| Punto | Dónde está | Prueba | Cómo verlo funcionando |
-|---|---|---|---|
-| 1. Una transacción que escribe en varias tablas y no deja nada si falla a mitad | [ShipmentService](backend/src/main/java/com/stockempresas/shipment/ShipmentService.java) | [DispatchShipmentTest](backend/src/test/java/com/stockempresas/shipment/DispatchShipmentTest.java): `leavesNoTraceWhenTheSecondDiscountFails`, `leavesNoTraceWhenTheSecondMovementFails`, `leavesNoTraceWhenTheEventFails` | Despachar un envío: baja el stock y quedan el envío y los movimientos |
-| 2. Concurrencia optimista con 409 | [Product](backend/src/main/java/com/stockempresas/product/Product.java) (`@Version`) | [ProductTest](backend/src/test/java/com/stockempresas/product/ProductTest.java): `refusesAnEditionThatStartedFromAnOldVersion`, `keepsTheFirstOfTwoSimultaneousEditions` | Editar el mismo producto en dos pestañas y guardar en las dos |
-| 3. Listado paginado, filtrado y ordenado en el servidor, sin N+1 | [ProductService](backend/src/main/java/com/stockempresas/product/ProductService.java) y [ProductSpecifications](backend/src/main/java/com/stockempresas/product/ProductSpecifications.java) | [ProductListTest](backend/src/test/java/com/stockempresas/product/ProductListTest.java): `usesTheSameQueriesForOneAndForFiftyProducts`, `filtersTheList`, `sortsByEachAllowedField` | La pantalla Stock: buscar, filtrar y ordenar |
-| 4. Un solo formato de error, con errores por campo | [ApiExceptionHandler](backend/src/main/java/com/stockempresas/shared/ApiExceptionHandler.java) | [ApiExceptionHandlerTest](backend/src/test/java/com/stockempresas/shared/ApiExceptionHandlerTest.java): `reportsEveryWrongFieldWithoutLoggingTheValues` | Con la sesión iniciada en la aplicación, en Swagger: `POST /api/v1/products` con `"name": ""` responde 400 y nombra el campo en `errors` |
-| 5. Autenticación con roles y una acción que un rol no puede hacer (403) | [StockService](backend/src/main/java/com/stockempresas/product/StockService.java), corregir stock: `@PreAuthorize("hasRole('SUPERVISOR')")` | [StockCorrectionTest](backend/src/test/java/com/stockempresas/product/StockCorrectionTest.java): `doesNotLetAnOperatorCorrect` | El operador no puede corregir stock; el supervisor sí |
-| 6. Esquema con migraciones versionadas | [db/migration](backend/src/main/resources/db/migration) (Flyway) | [AccountsMigrationTest](backend/src/test/java/com/stockempresas/AccountsMigrationTest.java): `migrationCreatesAccountTablesOnAnEmptyDatabase` | Se aplican solas al levantar |
-| 7. Pruebas de integración contra el mismo motor | [TestcontainersConfiguration](backend/src/test/java/com/stockempresas/TestcontainersConfiguration.java): `postgres:18-alpine`, la misma imagen que Compose | Las pruebas con base de datos la usan | `./mvnw verify` |
-| 8. Un solo comando, con datos y usuarios de ejemplo | [compose.yaml](compose.yaml) y [db/demo](backend/src/main/resources/db/demo) | [DemoDataTest](backend/src/test/java/com/stockempresas/DemoDataTest.java): `everyUserHasTheDocumentedPassword`. [DemoWorldTest](backend/src/test/java/com/stockempresas/DemoWorldTest.java): `hasTwelveCompaniesFourOfThemSelling` | `docker compose up --build` |
+
+| Punto                                                                           | Dónde está                                                                                                                                                                                  | Prueba                                                                                                                                                                                                                             | Cómo verlo funcionando                                                                                                                   |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Una transacción que escribe en varias tablas y no deja nada si falla a mitad | [ShipmentService](backend/src/main/java/com/stockempresas/shipment/ShipmentService.java)                                                                                                    | [DispatchShipmentTest](backend/src/test/java/com/stockempresas/shipment/DispatchShipmentTest.java): `leavesNoTraceWhenTheSecondDiscountFails`, `leavesNoTraceWhenTheSecondMovementFails`, `leavesNoTraceWhenTheEventFails`         | Despachar un envío: baja el stock y quedan el envío y los movimientos                                                                    |
+| 2. Concurrencia optimista con 409                                               | [Product](backend/src/main/java/com/stockempresas/product/Product.java) (`@Version`)                                                                                                        | [ProductTest](backend/src/test/java/com/stockempresas/product/ProductTest.java): `refusesAnEditionThatStartedFromAnOldVersion`, `keepsTheFirstOfTwoSimultaneousEditions`                                                           | Editar el mismo producto en dos pestañas y guardar en las dos                                                                            |
+| 3. Listado paginado, filtrado y ordenado en el servidor, sin N+1                | [ProductService](backend/src/main/java/com/stockempresas/product/ProductService.java) y [ProductSpecifications](backend/src/main/java/com/stockempresas/product/ProductSpecifications.java) | [ProductListTest](backend/src/test/java/com/stockempresas/product/ProductListTest.java): `usesTheSameQueriesForOneAndForFiftyProducts`, `filtersTheList`, `sortsByEachAllowedField`                                                | La pantalla Stock: buscar, filtrar y ordenar                                                                                             |
+| 4. Un solo formato de error, con errores por campo                              | [ApiExceptionHandler](backend/src/main/java/com/stockempresas/shared/ApiExceptionHandler.java)                                                                                              | [ApiExceptionHandlerTest](backend/src/test/java/com/stockempresas/shared/ApiExceptionHandlerTest.java): `reportsEveryWrongFieldWithoutLoggingTheValues`                                                                            | Con la sesión iniciada en la aplicación, en Swagger: `POST /api/v1/products` con `"name": ""` responde 400 y nombra el campo en `errors` |
+| 5. Autenticación con roles y una acción que un rol no puede hacer (403)         | [StockService](backend/src/main/java/com/stockempresas/product/StockService.java), corregir stock: `@PreAuthorize("hasRole('SUPERVISOR')")`                                                 | [StockCorrectionTest](backend/src/test/java/com/stockempresas/product/StockCorrectionTest.java): `doesNotLetAnOperatorCorrect`                                                                                                     | El operador no puede corregir stock; el supervisor sí                                                                                    |
+| 6. Esquema con migraciones versionadas                                          | [db/migration](backend/src/main/resources/db/migration) (Flyway)                                                                                                                            | [AccountsMigrationTest](backend/src/test/java/com/stockempresas/AccountsMigrationTest.java): `migrationCreatesAccountTablesOnAnEmptyDatabase`                                                                                      | Se aplican solas al levantar                                                                                                             |
+| 7. Pruebas de integración contra el mismo motor                                 | [TestcontainersConfiguration](backend/src/test/java/com/stockempresas/TestcontainersConfiguration.java): `postgres:18-alpine`, la misma imagen que Compose                                  | Las pruebas con base de datos la usan                                                                                                                                                                                              | `./mvnw verify`                                                                                                                          |
+| 8. Un solo comando, con datos y usuarios de ejemplo                             | [compose.yaml](compose.yaml) y [db/demo](backend/src/main/resources/db/demo)                                                                                                                | [DemoDataTest](backend/src/test/java/com/stockempresas/DemoDataTest.java): `everyUserHasTheDocumentedPassword`. [DemoWorldTest](backend/src/test/java/com/stockempresas/DemoWorldTest.java): `hasTwelveCompaniesFourOfThemSelling` | `docker compose up --build`                                                                                                              |
+
 
 ## Cómo correr las pruebas
 
@@ -190,32 +198,36 @@ GitHub Actions corre las dos en cada pull request.
 
 Usé la IA para el código y para el flujo de trabajo. Yo planifiqué, especifiqué, revisé el código y probé las funcionalidades.
 
-| Herramienta | Para qué |
-|---|---|
+
+| Herramienta                                       | Para qué                                                                                                                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Claude Code**, con Claude Opus 5.6 y Sonnet 5.6 | Código: escribir la aplicación, las pruebas y la documentación. Flujo de trabajo: investigar, proponer planes y revisar cada cambio en una sesión distinta de la que lo escribió |
-| **Orca** | Flujo de trabajo: varios agentes en paralelo, cada uno en su rama y en su propia carpeta |
-| **Gentle AI y Engram** | Reglas de trabajo de los agentes y memoria entre sesiones, para que un chat nuevo retome las decisiones ya tomadas |
-| **Jira** | Seguimiento de las tareas. Los agentes actualizan el estado de cada una |
-| **Figma**, con ayuda de la IA | Bocetos de las pantallas |
+| **Orca**                                          | Flujo de trabajo: varios agentes en paralelo, cada uno en su rama y en su propia carpeta                                                                                         |
+| **Gentle AI y Engram**                            | Reglas de trabajo de los agentes y memoria entre sesiones, para que un chat nuevo retome las decisiones ya tomadas                                                               |
+| **Jira**                                          | Seguimiento de las tareas. Los agentes actualizan el estado de cada una                                                                                                          |
+| **Figma**, con ayuda de la IA                     | Bocetos de las pantallas                                                                                                                                                         |
+
 
 ### Primero el plan, después el código
 
-Antes de programar armé, con la IA, los documentos que después usaron todos los agentes:
+Antes de programar armé, con ayuda de la IA, los documentos que después usaron todos los agentes:
 
 1. **Alcance:** un acta con el problema, los roles, las reglas de negocio, lo que entra y lo que no.
-2. **Diseño:** arquitectura, patrones, modelo de datos, estados y contrato de la API. Pedí que me propusieran opciones con su motivo, y elegí yo.
+2. **Diseño:** arquitectura, patrones, modelo de datos, estados y contrato de la API. 
 3. **Tareas:** el plan se dividió en tareas chicas, cada una con sus reglas y las pruebas que la demuestran.
 
 El desarrollo fue por etapas, y cada una empezó con su propio plan:
 
-| Etapa | Contenido |
-|---|---|
-| Base | Base de datos, arranque con un comando, formato de error, ingreso y permisos |
-| A | Productos, stock, catálogo, registro de empresas y empleados |
-| B | Despacho y seguimiento de envíos, red de empresas y novedades |
-| C | Recepción, diferencias y rechazo de envíos. Pedidos completos |
-| D | Tipo de empresa, administración de la plataforma y actividad del equipo |
+
+| Etapa   | Contenido                                                                            |
+| ------- | ------------------------------------------------------------------------------------ |
+| Base    | Base de datos, arranque con un comando, formato de error, ingreso y permisos         |
+| A       | Productos, stock, catálogo, registro de empresas y empleados                         |
+| B       | Despacho y seguimiento de envíos, red de empresas y novedades                        |
+| C       | Recepción, diferencias y rechazo de envíos. Pedidos completos                        |
+| D       | Tipo de empresa, administración de la plataforma y actividad del equipo              |
 | Entrega | Trazas, datos de ejemplo, contraseña olvidada, revisión de permisos, manual y README |
+
 
 ### Cómo organicé los agentes
 
@@ -248,17 +260,9 @@ flowchart TD
 
 **En Jira** hay 8 épicas y 61 tareas del proyecto. Las historias tienen sus reglas de negocio, validaciones y criterios. Casi todos los pull requests llevan la clave de su tarea, por ejemplo `KAN-111`, así que se puede ir de un requerimiento al código que lo resuelve.
 
-### Qué revisé y probé yo
+### Ejemplos de cambios manuales
 
 - **Los planes y el diseño.** Ahí hice los cambios más grandes. Saqué una tabla que guardaba cada operación para no repetirla: la clave viaja en el encabezado del pedido y queda en una columna de lo que se creó. También sumé que un pedido ya aceptado se pueda pausar y modificar.
-- **El código.** Leí los cambios y pregunté lo que no me cerraba, por ejemplo por qué los métodos de una entidad no eran públicos.
+- **El código.** Leí los cambios y marque lo que no me cerraba. Sin hacer cambios muy grandes. Los cambios grandes los derive a un agente para no romper la estructura de lo que el planificador propuso y acepte.
 - **Las funcionalidades.** Las usé en el navegador, con las cuentas de cada rol, y desde Swagger para ver las respuestas de la API.
 - **Las trazas.** Después de probar, seguí lo que había pasado: el pedido, la respuesta, lo que quedó en la base y si hubo errores. Al principio, con los registros del servidor; al final sumé [Grafana](#trazas-y-métricas-opcional).
-
-### Ejemplos de cosas que se corrigieron
-
-**La cadena de responsabilidad.** Para reconocer el producto al recibir un envío, la IA propuso reemplazar la cadena de responsabilidad (Chain of Responsibility) por un solo método, porque quedaban dos pasos y es más fácil de explicar. Mantuve la cadena: quiero poder sumar criterios sin tocar los que ya existen. Se ve en [ProductMatcher](backend/src/main/java/com/stockempresas/product/ProductMatcher.java): cada paso es una clase, y el orden se escribe en un solo lugar.
-
-**El código de barras.** Creé un producto a mano, pedí revisar su traza y vi que el código de barras era opcional. No tenía sentido: es lo que une el mismo producto entre dos empresas. Sin él, al recibir un envío el producto se duplicaba y el stock quedaba partido. Lo hice obligatorio en la pantalla y en el servidor.
-
-**El ingreso.** La revisión de seguridad midió que unos pocos pedidos muy grandes dejaban al servidor sin memoria. Se corrigió antes de integrarlo, con un límite de tamaño.
