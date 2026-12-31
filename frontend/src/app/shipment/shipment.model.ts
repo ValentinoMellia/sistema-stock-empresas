@@ -88,6 +88,13 @@ export const missingOf = ({ sentQuantity, receivedQuantity }: ShipmentLine): num
   sentQuantity - (receivedQuantity ?? sentQuantity);
 
 /**
+ * Who receives does not see how many were sent until they count: with the number in sight,
+ * everybody would confirm it without looking.
+ */
+export const hidesSent = ({ side, status }: Shipment): boolean =>
+  side === 'RECEIVED' && status === 'IN_TRANSIT';
+
+/**
  * The server offers nothing where there is always something to do: the other company is suspended.
  * It does not say it in any other way.
  */
