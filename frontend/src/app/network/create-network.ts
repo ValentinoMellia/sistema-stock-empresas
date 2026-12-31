@@ -17,6 +17,7 @@ import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { focusFirstError } from '../ui/forms';
 import { UNCERTAIN } from '../ui/list-actions';
+import { EmptyState } from '../ui/empty-state';
 
 /** What to say once the form is gone. */
 export interface Created {
@@ -26,36 +27,41 @@ export interface Created {
 
 @Component({
   selector: 'app-create-network',
-  imports: [Banner, Button, Field, FormField, FormRoot],
+  imports: [EmptyState, Banner, Button, Field, FormField, FormRoot],
   template: `
-    <h2>Todavía no tenés una red</h2>
-    <p>
-      Las empresas que invites reciben un aviso cuando cambiás precios o tu catálogo. Nadie ve tu
-      stock.
-    </p>
-    @if (error()) {
-      <app-banner tone="bad" [heading]="error()" />
-    }
-    <form [formRoot]="network">
-      <app-field
-        label="Nombre"
-        help="Lo ven las empresas que invites."
-        [formField]="network.name"
-      />
-      <button appButton type="submit" [working]="network().submitting()">Crear mi red</button>
-    </form>
+    <app-empty-state
+      icon="company"
+      heading="Todavía no tenés una red"
+      explanation="Las empresas que invites reciben un aviso cuando cambiás precios o tu catálogo. Nadie ve tu stock."
+    >
+      @if (error()) {
+        <app-banner tone="bad" [heading]="error()" />
+      }
+      <form [formRoot]="network">
+        <app-field
+          label="Nombre"
+          help="Lo ven las empresas que invites."
+          [formField]="network.name"
+        />
+        <button appButton type="submit" [working]="network().submitting()">Crear mi red</button>
+      </form>
+    </app-empty-state>
   `,
   styles: `
-    :host,
+    :host {
+      display: contents;
+    }
     form {
       display: grid;
-      justify-items: start;
+      justify-items: center;
       gap: 14px;
-      max-width: 520px;
+      width: 100%;
+      max-width: 360px;
     }
-    form,
     app-field {
       width: 100%;
+      color: var(--ink);
+      text-align: left;
     }
   `,
 })

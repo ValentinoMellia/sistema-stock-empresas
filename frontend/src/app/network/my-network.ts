@@ -20,6 +20,7 @@ import { TakeFocus } from '../ui/take-focus';
 import { CreateNetwork, Created } from './create-network';
 import { InviteCompany } from './invite-company';
 import { MEMBER_STATUSES, NetworkMember } from './network.model';
+import { EmptyState } from '../ui/empty-state';
 
 const MEMBERS = '/api/v1/network/members';
 
@@ -27,6 +28,7 @@ const MEMBERS = '/api/v1/network/members';
 @Component({
   selector: 'app-my-network',
   imports: [
+    EmptyState,
     ...[
       ActionDialog,
       Banner,

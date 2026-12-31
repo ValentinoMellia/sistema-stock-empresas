@@ -1,3 +1,4 @@
+import { emptyStates } from '../../testing/screen';
 import { provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
@@ -330,5 +331,24 @@ describe('StockList', () => {
 
     expect(element().querySelector('tbody')?.textContent).toContain('$\u00a0800');
     expect(element().querySelector('tbody')?.textContent).toContain('Publicado');
+  });
+});
+
+describe('A stock list with nothing', () => {
+  it.each([
+    [
+      '/stock',
+      'Todavía no tenés productos',
+      'Agregá el primero, o se cargan solos cuando recibas un envío.',
+      '',
+    ],
+    ['/stock?q=xyz', 'No encontramos nada con esos filtros', '', 'Limpiar filtros'],
+  ])('shows the empty state in %s', async (address, heading, explanation, action) => {
+    const { asked, element, stable } = await openList(address);
+
+    (await asked()).flush(page([]));
+    await stable();
+
+    expect(emptyStates(element())).toEqual([[heading, explanation, action]]);
   });
 });

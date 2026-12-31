@@ -5,6 +5,7 @@ import { Session } from '../core/session';
 import { ActionBar } from '../ui/action-bar';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
+import { EmptyState } from '../ui/empty-state';
 import { ListPage } from '../ui/list-page';
 import { PageError, PageState } from '../ui/page-state';
 import { BUYING, Pending, SELLING, Task, detailOf, nameOf } from './tasks';
@@ -12,7 +13,7 @@ import { BUYING, Pending, SELLING, Task, detailOf, nameOf } from './tasks';
 /** What waits for this company, before anything else. */
 @Component({
   selector: 'app-home',
-  imports: [ActionBar, Button, DataTable, PageError, PageState, RouterLink],
+  imports: [ActionBar, Button, DataTable, EmptyState, PageError, PageState, RouterLink],
   templateUrl: './home.html',
   styles: `
     h2 {
@@ -66,10 +67,14 @@ export class Home {
       },
     ].filter(({ lists }) => lists.length),
   );
-  protected readonly heading = computed(() => {
-    const count = this.found()
+  /** How many things this company has to do. */
+  protected readonly pending = computed(() =>
+    this.found()
       .filter(({ task }) => !task.others)
-      .reduce((sum, { total }) => sum + total, 0);
+      .reduce((sum, { total }) => sum + total, 0),
+  );
+  protected readonly heading = computed(() => {
+    const count = this.pending();
     if (!count) {
       return 'No tenés nada pendiente';
     }

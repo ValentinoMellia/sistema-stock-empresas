@@ -11,10 +11,6 @@
   color: inherit;
 }
 
-.clear {
-  align-self: start;
-}
-
 @media (max-width: 767px) {
   .filters {
     grid-template-columns: 1fr;

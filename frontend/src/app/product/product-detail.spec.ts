@@ -1,3 +1,4 @@
+import { emptyStates } from '../../testing/screen';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -781,5 +782,25 @@ describe('A product that could not be read', () => {
     await stable();
 
     expect(element().querySelectorAll('tbody tr').length).toBe(2);
+  });
+});
+
+describe('A product without history', () => {
+  it('shows an empty state in each list, without another heading', async () => {
+    const { server, element, stable } = await openProduct();
+    TestBed.inject(Router).navigateByUrl('/stock/7?movementsPage=2&pricesPage=2');
+    for (const list of ['movements', 'price-changes']) {
+      const request = await vi.waitFor(() =>
+        server.expectOne((r) => r.url === `/api/v1/products/7/${list}`),
+      );
+      request.flush(page([]));
+    }
+    await stable();
+
+    expect(emptyStates(element())).toEqual([
+      ['Todavía no hay movimientos.', 'Acá vas a ver cada cambio de stock de este producto.', ''],
+      ['Todavía no tuvo precio.', 'Acá vas a ver cada cambio de su precio de venta.', ''],
+    ]);
+    expect(element().querySelectorAll('section h2').length).toBe(2);
   });
 });

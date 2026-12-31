@@ -72,14 +72,18 @@
       </tbody>
     </table>
     <app-pager [page]="list.page" />
-  } @else if (list.filtered) {
-    <h2>{{ nothing() }}</h2>
-    <a appButton="secondary" class="clear" routerLink="/stock" (click)="search.reset('')"
-      >Limpiar filtros</a
-    >
   } @else {
-    <h2>{{ nothing() }}</h2>
-    <p>Agregá el primero, o se cargan solos cuando recibas un envío.</p>
+    <app-empty-state
+      icon="stock"
+      [heading]="nothing()"
+      [explanation]="
+        list.filtered ? '' : 'Agregá el primero, o se cargan solos cuando recibas un envío.'
+      "
+    >
+      @if (list.filtered) {
+        <a appButton="secondary" routerLink="/stock" (click)="search.reset('')">Limpiar filtros</a>
+      }
+    </app-empty-state>
   }
 } @else {
   <app-page-state kind="loading" />

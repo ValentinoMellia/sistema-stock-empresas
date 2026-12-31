@@ -95,3 +95,11 @@ export const pageOf = (content: object[]) => ({
 
 export const CREATED = { status: 201, statusText: 'Created' };
 export const CONFLICT = { status: 409, statusText: 'Conflict' };
+
+/** What each empty state says, and what it offers to do. */
+export const emptyStates = (element: Element) =>
+  [...element.querySelectorAll('app-empty-state')].map((state) =>
+    ['.heading', 'p:not(.heading)', 'a, button'].map(
+      (part) => state.querySelector(part)?.textContent?.trim() ?? '',
+    ),
+  );

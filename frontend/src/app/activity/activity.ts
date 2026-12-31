@@ -16,6 +16,7 @@ import { PageError, PageState } from '../ui/page-state';
 import { Option, Select } from '../ui/select';
 import { Done, TYPES, TYPE_NAMES, TYPE_OPTIONS, whatOf, whoOf } from './activity.model';
 import { dayOf, daysProblem, endOf, isDay, startOf } from './days';
+import { EmptyState } from '../ui/empty-state';
 
 const URL = '/api/v1/activity';
 const dayOrNothing = (value: string | undefined) => (isDay(value ?? '') ? value! : '');
@@ -24,6 +25,7 @@ const dayOrNothing = (value: string | undefined) => (isDay(value ?? '') ? value!
 @Component({
   selector: 'app-activity',
   imports: [
+    EmptyState,
     Banner,
     Button,
     Chip,

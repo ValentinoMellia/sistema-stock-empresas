@@ -63,12 +63,15 @@
     </table>
     <app-pager [page]="list.page" />
   } @else {
-    <h2>{{ nothing() }}</h2>
-    @if (list.filtered) {
-      <a appButton="secondary" class="clear" routerLink="." (click)="search.reset('')"
-        >Limpiar filtros</a
-      >
-    }
+    <app-empty-state
+      icon="companies"
+      [heading]="nothing()"
+      [explanation]="list.filtered ? '' : 'Cuando una se registre, va a aparecer acá.'"
+    >
+      @if (list.filtered) {
+        <a appButton="secondary" routerLink="." (click)="search.reset('')">Limpiar filtros</a>
+      }
+    </app-empty-state>
   }
 } @else {
   <app-page-state kind="loading" />

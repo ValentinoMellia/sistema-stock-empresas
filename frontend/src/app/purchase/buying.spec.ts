@@ -1,6 +1,7 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { OTHER_SUSPENDED_MESSAGE } from '../core/error-messages';
+import { emptyStates } from '../../testing/screen';
 import { CONFLICT, CREATED, openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { COMPANY_ROUTES, PURCHASE_ROUTES } from './purchase.routes';
 
@@ -960,5 +961,64 @@ describe('A purchase, for who buys', () => {
     expect(text()).toContain('En camino');
     expect(has('Ver envío')).toBe(true);
     expect(has('Cancelar pedido')).toBe(false);
+  });
+});
+
+describe('A screen to buy with nothing', () => {
+  const NO_MATCH = 'No encontramos nada con esos filtros';
+  const MADE = 'Acá vas a ver los que hagas.';
+
+  it.each([
+    ['/purchases', true, 'Todavía no hay pedidos', 'Acá vas a ver los que te hagan.', ''],
+    ['/purchases?side=bought', true, 'Todavía no hay pedidos', MADE, ''],
+    ['/purchases', false, 'Todavía no hay pedidos', MADE, ''],
+    ['/purchases?q=x', true, NO_MATCH, '', 'Limpiar filtros'],
+  ])(
+    'shows the empty state of the purchases in %s, selling: %s',
+    async (address, sells, heading, explanation, action) => {
+      const { asked, element, stable } = await openScreen(ROUTES, address, { sells });
+      (await asked('/api/v1/purchases')).flush(pageOf([]));
+      await stable();
+
+      expect(emptyStates(element())).toEqual([[heading, explanation, action]]);
+    },
+  );
+
+  it.each([
+    [
+      '/companies',
+      'Todavía no hay empresas que vendan',
+      'Cuando una empresa venda en el sistema, vas a poder pedirle desde acá.',
+      '',
+    ],
+    [
+      '/companies?q=x',
+      'No encontramos ninguna empresa que venda con ese nombre',
+      '',
+      'Limpiar búsqueda',
+    ],
+  ])('shows the empty state in %s', async (address, heading, explanation, action) => {
+    const { asked, element, stable } = await openScreen(ROUTES, address, KIOSK);
+    (await asked('/api/v1/companies')).flush(pageOf([]));
+    await stable();
+
+    expect(emptyStates(element())).toEqual([[heading, explanation, action]]);
+  });
+
+  it.each([
+    [
+      '/companies/1',
+      'Esta empresa todavía no publicó productos',
+      'Cuando publique alguno, vas a poder pedirlo desde acá.',
+      '',
+    ],
+    ['/companies/1?q=x', 'No encontramos nada con esa búsqueda', '', 'Limpiar búsqueda'],
+  ])('shows the empty state in %s', async (address, heading, explanation, action) => {
+    const { asked, element, stable } = await openScreen(ROUTES, address, KIOSK);
+    (await asked('/api/v1/companies/1')).flush(NORTH);
+    (await asked('/api/v1/companies/1/catalog')).flush(pageOf([]));
+    await stable();
+
+    expect(emptyStates(element())).toEqual([[heading, explanation, action]]);
   });
 });

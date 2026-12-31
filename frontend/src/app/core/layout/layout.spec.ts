@@ -6,7 +6,7 @@ import { Layout, Place } from './layout';
 @Component({ template: '' })
 class Empty {}
 
-const HOME: Place = { label: 'Inicio', icon: 'home', path: '/' };
+const HOME: Place = { label: 'Tareas', icon: 'tasks', path: '/' };
 const STOCK: Place = { label: 'Stock', icon: 'stock', path: '/stock' };
 const SHIPMENTS: Place = { label: 'Envíos', icon: 'shipments', path: '/shipments' };
 
@@ -44,7 +44,7 @@ describe('Layout', () => {
   });
 
   it('marks "Más" while the person is in a place that is there', async () => {
-    const names = ['home', 'stock', 'orders', 'shipments', 'companies'] as const;
+    const names = ['tasks', 'stock', 'orders', 'shipments', 'companies'] as const;
     const five = names.map((icon) => ({ label: icon, icon, path: `/${icon}` }));
     const { fixture, links } = await createLayout(five);
     expect(links().length).toBe(6);

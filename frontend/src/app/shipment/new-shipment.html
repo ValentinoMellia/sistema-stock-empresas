@@ -95,9 +95,15 @@
       </table>
       <app-pager [page]="list.page" />
     } @else {
-      <h2>
-        {{ list.filtered ? 'No encontramos nada con esa búsqueda' : 'No tenés stock para mandar' }}
-      </h2>
+      <app-empty-state
+        icon="shipments"
+        [heading]="
+          list.filtered ? 'No encontramos nada con esa búsqueda' : 'No tenés stock para mandar'
+        "
+        [explanation]="
+          list.filtered ? '' : 'Cargá stock o recibí un envío, y vas a poder mandarlo desde acá.'
+        "
+      />
     }
   } @else {
     <app-page-state kind="loading" />

@@ -85,11 +85,15 @@
     </table>
     <app-pager [page]="list.page" />
   } @else if (list.page.totalElements) {
-    <h2>No queda nada en esta página</h2>
-    <p><a routerLink=".">Ver la primera página</a></p>
+    <app-empty-state icon="news" heading="No queda nada en esta página">
+      <a routerLink=".">Ver la primera página</a>
+    </app-empty-state>
   } @else {
-    <h2>Todavía no hay novedades</h2>
-    <p>Cuando estés en la red de un proveedor, sus cambios de precio y de catálogo aparecen acá.</p>
+    <app-empty-state
+      icon="news"
+      heading="Todavía no hay novedades"
+      explanation="Cuando estés en la red de un proveedor, sus cambios de precio y de catálogo aparecen acá."
+    />
   }
 } @else {
   <app-page-state kind="loading" />

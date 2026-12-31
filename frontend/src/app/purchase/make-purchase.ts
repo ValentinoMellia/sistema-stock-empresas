@@ -33,6 +33,7 @@ import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
 import { CatalogProduct, Purchase } from './purchase.model';
+import { EmptyState } from '../ui/empty-state';
 
 /** What comes with a refusal, to say which products it is about. */
 interface Refused {
@@ -62,6 +63,7 @@ const ASKS_TO_RELOAD = ['INVALID_CSRF', 'KEY_REUSED'];
 @Component({
   selector: 'app-make-purchase',
   imports: [
+    EmptyState,
     ActionBar,
     Back,
     Banner,

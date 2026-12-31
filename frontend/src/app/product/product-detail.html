@@ -99,7 +99,12 @@
           </table>
           <app-pager [page]="list.page" param="movementsPage" />
         } @else {
-          <p>Todavía no hay movimientos.</p>
+          <app-empty-state
+            inSection
+            icon="stock"
+            heading="Todavía no hay movimientos."
+            explanation="Acá vas a ver cada cambio de stock de este producto."
+          />
         }
       } @else {
         <app-page-state kind="loading" />
@@ -136,7 +141,12 @@
           </table>
           <app-pager [page]="list.page" param="pricesPage" />
         } @else {
-          <p>Todavía no tuvo precio.</p>
+          <app-empty-state
+            inSection
+            icon="stock"
+            heading="Todavía no tuvo precio."
+            explanation="Acá vas a ver cada cambio de su precio de venta."
+          />
         }
       } @else {
         <app-page-state kind="loading" />

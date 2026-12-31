@@ -37,6 +37,10 @@ async function openHome(sells: boolean, lists: Record<string, object> = {}) {
   return { ...screen, asked, answerAll };
 }
 
+const EMPTY = 'Acá van a aparecer tus tareas pendientes';
+const FOR_SELLERS = 'Por ejemplo, un pedido para responder o un envío para contar.';
+const FOR_OTHERS = 'Por ejemplo, un envío para contar o un cambio para confirmar.';
+
 const BUYING = [
   'shipments RECEIVED IN_TRANSIT',
   'purchases BOUGHT ADJUSTED',
@@ -58,6 +62,7 @@ describe('Home', () => {
 
     expect([...asked].sort()).toEqual([...BUYING, DIFFERENCES].sort());
     expect(element().querySelector('h1')?.textContent).toBe('Tenés 3 cosas para hacer');
+    expect(text()).not.toContain(EMPTY);
     const links = [...element().querySelectorAll('td a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual([
       ...['/shipments/57/count', '/purchases/127', '/purchases/126', '/purchases/128'],
@@ -91,11 +96,27 @@ describe('Home', () => {
     expect(text()).toContain('Revisar una diferencia');
   });
 
+  it('is called "Tareas" while it loads', async () => {
+    const { element } = await openScreen(ROUTES, '/home', { sells: false });
+
+    expect(element().querySelector('h1')?.textContent).toBe('Tareas');
+    expect(element().textContent).not.toContain(EMPTY);
+  });
+
+  it('is called "Tareas" when a list failed', async () => {
+    const { element, text } = await openHome(false, { [BUYING[1]]: { fails: 500 } });
+
+    expect(element().querySelector('h1')?.textContent).toBe('Tareas');
+    expect(text()).not.toContain(EMPTY);
+  });
+
   it('does not count what another company has to do', async () => {
     const { element, text } = await openHome(false, { [BUYING[3]]: pageOf([purchase(128)]) });
 
     expect(element().querySelector('h1')?.textContent).toBe('No tenés nada pendiente');
     expect(text()).toContain('Esperando a otra empresa');
+    expect(text().indexOf(EMPTY)).toBeGreaterThan(-1);
+    expect(text().indexOf(EMPTY)).toBeLessThan(text().indexOf('Esperando a otra empresa'));
   });
 
   it('says that there is nothing to do', async () => {
@@ -105,6 +126,11 @@ describe('Home', () => {
     expect(text()).not.toContain('Esperando a otra empresa');
     expect(has('Hacer un pedido')).toBe(true);
     expect(has('Envío sin pedido')).toBe(false);
+    expect(text()).toContain(EMPTY);
+    expect(text()).toContain(FOR_OTHERS);
+    expect(text()).not.toContain(FOR_SELLERS);
+    const icon = element().querySelector('app-icon');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('counts all of them, and takes to the ones that do not fit', async () => {
@@ -140,9 +166,12 @@ describe('Home', () => {
   });
 
   it('says to who sells that there is nothing to do', async () => {
-    const { element } = await openHome(true);
+    const { element, text } = await openHome(true);
 
     expect(element().querySelector('h1')?.textContent).toBe('No tenés nada pendiente');
+    expect(text()).toContain(EMPTY);
+    expect(text()).toContain(FOR_SELLERS);
+    expect(text()).not.toContain(FOR_OTHERS);
   });
 
   it.each([500, 429, 404, 403, 0])(
