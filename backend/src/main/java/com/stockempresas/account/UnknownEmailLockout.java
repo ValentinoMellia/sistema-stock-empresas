@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
  * <li>Starting the server again forgets these emails, and not the failures of the accounts.
  * <li>So does a month without failures, or that many other emails.
  * <li>An account starts again when its owner signs in or changes a forgotten password.
+ * <li>If the email registers while it waits, its account starts without failures.
  * <li>The failure of an account is saved in the database, which takes a little longer.
  * </ul>
  */
