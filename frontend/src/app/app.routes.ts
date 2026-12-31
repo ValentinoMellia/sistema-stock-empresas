@@ -83,7 +83,7 @@ export const routes: Routes = [
     children: [
       {
         path: 'home',
-        title: 'Inicio · Pedidos y stock',
+        title: 'Tareas · Pedidos y stock',
         component: Home,
         canActivate: [companyHome],
       },

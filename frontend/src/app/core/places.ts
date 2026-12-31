@@ -7,7 +7,7 @@ import { Role } from './session';
  * "Más". Each one is added by the task that builds its screen.
  */
 const PLACES: (Place & { roles: Role[] })[] = [
-  { label: 'Inicio', icon: 'home', path: '/home', roles: COMPANY_ROLES },
+  { label: 'Tareas', icon: 'tasks', path: '/home', roles: COMPANY_ROLES },
   { label: 'Stock', icon: 'stock', path: '/stock', roles: COMPANY_ROLES },
   { label: 'Pedidos', icon: 'orders', path: '/purchases', roles: COMPANY_ROLES },
   { label: 'Envíos', icon: 'shipments', path: '/shipments', roles: COMPANY_ROLES },

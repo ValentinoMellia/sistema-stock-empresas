@@ -105,15 +105,15 @@ describe('the frame of a signed in person', () => {
   });
 
   it.each([
-    ['OPERATOR', ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Más']],
+    ['OPERATOR', ['Tareas', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Más']],
     [
       'SUPERVISOR',
-      ['Inicio', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Actividad', 'Más'],
+      ['Tareas', 'Stock', 'Pedidos', 'Envíos', 'Empresas', 'Novedades', 'Actividad', 'Más'],
     ],
     [
       'ADMIN',
       [
-        'Inicio',
+        'Tareas',
         'Stock',
         'Pedidos',
         'Envíos',

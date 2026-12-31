@@ -91,6 +91,18 @@ describe('Home', () => {
     expect(text()).toContain('Revisar una diferencia');
   });
 
+  it('is called "Tareas" while it loads', async () => {
+    const { element } = await openScreen(ROUTES, '/home', { sells: false });
+
+    expect(element().querySelector('h1')?.textContent).toBe('Tareas');
+  });
+
+  it('is called "Tareas" when a list failed', async () => {
+    const { element } = await openHome(false, { [BUYING[1]]: { fails: 500 } });
+
+    expect(element().querySelector('h1')?.textContent).toBe('Tareas');
+  });
+
   it('does not count what another company has to do', async () => {
     const { element, text } = await openHome(false, { [BUYING[3]]: pageOf([purchase(128)]) });
 

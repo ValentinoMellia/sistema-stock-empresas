@@ -1,8 +1,8 @@
 @if (failure(); as error) {
-  <h1>Inicio</h1>
+  <h1>Tareas</h1>
   <app-page-error [error]="error" (retry)="retry()" />
 } @else if (!ready()) {
-  <h1>Inicio</h1>
+  <h1>Tareas</h1>
   <app-page-state kind="loading" />
 } @else {
   <h1>{{ heading() }}</h1>

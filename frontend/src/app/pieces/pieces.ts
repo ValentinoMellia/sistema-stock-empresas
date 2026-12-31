@@ -16,7 +16,7 @@ import { PageError, PageState } from '../ui/page-state';
 })
 export class Pieces {
   protected readonly places: Place[] = [
-    { label: 'Piezas', icon: 'home', path: '/pieces' },
+    { label: 'Piezas', icon: 'tasks', path: '/pieces' },
     { label: 'Stock', icon: 'stock', path: '/stock' },
     { label: 'Pedidos', icon: 'orders', path: '/purchases' },
     { label: 'Envíos', icon: 'shipments', path: '/shipments' },

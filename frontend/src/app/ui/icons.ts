@@ -1,6 +1,6 @@
 /** Simple strokes on a 24 x 24 board. */
 export const ICONS = {
-  home: 'M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6',
+  tasks: 'M3 6l2 2 4-4M13 6h8M3 12l2 2 4-4M13 12h8M3 18l2 2 4-4M13 18h8',
   stock: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
   orders: 'M8 4H5v17h14V4h-3M9 2.5h6v3.5H9zM8.5 11h7M8.5 15h7',
   shipments:
