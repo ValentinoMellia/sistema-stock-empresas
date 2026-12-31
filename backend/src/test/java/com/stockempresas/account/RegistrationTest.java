@@ -411,7 +411,7 @@ class RegistrationTest extends AbstractRegistrationTest {
 	void signingInToAnAccountReplacedMeanwhileAnswersLikeAnUnknownEmail(String password) {
 		register(CUIT, PEDRO, PASSWORD);
 		var visitor = new Browser(port);
-		var unknown = new HashMap<>(visitor.signIn("nobody@prueba.example", password).body());
+		var unknown = new HashMap<>(visitor.signIn("replaced@prueba.example", password).body());
 		aMinutePasses();
 		List<Integer> replacements = new ArrayList<>();
 		whenMatching(() -> replacements.add(register(CUIT, PEDRO, "second-password").status()));

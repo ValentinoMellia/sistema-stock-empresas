@@ -155,7 +155,7 @@ class LockoutTest extends AbstractAccountTest {
 
 		browser.signIn(EMAIL, PASSWORD);
 		browser.signIn(EMAIL, "wrong");
-		browser.signIn("nobody@prueba.example", PASSWORD);
+		browser.signIn("connection@prueba.example", PASSWORD);
 
 		assertThat(seen).containsExactly("false 0", "false 0", "false 0");
 	}

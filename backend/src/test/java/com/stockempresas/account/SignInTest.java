@@ -18,6 +18,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 
 import com.stockempresas.Browser;
 
+// The application remembers the unknown emails that failed: each test has its own.
 class SignInTest extends AbstractAccountTest {
 
 	private static final String SESSION = "/api/v1/session";
@@ -60,7 +61,7 @@ class SignInTest extends AbstractAccountTest {
 
 	@Test
 	void answersTheSameToAnUnknownEmailAWrongPasswordAndADeactivatedUser() {
-		var unknown = rejected("nobody@prueba.example", PASSWORD);
+		var unknown = rejected("unknown@prueba.example", PASSWORD);
 		var wrong = rejected(EMAIL, "wrong");
 		jdbc.update("UPDATE app_user SET active = false WHERE id = ?", userId);
 		var deactivated = rejected(EMAIL, PASSWORD);
@@ -75,7 +76,7 @@ class SignInTest extends AbstractAccountTest {
 	// Without this comparison, a quick answer would tell that the email has no account.
 	@Test
 	void comparesAHashEvenWhenTheEmailIsUnknown() {
-		browser.signIn("nobody@prueba.example", PASSWORD);
+		browser.signIn("compared@prueba.example", PASSWORD);
 
 		verify(passwords).matches(eq(PASSWORD), startsWith("{bcrypt}$2a$10$"));
 	}
@@ -189,7 +190,7 @@ class SignInTest extends AbstractAccountTest {
 	@Test
 	void logsWhoSignedInWithoutPersonalData(CapturedOutput output) {
 		browser.signIn(EMAIL, "wrong-password-1");
-		browser.signIn("nobody@prueba.example", PASSWORD);
+		browser.signIn("logged@prueba.example", PASSWORD);
 		jdbc.update("UPDATE app_user SET email_confirmed_at = NULL WHERE id = ?", userId);
 		browser.signIn(EMAIL, PASSWORD);
 		jdbc.update("UPDATE app_user SET email_confirmed_at = now() WHERE id = ?", userId);
@@ -202,7 +203,7 @@ class SignInTest extends AbstractAccountTest {
 			.contains("Password refused. userId=" + userId, "Sign in. userId=" + userId,
 					"Sign in refused: email not confirmed. userId=" + userId,
 					"Sign in refused: company suspended. userId=" + userId)
-			.doesNotContain("Falta de pago", EMAIL, "nobody@prueba.example", PASSWORD, "wrong-password-1", HASH,
+			.doesNotContain("Falta de pago", EMAIL, "logged@prueba.example", PASSWORD, "wrong-password-1", HASH,
 					browser.cookie("JSESSIONID"), browser.cookie("XSRF-TOKEN"));
 	}
 
