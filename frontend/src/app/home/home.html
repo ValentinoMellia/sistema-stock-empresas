@@ -6,6 +6,19 @@
   <app-page-state kind="loading" />
 } @else {
   <h1>{{ heading() }}</h1>
+  @if (!pending()) {
+    <div class="empty">
+      <app-icon name="tasks" [size]="44" />
+      <p class="what">Acá van a aparecer tus tareas pendientes</p>
+      <p>
+        {{
+          sells
+            ? 'Por ejemplo, un pedido para responder o un envío para contar.'
+            : 'Por ejemplo, un envío para contar o un cambio para confirmar.'
+        }}
+      </p>
+    </div>
+  }
   @for (group of groups(); track group.heading) {
     @if (group.heading) {
       <h2>{{ group.heading }}</h2>

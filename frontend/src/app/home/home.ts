@@ -5,6 +5,7 @@ import { Session } from '../core/session';
 import { ActionBar } from '../ui/action-bar';
 import { Button } from '../ui/button';
 import { DataTable } from '../ui/data-table';
+import { Icon } from '../ui/icon';
 import { ListPage } from '../ui/list-page';
 import { PageError, PageState } from '../ui/page-state';
 import { BUYING, Pending, SELLING, Task, detailOf, nameOf } from './tasks';
@@ -12,7 +13,7 @@ import { BUYING, Pending, SELLING, Task, detailOf, nameOf } from './tasks';
 /** What waits for this company, before anything else. */
 @Component({
   selector: 'app-home',
-  imports: [ActionBar, Button, DataTable, PageError, PageState, RouterLink],
+  imports: [ActionBar, Button, DataTable, Icon, PageError, PageState, RouterLink],
   templateUrl: './home.html',
   styles: `
     h2 {
@@ -22,6 +23,25 @@ import { BUYING, Pending, SELLING, Task, detailOf, nameOf } from './tasks';
       display: inline-flex;
       align-items: center;
       min-height: var(--touch);
+    }
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 32px 0;
+      color: var(--muted);
+      text-align: center;
+    }
+    /* With nothing below, it takes the middle of the free space. */
+    .empty:has(+ app-action-bar) {
+      flex: 1;
+    }
+    .what {
+      color: var(--ink);
+      font-size: 1.125rem;
+      font-weight: 700;
     }
   `,
 })
@@ -66,10 +86,14 @@ export class Home {
       },
     ].filter(({ lists }) => lists.length),
   );
-  protected readonly heading = computed(() => {
-    const count = this.found()
+  /** How many things this company has to do. */
+  protected readonly pending = computed(() =>
+    this.found()
       .filter(({ task }) => !task.others)
-      .reduce((sum, { total }) => sum + total, 0);
+      .reduce((sum, { total }) => sum + total, 0),
+  );
+  protected readonly heading = computed(() => {
+    const count = this.pending();
     if (!count) {
       return 'No tenés nada pendiente';
     }
