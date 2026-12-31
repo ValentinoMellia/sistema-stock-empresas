@@ -1,3 +1,4 @@
+import { emptyStates } from '../../testing/screen';
 import { CONFLICT, CREATED, openScreen, pageOf } from '../../testing/screen';
 import { SHIPMENT_ROUTES } from './shipment.routes';
 
@@ -308,5 +309,22 @@ describe('A shipment whose answer was lost', () => {
     screen.press('Volver');
 
     await vi.waitFor(() => expect(screen.text()).toContain(UNKNOWN));
+  });
+});
+
+describe('A shipment without a purchase with nothing to send', () => {
+  it.each([
+    [
+      '/shipments/new',
+      'No tenés stock para mandar',
+      'Cargá stock o recibí un envío, y vas a poder mandarlo desde acá.',
+    ],
+    ['/shipments/new?q=x', 'No encontramos nada con esa búsqueda', ''],
+  ])('shows the empty state in %s', async (address, heading, explanation) => {
+    const { asked, element, stable } = await openScreen(ROUTES, address);
+    (await asked('/api/v1/products')).flush(pageOf([]));
+    await stable();
+
+    expect(emptyStates(element())).toEqual([[heading, explanation, '']]);
   });
 });

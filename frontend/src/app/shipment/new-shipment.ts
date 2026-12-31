@@ -28,6 +28,7 @@ import { ProblemBanner } from '../ui/problem-banner';
 import { SearchBox } from '../ui/search-box';
 import { TakeFocus } from '../ui/take-focus';
 import { Shipment } from './shipment.model';
+import { EmptyState } from '../ui/empty-state';
 
 /** The most different products, one line each, that the server takes in one shipment. */
 const MAX_PRODUCTS = 100;
@@ -43,6 +44,7 @@ const names = new Intl.ListFormat('es');
 @Component({
   selector: 'app-new-shipment',
   imports: [
+    EmptyState,
     ActionBar,
     ActionDialog,
     Back,

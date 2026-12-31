@@ -8,6 +8,7 @@ import { ListPage, nothingIn, searchText, shownPage } from '../ui/list-page';
 import { Pager, pageNumber } from '../ui/pager';
 import { PageError, PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
+import { EmptyState } from '../ui/empty-state';
 
 /** A CUIT can be written with its dashes, but it is searched by its 11 numbers. */
 const searched = (q: string) => {
@@ -18,7 +19,7 @@ const searched = (q: string) => {
 /** Who can be bought from: any company that sells. */
 @Component({
   selector: 'app-company-list',
-  imports: [Button, DataTable, PageError, PageState, Pager, RouterLink, SearchBox],
+  imports: [EmptyState, Button, DataTable, PageError, PageState, Pager, RouterLink, SearchBox],
   template: `
     <div>
       <h1>¿A quién le comprás?</h1>
@@ -57,12 +58,19 @@ const searched = (q: string) => {
           </tbody>
         </table>
       } @else if (nothing()) {
-        <h2>{{ nothing() }}</h2>
-        @if (list.filtered) {
-          <a appButton="secondary" class="clear" routerLink="." (click)="search.reset('')"
-            >Limpiar búsqueda</a
-          >
-        }
+        <app-empty-state
+          icon="companies"
+          [heading]="nothing()"
+          [explanation]="
+            list.filtered
+              ? ''
+              : 'Cuando una empresa venda en el sistema, vas a poder pedirle desde acá.'
+          "
+        >
+          @if (list.filtered) {
+            <a appButton="secondary" routerLink="." (click)="search.reset('')">Limpiar búsqueda</a>
+          }
+        </app-empty-state>
       }
       <!-- Only one, also for a page after the last one, so that it keeps the focus. -->
       @if (!nothing()) {

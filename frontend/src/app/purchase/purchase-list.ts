@@ -14,6 +14,7 @@ import { SearchBox } from '../ui/search-box';
 import { Option, Select } from '../ui/select';
 import { Tabs, sideTabs } from '../ui/tabs';
 import { PurchaseSummary, stateOf, statusOptions } from './purchase.model';
+import { EmptyState } from '../ui/empty-state';
 
 const SIDES: Option[] = [
   { value: 'sold', label: 'Los que me hicieron' },
@@ -23,6 +24,7 @@ const SIDES: Option[] = [
 @Component({
   selector: 'app-purchase-list',
   imports: [
+    EmptyState,
     ActionBar,
     Button,
     Chip,
@@ -70,6 +72,9 @@ export class PurchaseList {
   protected readonly list = shownPage(
     this.purchases,
     () => !!this.q() || !!this.status() || this.page() > 1,
+  );
+  protected readonly explanation = computed(() =>
+    this.seenFrom() === 'SOLD' ? 'Acá vas a ver los que te hagan.' : 'Acá vas a ver los que hagas.',
   );
   protected readonly nothing = computed(() =>
     nothingIn(this.purchases, this.list(), 'Todavía no hay pedidos'),

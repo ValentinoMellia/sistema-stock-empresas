@@ -52,17 +52,21 @@
     </table>
     <app-pager [page]="list.page" />
   } @else {
-    <h2>{{ nothing() }}</h2>
-    @if (list.filtered) {
-      <a
-        appButton="secondary"
-        class="clear"
-        routerLink="."
-        [queryParams]="side() === 'sold' ? {} : { side: side() }"
-        (click)="search.reset('')"
-        >Limpiar filtros</a
-      >
-    }
+    <app-empty-state
+      icon="orders"
+      [heading]="nothing()"
+      [explanation]="list.filtered ? '' : explanation()"
+    >
+      @if (list.filtered) {
+        <a
+          appButton="secondary"
+          routerLink="."
+          [queryParams]="side() === 'sold' ? {} : { side: side() }"
+          (click)="search.reset('')"
+          >Limpiar filtros</a
+        >
+      }
+    </app-empty-state>
   }
 } @else {
   <app-page-state kind="loading" />

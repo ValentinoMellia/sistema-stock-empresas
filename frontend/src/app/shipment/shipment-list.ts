@@ -14,6 +14,7 @@ import { SearchBox } from '../ui/search-box';
 import { Option, Select } from '../ui/select';
 import { Tabs, sideTabs } from '../ui/tabs';
 import { STATUSES, ShipmentSummary } from './shipment.model';
+import { EmptyState } from '../ui/empty-state';
 
 const SIDES: Option[] = [
   { value: 'sent', label: 'Los que mando' },
@@ -27,6 +28,7 @@ const STATUS_OPTIONS: Option[] = [
 @Component({
   selector: 'app-shipment-list',
   imports: [
+    EmptyState,
     ActionBar,
     Button,
     Chip,
@@ -74,6 +76,12 @@ export class ShipmentList {
   protected readonly list = shownPage(
     this.shipments,
     () => !!this.q() || !!this.status() || this.page() > 1,
+  );
+  /** Who does not sell only receives. */
+  protected readonly explanation = computed(() =>
+    this.sells() && this.side() === 'sent'
+      ? 'Acá vas a ver los que mandes.'
+      : 'Acá vas a ver los que recibas.',
   );
   protected readonly nothing = computed(() =>
     nothingIn(this.shipments, this.list(), 'Todavía no hay envíos'),

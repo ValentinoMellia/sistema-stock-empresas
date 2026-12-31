@@ -1,3 +1,4 @@
+import { emptyStates } from '../../testing/screen';
 import { CONFLICT, CREATED, openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { DELIVERY_NOTE_ROUTES, SHIPMENT_ROUTES } from './shipment.routes';
 
@@ -469,4 +470,25 @@ describe('A shipment without a purchase', () => {
     expect(screen.has('Elegir La Esquina')).toBe(false);
     expect(document.activeElement).toBe(screen.box('¿A quién le mandás?'));
   });
+});
+
+describe('A list of shipments with nothing', () => {
+  const NONE = 'Todavía no hay envíos';
+  const INCOMING = 'Acá vas a ver los que recibas.';
+
+  it.each([
+    ['/shipments', true, NONE, 'Acá vas a ver los que mandes.', ''],
+    ['/shipments?side=received', true, NONE, INCOMING, ''],
+    ['/shipments', false, NONE, INCOMING, ''],
+    ['/shipments?q=x', true, 'No encontramos nada con esos filtros', '', 'Limpiar filtros'],
+  ])(
+    'shows the empty state in %s, selling: %s',
+    async (address, sells, heading, explanation, action) => {
+      const { asked, element, stable } = await openScreen(ROUTES, address, { sells });
+      (await asked('/api/v1/shipments')).flush(pageOf([]));
+      await stable();
+
+      expect(emptyStates(element())).toEqual([[heading, explanation, action]]);
+    },
+  );
 });

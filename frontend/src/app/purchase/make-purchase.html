@@ -100,18 +100,24 @@
           </tbody>
         </table>
       } @else if (nothing()) {
-        <h2>{{ nothing() }}</h2>
-        @if (list.filtered) {
-          <a
-            appButton="secondary"
-            class="clear"
-            routerLink="."
-            [queryParams]="{ q: null, page: null }"
-            queryParamsHandling="merge"
-            (click)="search.reset('')"
-            >Limpiar búsqueda</a
-          >
-        }
+        <app-empty-state
+          icon="companies"
+          [heading]="nothing()"
+          [explanation]="
+            list.filtered ? '' : 'Cuando publique alguno, vas a poder pedirlo desde acá.'
+          "
+        >
+          @if (list.filtered) {
+            <a
+              appButton="secondary"
+              routerLink="."
+              [queryParams]="{ q: null, page: null }"
+              queryParamsHandling="merge"
+              (click)="search.reset('')"
+              >Limpiar búsqueda</a
+            >
+          }
+        </app-empty-state>
       }
       <!-- Only one, also for a page after the last one, so that it keeps the focus. -->
       @if (!nothing()) {
