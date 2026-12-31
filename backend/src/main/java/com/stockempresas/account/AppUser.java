@@ -163,13 +163,13 @@ class AppUser {
 
 	/** How long this person still has to wait, or zero. */
 	Duration waitAt(Instant now) {
-		return lockedUntil == null || !lockedUntil.isAfter(now) ? Duration.ZERO : Duration.between(now, lockedUntil);
+		return new FailedAttempts(failedAttempts, lockedUntil).waitAt(now);
 	}
 
 	void recordFailure(Instant now, LockoutProperties lockout) {
-		failedAttempts++;
-		Duration wait = lockout.waitAfter(failedAttempts);
-		lockedUntil = wait.isZero() ? null : now.plus(wait);
+		FailedAttempts counted = new FailedAttempts(failedAttempts, lockedUntil).oneMore(now, lockout);
+		failedAttempts = counted.count();
+		lockedUntil = counted.lockedUntil();
 	}
 
 	void forgetFailures() {

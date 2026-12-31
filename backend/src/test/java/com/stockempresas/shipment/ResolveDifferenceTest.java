@@ -282,7 +282,7 @@ class ResolveDifferenceTest extends AbstractApiTest {
 		assertThat(answer(browser, shipment, action, refusal(0, REASON)).error()).isEqualTo("409 VERSION_CONFLICT");
 		assertThat(stored()).isEqualTo(before);
 
-		for (String status : List.of("IN_TRANSIT", "RECEIVED", "REJECTED", "CANCELLED")) {
+		for (String status : List.of("IN_TRANSIT", "RECEIVED", "REJECTED")) {
 			jdbc.update("UPDATE shipment SET status = ?", status);
 			before = stored();
 			assertThat(answer(browser, shipment, action, refusal(0, REASON)).error()).isEqualTo("409 VERSION_CONFLICT");

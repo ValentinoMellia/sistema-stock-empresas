@@ -1,8 +1,11 @@
 import { CONFLICT, openScreen, pageOf } from '../../testing/screen';
 import { Home } from '../home/home';
-import { SHIPMENT_ROUTES } from './shipment.routes';
+import { DELIVERY_NOTE_ROUTES, SHIPMENT_ROUTES } from './shipment.routes';
 
-const ROUTES = [{ path: 'shipments', children: SHIPMENT_ROUTES }];
+const ROUTES = [
+  { path: 'shipments/:id/note', children: DELIVERY_NOTE_ROUTES },
+  { path: 'shipments', children: SHIPMENT_ROUTES },
+];
 const KIOSK = { role: 'OPERATOR' as const, company: 'Kiosco Don Pepe', sells: false };
 const COUNT = '/api/v1/shipments/57/count';
 const line = (id: number, name: string, ownName: string | null, sentQuantity: number) => ({
@@ -69,6 +72,14 @@ describe('A shipment, for who receives it', () => {
     ['24', '27.200'].forEach((secret) => expect(text()).not.toContain(secret));
     expect(has('Contar lo que llegó')).toBe(true);
     expect(has('Rechazar todo')).toBe(true);
+  });
+
+  it('says how much was sent once it is rejected: there is nothing left to count', async () => {
+    const { text } = await open('/shipments/57', {
+      ...{ ...ON_ITS_WAY, status: 'REJECTED', actions: [] },
+    });
+
+    ['Cantidad', '24', 'Total: $ 27.200'].forEach((part) => expect(text()).toContain(part));
   });
 
   it('is not changed by buttons that the server does not offer', async () => {
@@ -198,6 +209,38 @@ describe('A shipment, for who receives it', () => {
 
     expect(text()).toContain('Falta que Distribuidora Norte acepte la diferencia');
   });
+});
+
+describe('The delivery note, for who receives it', () => {
+  const NOTE = '/shipments/57/note';
+  const LATER = 'Las cantidades aparecen después de contar lo que llegó.';
+  const lines = [{ ...line(1, 'Alfajor triple', null, 24), barcode: '7791234567898' }];
+
+  it('says what comes, and not how much, until it is counted', async () => {
+    const { text, element, has } = await open(NOTE, { ...ON_ITS_WAY, lines });
+
+    ['Remito del envío 57', 'Alfajor triple', '7791234567898', LATER].forEach((part) =>
+      expect(text()).toContain(part),
+    );
+    expect([...element().querySelectorAll('th')].map((th) => th.textContent)).toEqual([
+      ...['Producto', 'Código de barras'],
+    ]);
+    // Neither the units, nor 800 x 24, nor the total of the shipment.
+    ['24', '19.200', '27.200', 'Total', '$'].forEach((secret) =>
+      expect(text()).not.toContain(secret),
+    );
+    expect(has('Imprimir o guardar PDF')).toBe(true);
+  });
+
+  it.each(['WITH_DIFFERENCES', 'RECEIVED', 'REJECTED'])(
+    'is whole when it is %s',
+    async (status) => {
+      const { text } = await open(NOTE, { ...ON_ITS_WAY, status, actions: [], lines });
+
+      ['Cantidad', '24', 'Total: $ 19.200'].forEach((part) => expect(text()).toContain(part));
+      expect(text()).not.toContain(LATER);
+    },
+  );
 });
 
 describe('Counting from the home', () => {

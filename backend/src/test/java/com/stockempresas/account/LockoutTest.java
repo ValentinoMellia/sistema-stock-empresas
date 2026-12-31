@@ -11,7 +11,9 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
@@ -75,22 +77,73 @@ class LockoutTest extends AbstractAccountTest {
 	// All of them compare at the same time: more than the 10 connections of the pool.
 	@Test
 	void stopsAtFiveFailuresWhenManyAttemptsOverlap() {
+		assertThat(overlappingFailures(EMAIL)).containsOnly("401 BAD_CREDENTIALS", "429 TOO_MANY_REQUESTS")
+			.filteredOn("401 BAD_CREDENTIALS"::equals).hasSize(5);
+		assertThat(attempts()).containsEntry("failed_attempts", 5);
+	}
+
+	@Test
+	void stopsAtFiveFailuresAlsoWithoutAnAccount() {
+		assertThat(overlappingFailures("overlap@prueba.example"))
+			.containsOnly("401 BAD_CREDENTIALS", "429 TOO_MANY_REQUESTS")
+			.filteredOn("401 BAD_CREDENTIALS"::equals).hasSize(5);
+	}
+
+	// Without this, the first 429 would tell who has an account.
+	@Test
+	void answersTheSameWithAndWithoutAnAccount() {
+		String unknown = "sequence@prueba.example";
+		for (int attempt = 1; attempt <= 4; attempt++) {
+			assertThat(whole(unknown, "wrong")).isEqualTo(whole(EMAIL, "wrong")).containsEntry("status", 401);
+		}
+		for (int minutes : new int[] { 1, 2, 4, 8, 15, 15 }) {
+			assertThat(whole(unknown, "wrong")).isEqualTo(whole(EMAIL, "wrong")).containsEntry("status", 401);
+			// Asking while waiting does not make the wait longer.
+			for (int again = 1; again <= 2; again++) {
+				assertThat(whole(unknown, PASSWORD)).isEqualTo(whole(EMAIL, PASSWORD)).containsEntry("status", 429)
+					.containsEntry("Retry-After", List.of(String.valueOf(minutes * 60)));
+			}
+			clock.advance(Duration.ofMinutes(minutes).minusMillis(500));
+			assertThat(whole(unknown, PASSWORD)).isEqualTo(whole(EMAIL, PASSWORD))
+				.containsEntry("Retry-After", List.of("1"));
+			clock.advance(Duration.ofMillis(500));
+		}
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user", Long.class)).isOne();
+	}
+
+	@Test
+	void makesAnUnknownEmailWaitWithoutComparingNorNamingIt(CapturedOutput output) {
+		failFiveTimes("waiting@prueba.example");
+		clearInvocations(passwords);
+
+		assertThat(browser.signIn("  WAITING@prueba.example ", PASSWORD).error()).isEqualTo("429 TOO_MANY_REQUESTS");
+
+		verify(passwords, never()).matches(any(), any());
+		assertThat(output).doesNotContainIgnoringCase("waiting@prueba.example");
+	}
+
+	@Test
+	void countsEachUnknownEmailApart() {
+		failFiveTimes("first@prueba.example");
+
+		assertThat(browser.signIn("second@prueba.example", "wrong").error()).isEqualTo("401 BAD_CREDENTIALS");
+		assertThat(browser.signIn(EMAIL, PASSWORD).status()).isEqualTo(200);
+		assertThat(browser.signIn("first@prueba.example", "wrong").error()).isEqualTo("429 TOO_MANY_REQUESTS");
+	}
+
+	/** The answers to many wrong passwords that are compared at the same time. */
+	private List<String> overlappingFailures(String email) {
 		int attempts = 20;
 		var allComparing = new CyclicBarrier(attempts);
 		whileComparing(() -> allComparing.await(10, TimeUnit.SECONDS));
 
-		List<String> answers;
 		try (var threads = Executors.newFixedThreadPool(attempts)) {
-			var requests = Collections.nCopies(attempts, (Callable<String>) () -> new Browser(port).signIn(EMAIL, "wrong").error());
-			answers = threads.invokeAll(requests).stream().map(Future::resultNow).toList();
+			var requests = Collections.nCopies(attempts, (Callable<String>) () -> new Browser(port).signIn(email, "wrong").error());
+			return threads.invokeAll(requests).stream().map(Future::resultNow).toList();
 		}
 		catch (InterruptedException ex) {
 			throw new IllegalStateException(ex);
 		}
-
-		assertThat(answers).containsOnly("401 BAD_CREDENTIALS", "429 TOO_MANY_REQUESTS")
-			.filteredOn("401 BAD_CREDENTIALS"::equals).hasSize(5);
-		assertThat(attempts()).containsEntry("failed_attempts", 5);
 	}
 
 	@Test
@@ -102,7 +155,7 @@ class LockoutTest extends AbstractAccountTest {
 
 		browser.signIn(EMAIL, PASSWORD);
 		browser.signIn(EMAIL, "wrong");
-		browser.signIn("nobody@prueba.example", PASSWORD);
+		browser.signIn("connection@prueba.example", PASSWORD);
 
 		assertThat(seen).containsExactly("false 0", "false 0", "false 0");
 	}
@@ -149,6 +202,24 @@ class LockoutTest extends AbstractAccountTest {
 
 	private int changeUser(String change, Object value) {
 		return jdbc.update("UPDATE app_user SET " + change + " WHERE id = ?", value, userId);
+	}
+
+	private void failFiveTimes(String email) {
+		for (int attempt = 1; attempt <= 5; attempt++) {
+			assertThat(browser.signIn(email, "wrong").error()).isEqualTo("401 BAD_CREDENTIALS");
+		}
+	}
+
+	/** Everything the answer says: its status, its body and its headers. Only what changes every time is left out. */
+	private Map<String, Object> whole(String email, String password) {
+		var answer = new Browser(port).signIn(email, password);
+		Map<String, Object> seen = new HashMap<>(answer.body());
+		assertThat(seen.remove("traceId")).isNotNull();
+		seen.putAll(answer.response().headers().map());
+		seen.keySet().removeIf(name -> name.equalsIgnoreCase("Date") || name.equalsIgnoreCase("Set-Cookie"));
+		// HttpClient keeps the names as they came. This one is read by the test.
+		answer.response().headers().firstValue("Retry-After").ifPresent(wait -> seen.put("Retry-After", List.of(wait)));
+		return seen;
 	}
 
 	private String fail() {

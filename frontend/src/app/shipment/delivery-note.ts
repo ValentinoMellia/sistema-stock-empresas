@@ -5,14 +5,15 @@ import { doesNotExist } from '../core/api-error.model';
 import { totalOf } from '../core/basket';
 import { dateText, moneyText } from '../core/formats';
 import { Button } from '../ui/button';
+import { DataTable } from '../ui/data-table';
 import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
-import { Shipment } from './shipment.model';
+import { Shipment, hidesSent } from './shipment.model';
 
 /** What travels with the goods. Without the menu: it is to print, or to save as a PDF. */
 @Component({
   selector: 'app-delivery-note',
-  imports: [Button, PageError, PageState, PricedLines, RouterLink],
+  imports: [Button, DataTable, PageError, PageState, PricedLines, RouterLink],
   template: `
     <main>
       @if (missing()) {
@@ -29,9 +30,29 @@ import { Shipment } from './shipment.model';
           el {{ date(item.createdAt) }}.
           {{ item.purchaseId ? 'Pedido ' + item.purchaseId + '.' : '' }}
         </p>
-        <app-priced-lines [lines]="lines()" />
-        @if (total() !== null) {
-          <p class="total">Total: {{ money(total()!) }}</p>
+        @if (hidesSent(item)) {
+          <table appDataTable>
+            <thead>
+              <tr>
+                <th scope="col">Producto</th>
+                <th scope="col">Código de barras</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of item.lines; track line.id) {
+                <tr>
+                  <td class="title">{{ line.name }}</td>
+                  <td>{{ line.barcode ?? 'Sin código de barras' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p>Las cantidades aparecen después de contar lo que llegó.</p>
+        } @else {
+          <app-priced-lines [lines]="lines()" />
+          @if (total() !== null) {
+            <p class="total">Total: {{ money(total()!) }}</p>
+          }
         }
         <p class="sign">Firma de quien recibe</p>
         <div class="buttons">
@@ -94,6 +115,7 @@ export class DeliveryNote {
   protected readonly total = computed(() =>
     totalOf(this.lines().map(({ unitPrice, quantity }) => ({ price: unitPrice, quantity }))),
   );
+  protected readonly hidesSent = hidesSent;
   protected readonly money = moneyText;
   protected readonly date = dateText;
 

@@ -29,7 +29,6 @@ import com.stockempresas.account.UserDirectory;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.IdempotencyKey;
-import com.stockempresas.shared.InvalidFieldException;
 import com.stockempresas.shared.PageQuery;
 
 /**
@@ -268,9 +267,7 @@ public class StockService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(readOnly = true)
 	Page<MovementResponse> history(SignedInUser user, Long productId, PageQuery page) {
-		if (page.sort() != null && !page.sort().isEmpty()) {
-			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
-		}
+		page.refuseSort();
 		products.findByIdAndCompanyId(productId, user.companyId())
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 		var rows = movements.findByProductIdAndCompanyId(productId, user.companyId(),

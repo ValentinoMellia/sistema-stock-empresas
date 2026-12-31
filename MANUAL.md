@@ -124,7 +124,7 @@ Al entrar, **Inicio** muestra lo que hay para hacer y lo que está esperando a o
 
 ![Ventana que pide confirmar el despacho de 18 unidades](docs/manual/10-despachar.png)
 
-El envío queda **En camino**. Con **Ver remito** se abre el remito del envío.
+El envío queda **En camino**. Con **Ver remito** se abre el remito del envío. Quien recibe ve ahí las cantidades recién después de contar lo que llegó.
 
 ![Envío en camino después del despacho](docs/manual/11-envio-en-camino.png)
 

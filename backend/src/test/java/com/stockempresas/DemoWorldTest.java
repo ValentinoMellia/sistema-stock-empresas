@@ -103,7 +103,6 @@ class DemoWorldTest extends AbstractMigrationTest {
 				+ "WHERE e.purchase_id = o.id)")).isZero();
 	}
 
-	// CANCELLED is not here: no action of the application leads to it.
 	@Test
 	void hasAtLeastTwoShipmentsInEveryCase() {
 		assertThat(jdbc.queryForList("""

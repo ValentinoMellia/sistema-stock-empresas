@@ -2,8 +2,7 @@ import { whenText } from '../core/formats';
 import { Tone } from '../ui/banner';
 import { Step } from '../ui/timeline';
 
-export type ShipmentStatus =
-  'IN_TRANSIT' | 'WITH_DIFFERENCES' | 'RECEIVED' | 'REJECTED' | 'CANCELLED';
+export type ShipmentStatus = 'IN_TRANSIT' | 'WITH_DIFFERENCES' | 'RECEIVED' | 'REJECTED';
 
 export interface ShipmentSummary {
   id: number;
@@ -53,12 +52,11 @@ interface ShipmentEvent {
   createdAt: string;
 }
 
-export const STATUSES: Record<ShipmentStatus, { label: string; tone: Tone | 'plain' }> = {
+export const STATUSES: Record<ShipmentStatus, { label: string; tone: Tone }> = {
   IN_TRANSIT: { label: 'En camino', tone: 'info' },
   WITH_DIFFERENCES: { label: 'Con diferencias', tone: 'warn' },
   RECEIVED: { label: 'Recibido', tone: 'ok' },
   REJECTED: { label: 'Rechazado', tone: 'bad' },
-  CANCELLED: { label: 'Cancelado', tone: 'plain' },
 };
 
 export const REASONS = { MISSING: 'No llegaron', DAMAGED: 'Dañados' };
@@ -70,7 +68,6 @@ export const EVENTS = new Map([
   ['DIFFERENCE_ACCEPTED', 'Aceptaron la diferencia'],
   ['DIFFERENCE_REJECTED', 'Pidieron contar de nuevo'],
   ['REJECTED', 'Rechazado'],
-  ['CANCELLED', 'Cancelado'],
 ]);
 
 export function stepsOf({ status, events }: Shipment): Step[] {
@@ -86,6 +83,13 @@ export function stepsOf({ status, events }: Shipment): Step[] {
 
 export const missingOf = ({ sentQuantity, receivedQuantity }: ShipmentLine): number =>
   sentQuantity - (receivedQuantity ?? sentQuantity);
+
+/**
+ * Who receives does not see how many were sent until they count: with the number in sight,
+ * everybody would confirm it without looking.
+ */
+export const hidesSent = ({ side, status }: Shipment): boolean =>
+  side === 'RECEIVED' && status === 'IN_TRANSIT';
 
 /**
  * The server offers nothing where there is always something to do: the other company is suspended.

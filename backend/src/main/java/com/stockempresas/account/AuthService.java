@@ -20,9 +20,9 @@ import com.stockempresas.shared.ErrorCode;
 import com.stockempresas.shared.TooManyRequestsException;
 
 /**
- * Sign in and two factor. A wrong password, an unknown email and a deactivated person answer the same, so
- * the answer does not tell who has an account. The wait after too many failures is the exception: an email
- * with an account gets a 429 and an unknown one stays a 401. It is a known limit.
+ * Sign in and two factor. A wrong password, an unknown email and a deactivated person answer the same, also
+ * the wait after too many failures, so the answer does not tell who has an account. UnknownEmailLockout says
+ * what is left to tell them apart.
  */
 @Service
 class AuthService {
@@ -39,6 +39,8 @@ class AuthService {
 
 	private final LockoutProperties lockout;
 
+	private final UnknownEmailLockout unknownEmails;
+
 	private final VerificationCodes codes;
 
 	private final MailRequestLimit limit;
@@ -49,12 +51,14 @@ class AuthService {
 	private final String hashForUnknownEmails;
 
 	AuthService(AppUserRepository users, PasswordEncoder passwords, TransactionTemplate transaction, Clock clock,
-			LockoutProperties lockout, VerificationCodes codes, MailRequestLimit limit, CodeChannel channel) {
+			LockoutProperties lockout, UnknownEmailLockout unknownEmails, VerificationCodes codes,
+			MailRequestLimit limit, CodeChannel channel) {
 		this.users = users;
 		this.passwords = passwords;
 		this.transaction = transaction;
 		this.clock = clock;
 		this.lockout = lockout;
+		this.unknownEmails = unknownEmails;
 		this.codes = codes;
 		this.limit = limit;
 		this.channel = channel;
@@ -70,9 +74,7 @@ class AuthService {
 	SignInResult signIn(String email, String password) {
 		Optional<AppUser> found = users.findByEmail(email);
 		if (found.isEmpty()) {
-			passwords.matches(password, hashForUnknownEmails);
-			log.info("Sign in failed. Unknown email");
-			throw new BusinessException(ErrorCode.BAD_CREDENTIALS);
+			throw refusedAsUnknown(email, password);
 		}
 		SignedInUser user = checkPassword(found.get(), password, this::startSignIn);
 		if (user.twoFactor()) {
@@ -82,6 +84,21 @@ class AuthService {
 		}
 		log.info("Sign in. userId={}", user.id());
 		return new SignInResult(user, null);
+	}
+
+	/** In the same order as checkPassword: the wait, the slow comparison, and the wait again before counting. */
+	private BusinessException refusedAsUnknown(String email, String password) {
+		Duration wait = unknownEmails.waitOf(email);
+		if (wait.isZero()) {
+			passwords.matches(password, hashForUnknownEmails);
+			wait = unknownEmails.recordFailure(email);
+		}
+		if (wait.isPositive()) {
+			log.info("Sign in refused while waiting. Unknown email");
+			return new TooManyRequestsException(wait);
+		}
+		log.info("Sign in failed. Unknown email");
+		return new BusinessException(ErrorCode.BAD_CREDENTIALS);
 	}
 
 	/** The second step. The person is read again: they may have been deactivated, or their company suspended. */

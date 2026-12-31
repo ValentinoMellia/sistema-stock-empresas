@@ -87,7 +87,7 @@ class ViewShipmentsTest extends AbstractApiTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "IN_TRANSIT", "WITH_DIFFERENCES", "RECEIVED", "REJECTED", "CANCELLED" })
+	@ValueSource(strings = { "IN_TRANSIT", "WITH_DIFFERENCES", "RECEIVED", "REJECTED" })
 	void filtersByEveryStatus(String status) {
 		Long wanted = insertShipment(companyId, kiosk, status, clock.instant());
 		insertShipment(companyId, kiosk, "IN_TRANSIT".equals(status) ? "RECEIVED" : "IN_TRANSIT", clock.instant());
@@ -304,8 +304,7 @@ class ViewShipmentsTest extends AbstractApiTest {
 
 	@ParameterizedTest
 	@CsvSource(nullValues = "-", value = { "IN_TRANSIT, count reject, -",
-			"WITH_DIFFERENCES, -, accept-difference reject-difference", "RECEIVED, -, -", "REJECTED, -, -",
-			"CANCELLED, -, -" })
+			"WITH_DIFFERENCES, -, accept-difference reject-difference", "RECEIVED, -, -", "REJECTED, -, -" })
 	void offersToEachSideWhatItCanDo(String status, String receiver, String sender) {
 		Long id = insertShipment(companyId, kiosk, status, clock.instant());
 		var pedro = signedIn("pedro@prueba.example");

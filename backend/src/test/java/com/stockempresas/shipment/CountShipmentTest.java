@@ -276,7 +276,7 @@ class CountShipmentTest extends AbstractApiTest {
 
 	// The status goes before the lines: the data is not even looked at.
 	@ParameterizedTest
-	@ValueSource(strings = { "WITH_DIFFERENCES", "RECEIVED", "REJECTED", "CANCELLED" })
+	@ValueSource(strings = { "WITH_DIFFERENCES", "RECEIVED", "REJECTED" })
 	void countsOnlyWhatIsOnItsWay(String status) {
 		jdbc.update("UPDATE shipment SET status = ?", status);
 		String before = stored();

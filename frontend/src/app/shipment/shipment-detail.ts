@@ -18,7 +18,15 @@ import { PageError, PageState } from '../ui/page-state';
 import { PricedLines } from '../ui/priced-lines';
 import { TakeFocus } from '../ui/take-focus';
 import { Timeline } from '../ui/timeline';
-import { REASONS, STATUSES, Shipment, isPaused, missingOf, stepsOf } from './shipment.model';
+import {
+  REASONS,
+  STATUSES,
+  Shipment,
+  hidesSent,
+  isPaused,
+  missingOf,
+  stepsOf,
+} from './shipment.model';
 
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
 
@@ -62,16 +70,13 @@ export class ShipmentDetail {
   protected readonly money = moneyText;
   protected readonly units = unitsText;
   protected readonly steps = computed(() => stepsOf(this.current()!));
-  /**
-   * Who receives does not see how many were sent until they count: with the number in sight,
-   * everybody would confirm it without looking.
-   */
+
   protected readonly shown = computed(() => {
-    const { side, status } = this.current()!;
+    const { status } = this.current()!;
     if (status === 'WITH_DIFFERENCES' || status === 'RECEIVED') {
       return 'counted';
     }
-    return side === 'SENT' ? 'sent' : 'names';
+    return hidesSent(this.current()!) ? 'names' : 'sent';
   });
   protected readonly lines = computed(() =>
     this.current()!.lines.map((line) => ({ ...line, quantity: line.sentQuantity })),
