@@ -70,10 +70,15 @@
         </table>
         <app-pager [page]="list.page" />
       } @else if (list.page.totalElements) {
-        <h2>No queda nada en esta página</h2>
-        <p><a routerLink=".">Ver la primera página</a></p>
+        <app-empty-state icon="company" heading="No queda nada en esta página">
+          <a routerLink=".">Ver la primera página</a>
+        </app-empty-state>
       } @else {
-        <h2>Todavía no invitaste a nadie</h2>
+        <app-empty-state
+          icon="company"
+          heading="Todavía no invitaste a nadie"
+          explanation="Usá «Invitar a la red» para sumar a quienes te compran."
+        />
       }
     } @else {
       <app-page-state kind="loading" />

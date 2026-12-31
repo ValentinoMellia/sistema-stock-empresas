@@ -1,4 +1,5 @@
 import { Role } from '../core/session';
+import { emptyStates } from '../../testing/screen';
 import { CONFLICT, openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { MyNetworks } from './my-networks';
 import { News } from './news';
@@ -192,5 +193,48 @@ describe('MyNetworks', () => {
 
     expect(text()).toContain('Ya no estás en la red de Distribuidora Norte.');
     expect(text()).toContain('No estás en ninguna red');
+  });
+});
+
+describe('News and networks with nothing', () => {
+  const PAST = ['No queda nada en esta página', '', 'Ver la primera página'];
+
+  it('shows the empty state of the news', async () => {
+    const { element } = await openNews('OPERATOR', []);
+
+    expect(emptyStates(element())).toEqual([
+      [
+        'Todavía no hay novedades',
+        'Cuando estés en la red de un proveedor, sus cambios de precio y de catálogo aparecen acá.',
+        '',
+      ],
+    ]);
+  });
+
+  it('shows the empty state of a page of news that is not there any more', async () => {
+    const { element } = await openNews('OPERATOR', [], '/news?page=9', 3);
+
+    expect(emptyStates(element())).toEqual([PAST]);
+  });
+
+  it.each([
+    [
+      0,
+      [
+        'No estás en ninguna red',
+        'Sirven para enterarte de los cambios de tus proveedores. Las invitaciones llegan a Novedades.',
+        '',
+      ],
+    ],
+    [3, PAST],
+  ])('shows the empty state of the networks, with %s in total', async (totalElements, state) => {
+    const { asked, element, stable } = await openScreen(ROUTES, '/news/networks', {
+      role: 'ADMIN',
+    });
+    const { content, page } = pageOf([]);
+    (await asked(MEMBERSHIPS)).flush({ content, page: { ...page, totalElements } });
+    await stable();
+
+    expect(emptyStates(element())).toEqual([state]);
   });
 });

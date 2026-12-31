@@ -14,11 +14,13 @@ import { Pager, pageNumber } from '../ui/pager';
 import { PageError, PageState } from '../ui/page-state';
 import { TakeFocus } from '../ui/take-focus';
 import { Membership } from './network.model';
+import { EmptyState } from '../ui/empty-state';
 
 /** The networks of others that this company joined. Only for its administrator. */
 @Component({
   selector: 'app-my-networks',
   imports: [
+    EmptyState,
     ActionDialog,
     Back,
     Banner,
@@ -74,11 +76,15 @@ import { Membership } from './network.model';
         </table>
         <app-pager [page]="list.page" />
       } @else if (list.page.totalElements) {
-        <h2>No queda nada en esta página</h2>
-        <p><a routerLink=".">Ver la primera página</a></p>
+        <app-empty-state icon="news" heading="No queda nada en esta página">
+          <a routerLink=".">Ver la primera página</a>
+        </app-empty-state>
       } @else {
-        <h2>No estás en ninguna red</h2>
-        <p>Cuando un proveedor te invite, lo vas a ver en Novedades.</p>
+        <app-empty-state
+          icon="news"
+          heading="No estás en ninguna red"
+          explanation="Sirven para enterarte de los cambios de tus proveedores. Las invitaciones llegan a Novedades."
+        />
       }
     } @else {
       <app-page-state kind="loading" />

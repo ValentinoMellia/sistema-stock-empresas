@@ -1,3 +1,4 @@
+import { emptyStates } from '../../testing/screen';
 import { CONFLICT, CREATED, openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { MyNetwork } from './my-network';
 
@@ -244,5 +245,37 @@ describe('MyNetwork', () => {
     // BUSY only speaks for this attempt: the first one may have been saved.
     expect(dialog()!.textContent).toContain('No pudimos completar la operación. Probá de nuevo.');
     expect(dialog()!.textContent).not.toContain('no se guardó nada');
+  });
+});
+
+describe('My network with nothing', () => {
+  it('shows the empty state, with the form, to who has none', async () => {
+    const { asked, element, stable } = await open();
+    (await asked(NETWORK)).flush({ code: 'NOT_FOUND' }, MISSING);
+    await stable();
+
+    expect(emptyStates(element())).toEqual([
+      [
+        'Todavía no tenés una red',
+        'Las empresas que invites reciben un aviso cuando cambiás precios o tu catálogo. Nadie ve tu stock.',
+        'Crear mi red',
+      ],
+    ]);
+  });
+
+  it.each([
+    [
+      0,
+      [
+        'Todavía no invitaste a nadie',
+        'Usá «Invitar a la red» para sumar a quienes te compran.',
+        '',
+      ],
+    ],
+    [3, ['No queda nada en esta página', '', 'Ver la primera página']],
+  ])('shows the empty state of the members, with %s in total', async (totalElements, state) => {
+    const { element } = await openNetwork([], totalElements);
+
+    expect(emptyStates(element())).toEqual([state]);
   });
 });
