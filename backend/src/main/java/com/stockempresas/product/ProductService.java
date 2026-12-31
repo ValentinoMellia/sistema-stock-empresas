@@ -20,7 +20,6 @@ import com.stockempresas.account.SignedInUser;
 import com.stockempresas.account.UserDirectory;
 import com.stockempresas.shared.BusinessException;
 import com.stockempresas.shared.ErrorCode;
-import com.stockempresas.shared.InvalidFieldException;
 import com.stockempresas.shared.PageQuery;
 import com.stockempresas.shared.PageRequestFactory;
 
@@ -153,9 +152,7 @@ class ProductService {
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(readOnly = true)
 	Page<PriceChangeResponse> priceChanges(SignedInUser user, Long id, PageQuery page) {
-		if (page.sort() != null && !page.sort().isEmpty()) {
-			throw new InvalidFieldException("sort", "Esta lista no se puede ordenar");
-		}
+		page.refuseSort();
 		Product product = find(user, id);
 		var rows = changes.findByProductIdAndCompanyIdAndType(product.id(), user.companyId(), CatalogChangeType.PRICE,
 				PageRequest.of(page.page(), page.size(), NEWEST_FIRST));
