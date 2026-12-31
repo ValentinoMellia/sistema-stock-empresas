@@ -26,4 +26,17 @@ public class UserDirectory {
 		return users.findNames(ids).stream().collect(Collectors.toMap(UserName::getId, UserName::getName));
 	}
 
+	/**
+	 * Who did something, as a company can see it: the name of its own people and, of the others, only their
+	 * company. One query, however many there are.
+	 */
+	public Map<Long, Author> authorsSeenBy(Long companyId, Collection<Long> ids) {
+		return users.findNamesSeenBy(companyId, ids).stream()
+			.collect(Collectors.toMap(UserName::getId, found -> new Author(found.getName(), found.getOtherCompany())));
+	}
+
+	/** Only one of the two: the person, or the company when it is another one. */
+	public record Author(String user, String otherCompany) {
+	}
+
 }

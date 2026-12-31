@@ -118,6 +118,28 @@ class ResolveDifferenceTest extends AbstractApiTest {
 			.containsExactly(join(shipment, userId, "t", "t"));
 	}
 
+	// Lucía accepted, so in the kiosk only her company is named; the sale of Pedro still has his name.
+	@Test
+	void namesOnlyTheCompanyOfWhoAcceptedInTheHistoryOfTheReceiver() {
+		jdbc.update("UPDATE app_user SET name = 'Pedro Prueba' WHERE company_id = ?", kiosk);
+		assertThat(accept().status()).isEqualTo(200);
+		assertThat(pedro.sendWithHeader("Idempotency-Key", UUID.randomUUID().toString(), "POST",
+				"/api/v1/products/" + small + "/movements", "{\"type\":\"OUTBOUND\",\"quantity\":3}").status()).isEqualTo(201);
+
+		var history = pedro.get("/api/v1/products/" + small + "/movements");
+
+		assertThat(list(history, "content"))
+			.extracting(row -> join(row.get("type"), row.get("user"), row.get("otherCompany")))
+			.containsExactly("OUTBOUND|Pedro Prueba|null", "SHIPMENT_RECEIVED|null|Distribuidora de prueba");
+		assertThat(history.response().body()).doesNotContain("Lucía");
+		assertThat(list(browser.get("/api/v1/products/" + water + "/movements"), "content"))
+			.extracting(row -> join(row.get("type"), row.get("user"), row.get("otherCompany")))
+			.containsExactly("SHIPMENT_RETURNED|Lucía Prueba|null", "SHIPMENT_DISPATCHED|Lucía Prueba|null");
+		// In the shipment, both companies still see who it was.
+		assertThat(list(pedro.get("/api/v1/shipments/" + shipment), "events")).extracting(event -> event.get("user"))
+			.containsExactly("Lucía Prueba", "Pedro Prueba", "Lucía Prueba");
+	}
+
 	@Test
 	void givesEverythingBackWhenNothingArrived() {
 		assertThat(refuse(refusal(1, REASON)).status()).isEqualTo(200);

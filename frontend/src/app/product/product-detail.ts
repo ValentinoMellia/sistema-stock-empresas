@@ -34,7 +34,9 @@ interface Movement {
   quantity: number;
   resultingStock: number;
   reason: string | null;
-  user: string;
+  /** Only one of the two: the person, or the company when it is another one. */
+  user: string | null;
+  otherCompany: string | null;
   createdAt: string;
 }
 

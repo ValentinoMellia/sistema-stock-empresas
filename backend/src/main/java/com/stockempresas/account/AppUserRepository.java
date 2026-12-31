@@ -99,6 +99,13 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 	@Query("select u.id as id, u.name as name from AppUser u where u.id in :ids")
 	List<UserName> findNames(Collection<Long> ids);
 
+	/** As findNames, but of the people of other companies it reads only the company. */
+	@Query("""
+			select u.id as id, case when c.id = :companyId then u.name end as name,
+			case when c.id <> :companyId then c.name end as otherCompany
+			from AppUser u left join u.company c where u.id in :ids""")
+	List<UserOrCompany> findNamesSeenBy(Long companyId, Collection<Long> ids);
+
 	AppUser save(AppUser user);
 
 	void delete(AppUser user);
@@ -110,6 +117,12 @@ interface AppUserRepository extends Repository<AppUser, Long> {
 		Long getId();
 
 		String getName();
+
+	}
+
+	interface UserOrCompany extends UserName {
+
+		String getOtherCompany();
 
 	}
 

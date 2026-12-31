@@ -261,7 +261,10 @@ public class StockService {
 		}
 	}
 
-	/** It has only one order, so asking for another one is a mistake. */
+	/**
+	 * It has only one order, so asking for another one is a mistake. The other company can move this stock, when it
+	 * rejects a shipment or accepts a difference: of its people, only the company is shown.
+	 */
 	@PreAuthorize("hasRole('OPERATOR')")
 	@Transactional(readOnly = true)
 	Page<MovementResponse> history(SignedInUser user, Long productId, PageQuery page) {
@@ -272,8 +275,8 @@ public class StockService {
 			.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 		var rows = movements.findByProductIdAndCompanyId(productId, user.companyId(),
 				PageRequest.of(page.page(), page.size(), NEWEST_FIRST));
-		var names = people.namesOf(rows.map(StockMovement::userId).toSet());
-		return rows.map(movement -> MovementResponse.of(movement, names.get(movement.userId())));
+		var authors = people.authorsSeenBy(user.companyId(), rows.map(StockMovement::userId).toSet());
+		return rows.map(movement -> MovementResponse.of(movement, authors.get(movement.userId())));
 	}
 
 	private Product lock(SignedInUser user, Long productId) {

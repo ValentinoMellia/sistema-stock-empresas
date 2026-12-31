@@ -107,6 +107,25 @@ class RejectShipmentTest extends AbstractApiTest {
 			.contains("\"type\":\"SHIPMENT_RETURNED\",\"quantity\":10,\"resultingStock\":100");
 	}
 
+	// Lucía sent the water and Pedro gave it back: she reads her own name, and of him only his company.
+	@Test
+	void namesOnlyTheCompanyOfWhoRejectedInTheHistoryOfTheSender() {
+		jdbc.update("UPDATE app_user SET name = 'Pedro Prueba' WHERE id = ?", pedroId);
+		assertThat(reject(body(0, REASON)).status()).isEqualTo(200);
+
+		var history = browser.get("/api/v1/products/" + water + "/movements");
+
+		assertThat(list(history, "content"))
+			.extracting(row -> join(row.get("type"), row.get("user"), row.get("otherCompany")))
+			.containsExactly("SHIPMENT_RETURNED|null|Kiosco La Esquina", "SHIPMENT_DISPATCHED|Lucía Prueba|null");
+		assertThat(history.response().body()).doesNotContain("Pedro");
+		assertThat(rows("SELECT user_id::text FROM stock_movement WHERE product_id = " + water + " ORDER BY id"))
+			.containsExactly("" + userId, "" + pedroId);
+		// In the shipment, both companies still see who it was.
+		assertThat(list(browser.get("/api/v1/shipments/" + shipment), "events")).extracting(event -> event.get("user"))
+			.containsExactly("Lucía Prueba", "Pedro Prueba");
+	}
+
 	// The sender did not accept that 8 arrived: the shipment is on its way again, and all of it goes back.
 	@Test
 	void givesBackWhatWasSentAndNotWhatWasCounted() {

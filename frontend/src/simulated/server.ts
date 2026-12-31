@@ -54,6 +54,15 @@ export function nextId(data: Data): number {
   return ++data.lastId;
 }
 
+/** Who did it, as a company sees it: of the people of another one, only which company it is. */
+export function seenBy<T extends { user: string }>({ data, company }: Call, row: T) {
+  const { companyId } = data.people.find(({ name }) => name === row.user)!;
+  const other = data.companies.find(({ id }) => id === companyId)!;
+  return companyId === company.id
+    ? { ...row, otherCompany: null }
+    : { ...row, user: null, otherCompany: other.name };
+}
+
 /** The page of the contract: 20 rows, and the first one is the 0. */
 export function pageOf<T>(rows: T[], params: URLSearchParams): object {
   const number = Number(params.get('page') ?? 0);

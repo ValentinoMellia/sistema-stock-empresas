@@ -1,5 +1,16 @@
 import { CatalogChange, Data, Movement, Product } from './data';
-import { Answer, Call, MANAGERS, Operation, Refusal, TEAM, nextId, pageOf, wrong } from './server';
+import {
+  Answer,
+  Call,
+  MANAGERS,
+  Operation,
+  Refusal,
+  TEAM,
+  nextId,
+  pageOf,
+  seenBy,
+  wrong,
+} from './server';
 
 const answer = ({ companyId, ...product }: Product) => ({
   ...product,
@@ -271,7 +282,13 @@ export const PRODUCTS: Operation[] = [
     method: 'GET',
     path: '/products/:id/movements',
     roles: TEAM,
-    run: (call) => pageOf(newestFirst(call.data.movements, find(call)), call.params),
+    run: (call) => {
+      const rows = newestFirst(call.data.movements, find(call));
+      return pageOf(
+        rows.map((row) => seenBy(call, row)),
+        call.params,
+      );
+    },
   },
   {
     method: 'GET',

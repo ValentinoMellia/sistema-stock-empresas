@@ -27,6 +27,7 @@ const MOVEMENT = {
   resultingStock: 300,
   reason: 'rotura',
   user: 'Nora Díaz',
+  otherCompany: null,
   createdAt: '2026-01-10T12:00:00Z',
 };
 const PRICE = {
@@ -177,6 +178,21 @@ describe('ProductDetail', () => {
     expect(text).toContain('Corrección: rotura');
     expect(text).toContain('Nora Díaz');
     expect(text).toContain('$\u00a01.350');
+  });
+
+  it('names the other company when somebody of it moved the stock', async () => {
+    const { server, element, stable } = await openProduct();
+    TestBed.inject(Router).navigateByUrl('/stock/7?movementsPage=2');
+    const request = await vi.waitFor(() =>
+      server.expectOne((r) => r.url === '/api/v1/products/7/movements'),
+    );
+    const returned = { ...MOVEMENT, type: 'SHIPMENT_RETURNED', reason: null };
+    request.flush(page([{ ...returned, user: null, otherCompany: 'Kiosco Don Pepe' }]));
+    await stable();
+
+    const cells = [...element().querySelector('tbody tr')!.querySelectorAll('td')];
+    expect(cells[1].textContent).toBe('Volvió de un envío');
+    expect(cells[2].textContent).toBe('Kiosco Don Pepe');
   });
 
   it.each([
