@@ -89,9 +89,11 @@ Para salir, usar el botón **Salir**, abajo a la izquierda.
 
 ### Pedro hace el pedido
 
-Al entrar, **Inicio** muestra lo que hay para hacer y lo que está esperando a otra empresa.
+Al entrar, **Tareas** muestra lo que hay para hacer y lo que está esperando a otra empresa.
 
-![Inicio de Pedro: hay dos envíos para contar, un pedido en espera para corregir y otro mandado que espera respuesta](docs/manual/03-inicio-comprador.png)
+En algunas capturas, esta sección del menú todavía figura como «Inicio».
+
+![Tareas de Pedro: hay dos envíos para contar, un pedido en espera para corregir y otro mandado que espera respuesta](docs/manual/03-inicio-comprador.png)
 
 1. Elegir **Hacer un pedido** y después la empresa proveedora.
 2. Escribir la cantidad al lado de cada producto. Abajo aparece el total.
@@ -108,9 +110,9 @@ Al entrar, **Inicio** muestra lo que hay para hacer y lo que está esperando a o
 
 ### Carla acepta y despacha
 
-1. En **Inicio**, elegir **Responder** en el pedido que mandó Pedro. El número está en la columna **Cuál**.
+1. En **Tareas**, elegir **Responder** en el pedido que mandó Pedro. El número está en la columna **Cuál**.
 
-![Inicio de Carla: un pedido para responder, uno para despachar y una diferencia para revisar](docs/manual/07-inicio-vendedor.png)
+![Tareas de Carla: un pedido para responder, uno para despachar y una diferencia para revisar](docs/manual/07-inicio-vendedor.png)
 
 2. Revisar las cantidades. Si alcanza para todo, elegir **Aceptar pedido**. También se puede **Rechazar**, y en ese caso hay que escribir el motivo.
 
@@ -130,7 +132,7 @@ El envío queda **En camino**. Con **Ver remito** se abre el remito del envío. 
 
 ### Pedro cuenta y recibe
 
-1. En **Inicio**, elegir **Contar** en el envío que despachó Carla. El número está en la columna **Cuál**.
+1. En **Tareas**, elegir **Contar** en el envío que despachó Carla. El número está en la columna **Cuál**.
 2. Escribir cuántas unidades llegaron de cada producto. No se muestra cuántas mandaron, para que se cuente de verdad.
 
 ![Pantalla para contar lo que llegó, con las cantidades escritas](docs/manual/13-contar.png)
@@ -145,7 +147,7 @@ El stock de Pedro ya está actualizado. Si un producto no estaba en su lista, se
 
 Si no corresponde recibir nada, entrar en **Envíos**, abrir el envío, elegir **Rechazar todo**, escribir el motivo y confirmar con **Rechazar el envío**. La mercadería vuelve al stock de quien la mandó.
 
-Quien vende también puede mandar mercadería sin que se la pidan, con **Envío sin pedido** en **Inicio**.
+Quien vende también puede mandar mercadería sin que se la pidan, con **Envío sin pedido** en **Tareas**.
 
 ## 4. Cuando llega distinto
 
@@ -160,7 +162,7 @@ Ejemplo: mandaron 10 aguas y llegaron 8.
 
 ![Envío con diferencias, avisado y a la espera de respuesta](docs/manual/17-diferencia-avisada.png)
 
-4. Carla entra, y en **Inicio** elige **Revisar**.
+4. Carla entra, y en **Tareas** elige **Revisar**.
 
 ![Carla ve lo que contó el comprador y cuántas unidades faltan](docs/manual/18-revisar-diferencia.png)
 
