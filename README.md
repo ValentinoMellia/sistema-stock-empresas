@@ -263,6 +263,6 @@ flowchart TD
 ### Ejemplos de cambios manuales
 
 - **Los planes y el diseño.** Ahí hice los cambios más grandes. Saqué una tabla que guardaba cada operación para no repetirla: la clave viaja en el encabezado del pedido y queda en una columna de lo que se creó. También sumé que un pedido ya aceptado se pueda pausar y modificar.
-- **El código.** Leí los cambios y marque lo que no me cerraba. Sin hacer cambios muy grandes. Los cambios grandes los derive a un agente para no romper la estructura de lo que el planificador propuso y acepte.
+- **El código.** Leí los cambios y marqué lo que no me cerraba. Sin hacer cambios muy grandes. Los cambios grandes los derivé a un agente para no romper la estructura de lo que el planificador propuso y acepté.
 - **Las funcionalidades.** Las usé en el navegador, con las cuentas de cada rol, y desde Swagger para ver las respuestas de la API.
 - **Las trazas.** Después de probar, seguí lo que había pasado: el pedido, la respuesta, lo que quedó en la base y si hubo errores. Al principio, con los registros del servidor; al final sumé [Grafana](#trazas-y-métricas-opcional).
