@@ -32,9 +32,8 @@ import { IconName } from './icons';
       color: var(--muted);
       text-align: center;
     }
-    /* With nothing but the action bar below, it takes the middle of the free space. */
-    :host(:has(+ app-action-bar)),
-    :host(:last-child) {
+    /* It takes the middle of the free space, unless a table follows. A modal does not move it. */
+    :host(:not(:has(~ table))) {
       flex: 1;
     }
     .heading {

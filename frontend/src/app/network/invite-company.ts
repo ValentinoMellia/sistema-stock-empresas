@@ -57,6 +57,10 @@ import { Modal } from '../ui/modal';
     </app-modal>
   `,
   styles: `
+    /* Out of the flow: the modal is not one more block of the screen, with its own gap. */
+    :host {
+      position: absolute;
+    }
     app-banner {
       margin-bottom: 12px;
     }
