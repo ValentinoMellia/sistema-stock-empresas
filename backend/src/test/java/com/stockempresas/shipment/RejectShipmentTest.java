@@ -261,7 +261,7 @@ class RejectShipmentTest extends AbstractApiTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "WITH_DIFFERENCES", "RECEIVED", "REJECTED", "CANCELLED" })
+	@ValueSource(strings = { "WITH_DIFFERENCES", "RECEIVED", "REJECTED" })
 	void rejectsOnlyWhatIsOnItsWay(String status) {
 		jdbc.update("UPDATE shipment SET status = ?", status);
 		String before = stored();

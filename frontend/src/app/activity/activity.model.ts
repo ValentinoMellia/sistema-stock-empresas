@@ -46,7 +46,6 @@ const SENTENCES: Record<Exclude<Done['type'], 'PRICE'>, Map<string, string>> = {
     ['DIFFERENCE_ACCEPTED', 'Aceptó la diferencia del envío #'],
     ['DIFFERENCE_REJECTED', 'Pidió contar de nuevo el envío #'],
     ['REJECTED', 'Rechazó el envío #'],
-    ['CANCELLED', 'Canceló el envío #'],
   ]),
   PURCHASE: new Map([
     ['SENT', 'Mandó el pedido #'],

@@ -1,10 +1,10 @@
 package com.stockempresas.shipment;
 
-/** Where a shipment is. The last three are final. Each one has its class, which says what it accepts. */
+/** Where a shipment is. The last two are final. Each one has its class, which says what it accepts. */
 enum ShipmentStatus {
 
 	IN_TRANSIT(new InTransitState()), WITH_DIFFERENCES(new WithDifferencesState()), RECEIVED(new ReceivedState()),
-	REJECTED(new RejectedState()), CANCELLED(new CancelledState());
+	REJECTED(new RejectedState());
 
 	private final ShipmentState state;
 
