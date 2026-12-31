@@ -1,0 +1,189 @@
+<a appBack routerLink="/shipments" queryParamsHandling="preserve">Envíos</a>
+@if (missing()) {
+  <app-page-state kind="not-found" />
+} @else if (shipment.error()) {
+  <app-page-error [error]="shipment.error()" (retry)="shipment.reload()" />
+} @else if (!shipment.hasValue()) {
+  <app-page-state kind="loading" />
+} @else {
+  @let item = shipment.value();
+  @let sent = item.side === 'SENT';
+  <div class="top">
+    <div>
+      <h1>Envío {{ item.id }} {{ sent ? 'a ' + item.destination : 'de ' + item.origin }}</h1>
+      <p>
+        @if (item.purchaseId; as purchaseId) {
+          <a [routerLink]="['/purchases', purchaseId]">Pedido {{ purchaseId }}</a>
+        } @else {
+          Sin pedido
+        }
+        <app-chip [tone]="statuses[item.status].tone">{{ statuses[item.status].label }}</app-chip>
+      </p>
+    </div>
+    <a appButton="secondary" routerLink="note" queryParamsHandling="preserve">Ver remito</a>
+  </div>
+  @if (act.notice(); as notice) {
+    <app-banner appTakeFocus tone="ok" [heading]="notice" />
+  }
+  @if (act.warning(); as warning) {
+    <app-banner appTakeFocus tone="warn" [heading]="warning" />
+  }
+  @if (isPaused(item)) {
+    <app-banner tone="warn" [heading]="suspendedMessage" />
+  }
+  @if (sent && item.status === 'WITH_DIFFERENCES') {
+    <app-banner tone="warn" [heading]="item.destination + ' contó menos.'">
+      @if (!isPaused(item)) {
+        <p>
+          Si aceptás, a {{ item.destination }} se le suman {{ units(ifAccepted().received) }} y a
+          vos te vuelven {{ ifAccepted().back | number }}.
+          @if (ifAccepted().total !== null) {
+            El total queda en {{ money(ifAccepted().total!) }}.
+          }
+        </p>
+        <p>
+          Si no aceptás, escribís por qué y vuelven a contar. Mientras tanto no cambia ningún stock.
+        </p>
+      }
+    </app-banner>
+  }
+
+  @if (!sent && item.status === 'WITH_DIFFERENCES' && !act.notice()) {
+    <app-banner
+      tone="info"
+      [heading]="'Falta que ' + item.origin + ' acepte la diferencia. Tu stock todavía no cambia.'"
+    />
+  }
+  @if (countAgain(); as answer) {
+    <app-banner tone="warn" [heading]="item.origin + ' pide que cuentes de nuevo.'">
+      <p>«{{ answer.reason }}»</p>
+    </app-banner>
+  }
+
+  <div class="split">
+    @if (shown() === 'sent') {
+      <app-priced-lines [lines]="lines()" />
+    } @else {
+      <table appDataTable>
+        <thead>
+          <tr>
+            <th scope="col">Producto</th>
+            @if (!sent) {
+              <th scope="col">En tu stock</th>
+            }
+            @switch (shown()) {
+              @case ('counted') {
+                <th scope="col" class="number">{{ sent ? 'Mandaste' : 'Mandaron' }}</th>
+                <th scope="col" class="number">{{ sent ? 'Contaron' : 'Contaste' }}</th>
+                <th scope="col">Diferencia</th>
+                <th scope="col">Motivo</th>
+              }
+              @default {
+                <th scope="col">Código de barras</th>
+              }
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of item.lines; track line.id) {
+            <tr>
+              <td class="title">{{ line.name }}</td>
+              @if (!sent) {
+                <td>{{ line.ownName ?? 'Todavía no lo tenés' }}</td>
+              }
+              @switch (shown()) {
+                @case ('counted') {
+                  <td class="number" [attr.data-label]="sent ? 'mandaste' : 'mandaron'">
+                    {{ line.sentQuantity | number }}
+                  </td>
+                  <td class="number" [attr.data-label]="sent ? 'contaron' : 'contaste'">
+                    {{ line.receivedQuantity | number }}
+                  </td>
+                  <td class="aside">
+                    @if (missingOf(line); as missing) {
+                      <app-chip tone="warn">Faltan {{ missing | number }}</app-chip>
+                    } @else {
+                      <app-chip tone="ok">Coincide</app-chip>
+                    }
+                  </td>
+                  <td>{{ line.differenceReason ? reasons[line.differenceReason] : 'Completo' }}</td>
+                }
+                @default {
+                  <td>{{ line.barcode ?? 'Sin código de barras' }}</td>
+                }
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+    <app-timeline [steps]="steps()" />
+  </div>
+  @if (shown() !== 'names' && item.total !== null) {
+    <p class="total">Total: {{ money(item.total) }}</p>
+  }
+
+  @switch (act.dialog()) {
+    @case ('accept-difference') {
+      <app-action-dialog
+        heading="¿Aceptar la diferencia?"
+        button="Aceptar la diferencia"
+        [run]="acceptDifference"
+        (done)="act.done('Aceptaste la diferencia. El envío quedó recibido.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
+      >
+        <p>El envío queda recibido y no se puede volver a cambiar.</p>
+      </app-action-dialog>
+    }
+    @case ('reject-difference') {
+      <app-action-dialog
+        heading="¿Pedir que cuenten de nuevo?"
+        button="Pedir otro conteo"
+        reason="Por qué no aceptás"
+        [run]="rejectDifference"
+        (done)="act.done('Les pedimos que cuenten de nuevo.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
+      >
+        <p>{{ item.destination }} va a ver el motivo.</p>
+      </app-action-dialog>
+    }
+    @case ('reject') {
+      <app-action-dialog
+        [heading]="'¿Rechazar todo el envío ' + item.id + '?'"
+        button="Rechazar el envío"
+        reason="Motivo"
+        [run]="reject"
+        (done)="act.done('Rechazaste el envío. La mercadería vuelve a ' + item.origin + '.')"
+        (outdated)="act.outdated($event)"
+        (closed)="act.close($event)"
+      >
+        <p>La mercadería vuelve a {{ item.origin }}. Las dos empresas van a ver el motivo.</p>
+      </app-action-dialog>
+    }
+  }
+
+  @if (item.actions.includes('accept-difference')) {
+    <app-action-bar note="Si lo que falta se perdió, un supervisor lo corrige después en Stock.">
+      <button appButton="secondary" type="button" (click)="act.ask('reject-difference')">
+        No acepto
+      </button>
+      <button appButton type="button" (click)="act.ask('accept-difference')">
+        Aceptar la diferencia
+      </button>
+    </app-action-bar>
+  }
+  @if (item.actions.includes('count') || item.actions.includes('reject')) {
+    <app-action-bar note="Tu stock cambia recién cuando cuentes y coincida.">
+      @if (item.actions.includes('reject')) {
+        <button appButton="secondary" danger type="button" (click)="act.ask('reject')">
+          Rechazar todo
+        </button>
+      }
+      @if (item.actions.includes('count')) {
+        <a appButton routerLink="count" queryParamsHandling="preserve">Contar lo que llegó</a>
+      }
+    </app-action-bar>
+  }
+}

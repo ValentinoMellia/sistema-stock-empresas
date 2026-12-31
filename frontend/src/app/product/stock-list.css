@@ -1,0 +1,40 @@
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 200px 200px;
+  gap: 12px;
+}
+
+.title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: inherit;
+}
+
+.clear {
+  align-self: start;
+}
+
+/* Beside the two lists the search box is too narrow to read what is written in it. */
+@media (max-width: 999px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .filters app-search-box {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  /* The whole row can be touched. */
+  .title a {
+    min-height: 0;
+  }
+
+  .title a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+}

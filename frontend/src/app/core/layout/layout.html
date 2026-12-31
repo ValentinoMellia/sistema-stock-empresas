@@ -1,0 +1,33 @@
+<div class="side">
+  <strong class="company">{{ company() }}</strong>
+  <nav aria-label="Menú principal">
+    @for (place of places(); track place.path) {
+      <a
+        [class.rest]="$index >= inSight"
+        [routerLink]="place.path"
+        routerLinkActive
+        [routerLinkActiveOptions]="{ exact: place.path === '/' }"
+        ariaCurrentWhenActive="page"
+      >
+        <app-icon [name]="place.icon" />
+        {{ place.label }}
+      </a>
+    }
+    @if (places().length > inSight) {
+      <a class="more" routerLink="/more" [attr.aria-current]="inMore() ? 'page' : null">
+        <app-icon name="more" />
+        Más
+      </a>
+    }
+  </nav>
+  <div class="person">
+    <a routerLink="/account" title="Mi cuenta">
+      {{ person() }}
+      <span>{{ personRole() }}</span>
+    </a>
+    <button type="button" [disabled]="leaving()" (click)="signOut.emit()">Salir</button>
+  </div>
+</div>
+<main>
+  <ng-content />
+</main>

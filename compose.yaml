@@ -1,0 +1,100 @@
+# The default passwords are only for running on your own machine.
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: stockempresas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-superuser-password}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-local-owner-password}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 keeps its data in a versioned folder under this path.
+      - database-data:/var/lib/postgresql
+      - ./docker/postgres/create-users.sql:/docker-entrypoint-initdb.d/create-users.sql:ro
+    healthcheck:
+      # Over TCP: the temporary server used during initialization only listens on a local socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "stockempresas"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build: ./backend
+    environment:
+      # To send traces and metrics to Grafana (see below), one variable starts it and turns on the sending:
+      #   COMPOSE_PROFILES=observability docker compose up --build
+      # With --profile instead of the variable, Grafana starts and the backend sends nothing.
+      SPRING_PROFILES_ACTIVE: demo${COMPOSE_PROFILES:+,observability}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/stockempresas
+      SPRING_DATASOURCE_USERNAME: stock_app
+      SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
+      SPRING_FLYWAY_USER: stock_owner
+      SPRING_FLYWAY_PASSWORD: ${DB_OWNER_PASSWORD:-local-owner-password}
+      MAIL_HOST: ${MAIL_HOST:-mail}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@stockempresas.example}
+      MAIL_STARTTLS: ${MAIL_STARTTLS-false}
+      WEB_URL: ${WEB_URL:-http://localhost:8081}
+      # Public demo account that administers the platform, as the other ones of the demo. It is created only once:
+      # to use another password, set it before the first start or, later, ask for a new one as anybody who forgot
+      # theirs: the code arrives by mail. Empty, no account is created. With another email
+      # this password does not work, so set both: PlatformAdminSetup knows the two values, and they change together.
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL-admin@plataforma.example}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD-demo-password-2026}
+      # This is the environment to try the application, so the documentation of the API is on:
+      # http://localhost:8080/swagger-ui.html
+      API_DOCS: ${API_DOCS:-true}
+      # nginx is in front, so the backend takes the address of each person from its X-Forwarded-For: the web sets
+      # it with the address it sees. Without Compose the header is ignored.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # Which addresses can send that header: the containers of this network, and not its gateway, the one that ends
+      # in ".1". Whoever enters through the port 8080 of this computer arrives from the gateway, so what they write
+      # in the header is ignored. It counts on the networks that Docker creates by default (172.x and 192.168.x): with
+      # other ones of less than 256 addresses, the gateway may not end in ".1".
+      SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES: '(172\.\d+|192\.168)\.\d+\.(?!1\b)\d+'
+      # Here Docker shows everyone on this computer with the same address, so the limits per address are
+      # higher than the ones of the application. The limit per person does not change.
+      RATE_LIMIT_SIGN_IN: ${RATE_LIMIT_SIGN_IN:-60}
+      RATE_LIMIT_REGISTRATION: ${RATE_LIMIT_REGISTRATION:-50}
+      RATE_LIMIT_CODES: ${RATE_LIMIT_CODES:-60}
+    # Only for this computer, to open the documentation of the API. On a public server this port must not be
+    # published: people enter only through the web.
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # The only address people open: http://localhost:8081. It also passes /api to the backend.
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      - backend
+
+  # Local inbox: it keeps every mail and delivers none. Read them at http://127.0.0.1:8025.
+  mail:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      # Only the page: the SMTP port stays inside the network of Compose.
+      - "127.0.0.1:8025:8025"
+
+  # Optional: traces and metrics. It is about 1 GB to download, so it only starts with its profile.
+  # Its image is for development and demonstrations, not for production. Open http://127.0.0.1:3000.
+  # It asks for no password: that is why its port must not be published, only this computer reaches it.
+  grafana:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: [observability]
+    # It runs several programs in one container: without a limit they could take the memory of the others.
+    mem_limit: 2g
+    ports:
+      # Only the page: the port that receives stays inside the network of Compose.
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  database-data:

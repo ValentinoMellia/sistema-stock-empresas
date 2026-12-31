@@ -1,0 +1,86 @@
+<h1>Envíos</h1>
+@if (sells()) {
+  <app-tabs label="Qué envíos" [tabs]="tabs()" />
+}
+<div class="filters">
+  <app-search-box #search label="Buscar por empresa o número" [q]="q()" />
+  <app-select
+    label="Estado"
+    [options]="statusOptions"
+    [value]="status()"
+    (valueChange)="filterBy($event)"
+  />
+</div>
+
+<!-- Always there: a screen reader only announces what changes inside it. -->
+<p class="only-read" role="status">{{ nothing() }}</p>
+@if (shipments.error()) {
+  <app-page-error [error]="shipments.error()" (retry)="shipments.reload()" />
+} @else if (list(); as list) {
+  @if (list.content.length) {
+    <table appDataTable [attr.aria-busy]="shipments.isLoading()">
+      <thead>
+        <tr>
+          <th scope="col">Envío</th>
+          <th scope="col">Empresa</th>
+          <th scope="col">Salió</th>
+          <th scope="col">Pedido</th>
+          @if (sells() && side() === 'sent') {
+            <th scope="col" class="number">Total</th>
+          }
+          <th scope="col">Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (shipment of list.content; track shipment.id) {
+          <tr>
+            <td data-label="Envío">{{ shipment.id }}</td>
+            <td class="title">
+              <a
+                [routerLink]="[shipment.id]"
+                queryParamsHandling="preserve"
+                [attr.aria-label]="shipment.otherCompany + ', envío ' + shipment.id"
+                >{{ shipment.otherCompany }}</a
+              >
+            </td>
+            <td class="keep">{{ when(shipment.createdAt) }}</td>
+            <td>{{ shipment.purchaseId ? 'Pedido ' + shipment.purchaseId : 'Sin pedido' }}</td>
+            @if (sells() && side() === 'sent') {
+              <td class="number">
+                {{ shipment.total === null ? 'Sin precio' : money(shipment.total) }}
+              </td>
+            }
+            <td class="aside">
+              <app-chip [tone]="statuses[shipment.status].tone">
+                {{ statuses[shipment.status].label }}
+              </app-chip>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <app-pager [page]="list.page" />
+  } @else {
+    <h2>{{ nothing() }}</h2>
+    @if (list.filtered) {
+      <a
+        appButton="secondary"
+        class="clear"
+        routerLink="."
+        [queryParams]="side() === 'sent' ? {} : { side: side() }"
+        (click)="search.reset('')"
+        >Limpiar filtros</a
+      >
+    } @else {
+      <p>Cuando salga una mercadería, la vas a ver acá.</p>
+    }
+  }
+} @else {
+  <app-page-state kind="loading" />
+}
+
+@if (sells()) {
+  <app-action-bar>
+    <a appButton="secondary" routerLink="/shipments/new">Envío sin pedido</a>
+  </app-action-bar>
+}

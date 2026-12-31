@@ -1,0 +1,94 @@
+<h1>Empresas registradas</h1>
+<div class="filters">
+  <app-search-box #search label="Buscar por nombre o CUIT" [q]="q()" />
+  <app-select
+    label="Estado"
+    [options]="statusOptions"
+    [value]="status()"
+    (valueChange)="filterBy($event)"
+  />
+</div>
+@if (act.notice(); as notice) {
+  <app-banner appTakeFocus tone="ok" [heading]="notice" />
+}
+@if (act.warning(); as warning) {
+  <app-banner appTakeFocus tone="warn" [heading]="warning" />
+}
+
+<!-- Always there: a screen reader only announces what changes inside it. -->
+<p class="only-read" role="status">{{ nothing() }}</p>
+@if (companies.error()) {
+  <app-page-error [error]="companies.error()" (retry)="companies.reload()" />
+} @else if (list(); as list) {
+  @if (list.content.length) {
+    <table appDataTable [attr.aria-busy]="companies.isLoading()">
+      <thead>
+        <tr>
+          <th scope="col">Empresa</th>
+          <th scope="col">CUIT</th>
+          <th scope="col">Tipo</th>
+          <th scope="col">Registro</th>
+          <th scope="col">Estado</th>
+          <th scope="col"><span class="only-read">Cambiar</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (company of list.content; track company.id) {
+          <tr>
+            <td class="title">{{ company.name }}</td>
+            <td class="keep">{{ cuitText(company.cuit) }}</td>
+            <td>{{ companyType(company.type) }}</td>
+            <td class="keep" data-label="Registro">{{ whenText(company.createdAt) }}</td>
+            <td>
+              @if (company.suspended) {
+                <app-chip tone="bad">Suspendida</app-chip> {{ company.suspensionReason }}
+              } @else {
+                <app-chip tone="ok">Activa</app-chip>
+              }
+            </td>
+            <td class="aside">
+              <button
+                type="button"
+                [attr.aria-label]="
+                  (company.suspended ? 'Reactivar a ' : 'Suspender a ') + company.name
+                "
+                (click)="act.ask(company)"
+              >
+                {{ company.suspended ? 'Reactivar' : 'Suspender' }}
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <app-pager [page]="list.page" />
+  } @else {
+    <h2>{{ nothing() }}</h2>
+    @if (list.filtered) {
+      <a appButton="secondary" class="clear" routerLink="." (click)="search.reset('')"
+        >Limpiar filtros</a
+      >
+    }
+  }
+} @else {
+  <app-page-state kind="loading" />
+}
+@if (act.chosen(); as company) {
+  <app-action-dialog
+    [heading]="(company.suspended ? '¿Reactivar a ' : '¿Suspender a ') + company.name + '?'"
+    [button]="company.suspended ? 'Reactivar' : 'Suspender'"
+    [reason]="company.suspended ? '' : 'Motivo'"
+    [run]="change"
+    (outdated)="act.warning.set($event)"
+    (closed)="act.closed($event)"
+  >
+    <p>
+      @if (company.suspended) {
+        Sus usuarios vuelven a entrar, y lo que estaba en pausa sigue.
+      } @else {
+        Sus usuarios no van a poder entrar, y nadie va a poder pedirle ni mandarle. Lo que está en
+        curso queda en pausa.
+      }
+    </p>
+  </app-action-dialog>
+}

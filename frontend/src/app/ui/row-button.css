@@ -1,0 +1,11 @@
+/* A button in the row of a table, that looks like the links of the other ones. */
+td button {
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -1,0 +1,53 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { Router, RouterOutlet } from '@angular/router';
+import { Banner } from '../ui/banner';
+import { errorMessage } from './error-messages';
+import { Layout } from './layout/layout';
+import { placesOf } from './places';
+import { ROLE_NAMES } from './roles';
+import { Session } from './session';
+
+/** Puts the frame around every screen of a signed in person. */
+@Component({
+  selector: 'app-shell',
+  imports: [Banner, Layout, RouterOutlet],
+  template: `
+    @if (user(); as user) {
+      <app-layout
+        [company]="user.company ?? 'Pedidos y stock'"
+        [person]="user.name"
+        [personRole]="roleName()"
+        [places]="places()"
+        [leaving]="leaving()"
+        (signOut)="signOut()"
+      >
+        @if (signOutError(); as message) {
+          <app-banner tone="bad" [heading]="message" />
+        }
+        <router-outlet />
+      </app-layout>
+    }
+  `,
+})
+export class Shell {
+  private readonly session = inject(Session);
+  private readonly router = inject(Router);
+
+  protected readonly user = this.session.user;
+  protected readonly roleName = computed(() => ROLE_NAMES[this.user()!.role]);
+  protected readonly leaving = signal(false);
+  protected readonly signOutError = signal('');
+  protected readonly places = computed(() => placesOf(this.user()!.role));
+
+  protected async signOut(): Promise<void> {
+    this.leaving.set(true);
+    this.signOutError.set('');
+    try {
+      await this.session.signOut();
+      await this.router.navigateByUrl('/sign-in');
+    } catch (error) {
+      this.leaving.set(false);
+      this.signOutError.set(errorMessage(error));
+    }
+  }
+}
