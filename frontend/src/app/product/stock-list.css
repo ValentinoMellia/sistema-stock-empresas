@@ -11,10 +11,6 @@
   color: inherit;
 }
 
-.clear {
-  align-self: start;
-}
-
 /* Beside the two lists the search box is too narrow to read what is written in it. */
 @media (max-width: 999px) {
   .filters {

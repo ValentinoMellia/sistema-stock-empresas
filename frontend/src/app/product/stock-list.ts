@@ -14,6 +14,7 @@ import { PageError, PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 import { Option, Select } from '../ui/select';
 import { Product } from './product.model';
+import { EmptyState } from '../ui/empty-state';
 
 const FILTERS: Option[] = [
   { value: '', label: 'Todos' },
@@ -35,6 +36,7 @@ const SORTS: Option[] = [
 @Component({
   selector: 'app-stock-list',
   imports: [
+    EmptyState,
     ActionBar,
     Banner,
     Button,
