@@ -67,6 +67,18 @@ Para ver un pedido completo, conviene abrir la distribuidora en un navegador y e
 
 Las fechas de los datos de ejemplo se calculan en la primera carga y después no se mueven. Para empezar de cero, `docker compose down -v` borra todos los datos, y el siguiente `up` los vuelve a cargar.
 
+#### CUIT para registrar una empresa
+
+El registro comprueba el último número del CUIT, que se calcula con los otros diez. Estos son inventados al azar y pasan esa comprobación:
+
+- `33740191948`
+- `33733365809`
+- `33777913854`
+- `30733199780`
+- `30782334219`
+
+Cada uno sirve para una sola empresa. El código para confirmar el registro llega a la bandeja de mails de prueba.
+
 #### Cuenta de la plataforma
 
 Nadie puede registrarse como administrador de la plataforma: la cuenta se crea al arrancar, con `PLATFORM_ADMIN_EMAIL` y `PLATFORM_ADMIN_PASSWORD`. En Compose ya vienen con la cuenta de la tabla.
