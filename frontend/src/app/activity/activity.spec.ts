@@ -1,3 +1,4 @@
+import { emptyStates } from '../../testing/screen';
 import { openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { Activity } from './activity';
 
@@ -325,5 +326,21 @@ describe('Activity', () => {
     expect(text()).toContain('Envíos 14');
     expect(text()).not.toContain('No pudimos');
     server.verify();
+  });
+});
+
+describe('An activity with nothing', () => {
+  it.each([
+    [
+      '/activity',
+      'Nadie hizo nada en los últimos 7 días',
+      'Acá vas a ver qué hizo tu equipo y qué pasó con tus pedidos y envíos.',
+      '',
+    ],
+    ['/activity?type=PRICE', 'No encontramos nada con esos filtros', '', 'Limpiar filtros'],
+  ])('shows the empty state in %s', async (address, heading, explanation, action) => {
+    const { element } = await openAll(address, []);
+
+    expect(emptyStates(element())).toEqual([[heading, explanation, action]]);
   });
 });

@@ -90,10 +90,19 @@
       </table>
       <app-pager [page]="list.page" />
     } @else {
-      <h2>{{ nothing() }}</h2>
-      @if (list.filtered) {
-        <a appButton="secondary" class="clear" routerLink=".">Limpiar filtros</a>
-      }
+      <app-empty-state
+        icon="activity"
+        [heading]="nothing()"
+        [explanation]="
+          list.filtered
+            ? ''
+            : 'Acá vas a ver qué hizo tu equipo y qué pasó con tus pedidos y envíos.'
+        "
+      >
+        @if (list.filtered) {
+          <a appButton="secondary" routerLink=".">Limpiar filtros</a>
+        }
+      </app-empty-state>
     }
   } @else {
     <app-page-state kind="loading" />

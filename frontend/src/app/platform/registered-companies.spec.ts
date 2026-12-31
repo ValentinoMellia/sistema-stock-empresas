@@ -1,3 +1,4 @@
+import { emptyStates } from '../../testing/screen';
 import { CONFLICT, openScreen, pageOf, paramsOf } from '../../testing/screen';
 import { RegisteredCompanies } from './registered-companies';
 
@@ -106,5 +107,20 @@ describe('RegisteredCompanies', () => {
 
     expect(text()).toContain('No encontramos nada con esos filtros');
     expect(has('Limpiar filtros')).toBe(true);
+  });
+});
+
+describe('A platform with nothing', () => {
+  it.each([
+    ['', 'Todavía no hay empresas registradas', 'Cuando una se registre, va a aparecer acá.', ''],
+    ['?q=x', 'No encontramos nada con esos filtros', '', 'Limpiar filtros'],
+  ])('shows the empty state with "%s"', async (query, heading, explanation, action) => {
+    const { asked, element, stable } = await openScreen(ROUTES, `/platform/companies${query}`, {
+      role: 'PLATFORM_ADMIN',
+    });
+    (await asked(COMPANIES)).flush(pageOf([]));
+    await stable();
+
+    expect(emptyStates(element())).toEqual([[heading, explanation, action]]);
   });
 });

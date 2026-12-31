@@ -17,6 +17,7 @@ import { PageError, PageState } from '../ui/page-state';
 import { SearchBox } from '../ui/search-box';
 import { Option, Select } from '../ui/select';
 import { TakeFocus } from '../ui/take-focus';
+import { EmptyState } from '../ui/empty-state';
 
 /** What the platform knows of a company. Nothing of its stock, purchases or shipments. */
 interface RegisteredCompany {
@@ -38,6 +39,7 @@ const STATUS_OPTIONS: Option[] = [
 @Component({
   selector: 'app-registered-companies',
   imports: [
+    EmptyState,
     ...[
       ActionDialog,
       Banner,
