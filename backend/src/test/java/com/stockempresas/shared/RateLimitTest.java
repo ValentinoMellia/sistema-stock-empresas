@@ -24,6 +24,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -47,8 +48,12 @@ class RateLimitTest {
 
 	private static final String SESSION = "/api/v1/session";
 
-	// An address without an account: the lockout of an account would also answer 429.
-	private static final String NOBODY = "nadie@prueba.example";
+	private static final AtomicInteger UNKNOWN_EMAILS = new AtomicInteger();
+
+	/** Another email each time: the wait of one that failed too often would also answer 429. */
+	private static String wrongCredentials() {
+		return credentials("unknown" + UNKNOWN_EMAILS.incrementAndGet() + "@prueba.example", "wrong");
+	}
 
 	private static String credentials(String email, String password) {
 		return "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password);
@@ -244,7 +249,7 @@ class RateLimitTest {
 		void countsTheSignInHoweverItIsWritten() {
 			browser.signIn(EMAIL, PASSWORD);
 			for (int i = 0; i < 9; i++) {
-				browser.send("POST", "/api/v1/%73ession", credentials(NOBODY, "wrong"));
+				browser.send("POST", "/api/v1/%73ession", wrongCredentials());
 			}
 
 			assertThat(browser.send("POST", SESSION, credentials(EMAIL, PASSWORD)).error()).isEqualTo("429 TOO_MANY_REQUESTS");
@@ -377,7 +382,7 @@ class RateLimitTest {
 		}
 
 		private String signInClaiming(String header, String value) {
-			return browser.sendWithHeader(header, value, "POST", SESSION, credentials(NOBODY, "wrong")).error();
+			return browser.sendWithHeader(header, value, "POST", SESSION, wrongCredentials()).error();
 		}
 
 	}
@@ -416,16 +421,16 @@ class RateLimitTest {
 				var other = new Browser(port);
 				other.get(SESSION);
 				for (int i = 0; i < 10; i++) {
-					other.send("POST", SESSION, credentials(NOBODY, "wrong"));
+					other.send("POST", SESSION, wrongCredentials());
 				}
-				assertThat(other.sendWithHeader(header.getKey(), header.getValue(), "POST", SESSION, credentials(NOBODY, "wrong"))
+				assertThat(other.sendWithHeader(header.getKey(), header.getValue(), "POST", SESSION, wrongCredentials())
 					.error()).as(header.getKey()).isEqualTo("429 TOO_MANY_REQUESTS");
 				clock.advance(Duration.ofMinutes(1));
 			}
 		}
 
 		private String signInFrom(String forwardedFor) {
-			return browser.sendWithHeader("X-Forwarded-For", forwardedFor, "POST", SESSION, credentials(NOBODY, "wrong")).error();
+			return browser.sendWithHeader("X-Forwarded-For", forwardedFor, "POST", SESSION, wrongCredentials()).error();
 		}
 
 	}
