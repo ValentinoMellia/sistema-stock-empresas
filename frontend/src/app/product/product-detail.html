@@ -86,7 +86,7 @@
                 <tr>
                   <td class="keep">{{ when(movement.createdAt) }}</td>
                   <td class="title">{{ whatHappened(movement) }}</td>
-                  <td>{{ movement.user }}</td>
+                  <td>{{ movement.user ?? movement.otherCompany }}</td>
                   <td class="number aside">
                     {{ movement.quantity > 0 ? '+' : '' }}{{ movement.quantity | number }}
                   </td>

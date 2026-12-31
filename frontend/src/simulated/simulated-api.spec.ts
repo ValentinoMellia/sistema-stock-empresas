@@ -291,6 +291,17 @@ describe('simulatedApi', () => {
     expect(await refused(ask('GET', `/shipments/${id}`))).toEqual([404, 'NOT_FOUND']);
   });
 
+  it('names in the stock history the other company, and not its people', async () => {
+    await signIn('admin@kiosco.example');
+    await ask('POST', '/shipments/57/reject', { reason: 'No lo pedimos', version: 0 });
+    await signIn('operador@distribuidora.example');
+
+    const { content } = await ask<{ content: object[] }>('GET', '/products/10/movements');
+    expect(content[0]).toMatchObject({ type: 'SHIPMENT_RETURNED', user: null });
+    expect(content[0]).toMatchObject({ otherCompany: 'Kiosco La Esquina' });
+    expect(content[1]).toMatchObject({ user: 'Lucía Ejemplo', otherCompany: null });
+  });
+
   it('counts and rejects nothing of a suspended company, after looking who asks', async () => {
     await signIn('plataforma@example.com');
     await ask('POST', '/platform/companies/1/suspend', { reason: 'No paga' });

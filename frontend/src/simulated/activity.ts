@@ -1,5 +1,5 @@
 import { Company, Data, Event } from './data';
-import { MANAGERS, Operation, pageOf, wrong } from './server';
+import { MANAGERS, Operation, pageOf, seenBy, wrong } from './server';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOTHING = { product: null, quantity: null, oldPrice: null, newPrice: null, reason: null };
@@ -40,7 +40,8 @@ export const ACTIVITY: Operation[] = [
     method: 'GET',
     path: '/activity',
     roles: MANAGERS,
-    run: ({ data, company, params }) => {
+    run: (call) => {
+      const { data, company, params } = call;
       const to = params.get('to') ?? new Date().toISOString();
       const from = params.get('from') ?? new Date(Date.parse(to) - 7 * DAY).toISOString();
       if (from > to || Date.parse(to) - Date.parse(from) > 90 * DAY) {
@@ -54,13 +55,7 @@ export const ACTIVITY: Operation[] = [
         .filter(({ createdAt }) => createdAt >= from && createdAt <= to)
         .filter((row) => (!type || row.type === type) && (!userId || row.user === person?.name))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)
-        .map((row) => {
-          const { companyId } = data.people.find(({ name }) => name === row.user)!;
-          const other = data.companies.find(({ id }) => id === companyId)!;
-          return companyId === company.id
-            ? { ...row, otherCompany: null }
-            : { ...row, user: null, otherCompany: other.name };
-        });
+        .map((row) => seenBy(call, row));
       return pageOf(rows, params);
     },
   },

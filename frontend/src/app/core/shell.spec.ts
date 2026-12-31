@@ -46,7 +46,7 @@ async function openWeb(address: string, person: object | null) {
 }
 
 describe('the frame of a signed in person', () => {
-  it.each(['/home', '/stock/new', '/shipments/57/note', '/not-allowed'])(
+  it.each(['/home', '/stock/new', '/shipments/57/note', '/not-allowed', '/platform'])(
     'is closed to visitors in %s',
     async (address) => {
       const { router, element } = await openWeb(address, null);
@@ -62,6 +62,7 @@ describe('the frame of a signed in person', () => {
     ['/', PLATFORM, '/platform/companies'],
     ['/sign-in', PLATFORM, '/platform/companies'],
     ['/home', PLATFORM, '/platform/companies'],
+    ['/platform', PLATFORM, '/platform/companies'],
   ])('opens instead of %s for %o the place %s', async (address, person, start) => {
     openWeb(address, person);
 
@@ -196,6 +197,7 @@ describe('the frame of a signed in person', () => {
     ['/news', 'PLATFORM_ADMIN'],
     ['/activity', 'OPERATOR'],
     ['/activity', 'PLATFORM_ADMIN'],
+    ['/platform', 'ADMIN'],
   ])('does not open %s to a %s', async (address, role) => {
     const { element } = await openWeb(address, { ...ANA, role });
 

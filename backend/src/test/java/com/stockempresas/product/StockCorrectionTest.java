@@ -3,6 +3,7 @@ package com.stockempresas.product;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -61,9 +62,11 @@ class StockCorrectionTest extends AbstractApiTest {
 		var answer = correct(KEY, correction(newStock, 30, 4));
 
 		assertThat(answer.status()).isEqualTo(201);
-		assertThat(answer.body()).isEqualTo(Map.of("id", answer.body().get("id"), "type", "CORRECTION", "quantity", difference,
-				"resultingStock", newStock, "reason", "Dos botellas rotas", "user", "Martín Prueba", "createdAt",
+		var expected = new HashMap<String, Object>(Map.of("id", answer.body().get("id"), "type", "CORRECTION", "quantity",
+				difference, "resultingStock", newStock, "reason", "Dos botellas rotas", "user", "Martín Prueba", "createdAt",
 				clock.instant().toString()));
+		expected.put("otherCompany", null);
+		assertThat(answer.body()).isEqualTo(expected);
 		assertThat(jdbc.queryForList("""
 				SELECT concat_ws('|', id, product_id, company_id, type, quantity, resulting_stock, reason, request_key, user_id)
 				FROM stock_movement
@@ -374,6 +377,21 @@ class StockCorrectionTest extends AbstractApiTest {
 				row -> assertThat(row.get("user")).isEqualTo("Person " + ((int) row.get("id") - 1000)));
 	}
 
+	@Test
+	void usesTheSameQueriesWhenEachMovementIsOfAnotherCompany() {
+		insertMovementOfSomeoneNew(1);
+		long one = queriesOfTheHistory(1);
+		for (int number = 10; number < 30; number++) {
+			insertMovementOfSomeoneNew(insertCompany("Company " + number, "309999991" + number), number);
+		}
+
+		assertThat(queriesOfTheHistory(21)).isEqualTo(one);
+
+		assertThat(content(history(browser, productId, "?size=20"))).allSatisfy(row -> assertThat(row)
+			.containsEntry("user", null)
+			.containsEntry("otherCompany", "Company " + ((int) row.get("id") - 1000)));
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "sort, 'sort=id,desc'", "sort, 'sort=createdAt,asc'", "size, size=0", "size, size=101", "page, page=-1" })
 	void namesTheWrongFieldOfTheHistory(String field, String query) {
@@ -424,7 +442,11 @@ class StockCorrectionTest extends AbstractApiTest {
 	}
 
 	private void insertMovementOfSomeoneNew(int number) {
-		Long person = insertUser(companyId, "person" + number + "@prueba.example", "OPERATOR");
+		insertMovementOfSomeoneNew(companyId, number);
+	}
+
+	private void insertMovementOfSomeoneNew(Long company, int number) {
+		Long person = insertUser(company, "person" + number + "@prueba.example", "OPERATOR");
 		jdbc.update("UPDATE app_user SET name = ? WHERE id = ?", "Person " + number, person);
 		insertMovement(1000 + number, productId, person);
 	}

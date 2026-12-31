@@ -3,6 +3,7 @@ package com.stockempresas.product;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,9 +46,11 @@ class StockMovementTest extends AbstractApiTest {
 		var answer = register(KEY, "{\"type\":\"" + type + "\",\"quantity\":6,\"reason\":\" Venta de mostrador \"}");
 
 		assertThat(answer.status()).isEqualTo(201);
-		assertThat(answer.body()).isEqualTo(Map.of("id", answer.body().get("id"), "type", type, "quantity", quantity,
+		var expected = new HashMap<String, Object>(Map.of("id", answer.body().get("id"), "type", type, "quantity", quantity,
 				"resultingStock", stock, "reason", "Venta de mostrador", "user", "Lucía Prueba", "createdAt",
 				clock.instant().toString()));
+		expected.put("otherCompany", null);
+		assertThat(answer.body()).isEqualTo(expected);
 		assertThat(movements()).containsExactly(String.join("|", "" + answer.body().get("id"), "" + productId, "" + companyId,
 				type, "" + quantity, "" + stock, "Venta de mostrador", KEY, "" + userId));
 		assertThat(products()).containsExactly("G-225|" + stock + "|0|0");

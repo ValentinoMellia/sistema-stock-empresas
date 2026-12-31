@@ -48,16 +48,21 @@ services:
       # This is the environment to try the application, so the documentation of the API is on:
       # http://localhost:8080/swagger-ui.html
       API_DOCS: ${API_DOCS:-true}
-      # nginx is in front, so the backend takes the address of each person from its X-Forwarded-For. Only the
-      # web has to set that header, with the address it sees. Without Compose the header is ignored.
+      # nginx is in front, so the backend takes the address of each person from its X-Forwarded-For: the web sets
+      # it with the address it sees. Without Compose the header is ignored.
       SERVER_FORWARD_HEADERS_STRATEGY: native
+      # Which addresses can send that header: the containers of this network, and not its gateway, the one that ends
+      # in ".1". Whoever enters through the port 8080 of this computer arrives from the gateway, so what they write
+      # in the header is ignored. It counts on the networks that Docker creates by default (172.x and 192.168.x): with
+      # other ones of less than 256 addresses, the gateway may not end in ".1".
+      SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES: '(172\.\d+|192\.168)\.\d+\.(?!1\b)\d+'
       # Here Docker shows everyone on this computer with the same address, so the limits per address are
       # higher than the ones of the application. The limit per person does not change.
       RATE_LIMIT_SIGN_IN: ${RATE_LIMIT_SIGN_IN:-60}
       RATE_LIMIT_REGISTRATION: ${RATE_LIMIT_REGISTRATION:-50}
       RATE_LIMIT_CODES: ${RATE_LIMIT_CODES:-60}
-    # Only for this computer. On a public server this port must not be published: whoever reaches it without
-    # going through nginx can claim any address in X-Forwarded-For.
+    # Only for this computer, to open the documentation of the API. On a public server this port must not be
+    # published: people enter only through the web.
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
