@@ -1,8 +1,8 @@
-import { httpResource } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Subject, debounceTime } from 'rxjs';
+import { Observable, Subject, debounceTime, forkJoin, map, of, switchMap } from 'rxjs';
 import { whenText } from '../core/formats';
 import { Member } from '../team/member.model';
 import { Banner } from '../ui/banner';
@@ -40,6 +40,7 @@ const dayOrNothing = (value: string | undefined) => (isDay(value ?? '') ? value!
 })
 export class Activity {
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
 
   readonly userId = input('', {
     transform: (value: string | undefined) => (/^\d{1,15}$/.test(value ?? '') ? value! : ''),
@@ -109,12 +110,10 @@ export class Activity {
     }),
   }));
 
-  protected readonly people = httpResource<ListPage<Member>>(() => ({
-    url: '/api/v1/users',
-    params: { size: 100 },
-  }));
+  /** Everybody, to choose from. If one page is missing, all of them are: a part would look complete. */
+  protected readonly people = rxResource({ stream: () => this.everybody() });
   private readonly names = computed<Option[]>(() =>
-    (this.people.hasValue() ? this.people.value().content : []).map(({ id, name }) => ({
+    (this.people.hasValue() ? this.people.value() : []).map(({ id, name }) => ({
       ...{ value: String(id), label: name },
     })),
   );
@@ -145,6 +144,21 @@ export class Activity {
         this.filterBy(this.days());
       }
     });
+  }
+
+  /** The server gives up to 100 at a time. The first page says how many more there are. */
+  private everybody(): Observable<Member[]> {
+    const ask = (params: Record<string, number>) =>
+      this.http.get<ListPage<Member>>('/api/v1/users', { params: { size: 100, ...params } });
+    return ask({}).pipe(
+      switchMap((first) => {
+        const rest = Array.from({ length: Math.max(first.page.totalPages - 1, 0) }, (_, i) =>
+          ask({ page: i + 1 }),
+        );
+        return rest.length ? forkJoin([of(first), ...rest]) : of([first]);
+      }),
+      map((pages) => pages.flatMap(({ content }) => content)),
+    );
   }
 
   protected retry(): void {

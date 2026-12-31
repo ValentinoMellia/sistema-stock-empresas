@@ -205,6 +205,69 @@ describe('Activity', () => {
     server.verify();
   });
 
+  const MEMBERS = Array.from({ length: 230 }, (_, i) => ({ id: i + 1, name: `Persona ${i + 1}` }));
+  const pageOfMembers = (number: number, total: number) => ({
+    content: MEMBERS.slice(0, total).slice(number * 100, (number + 1) * 100),
+    page: { number, size: 100, totalElements: total, totalPages: Math.ceil(total / 100) },
+  });
+  const peopleOffered = (element: Element) =>
+    [...element.querySelector('select')!.options].map((option) => option.textContent!.trim());
+
+  it('offers everybody in a company with more than 100 people', async () => {
+    const { server, asked, totals, list, element, stable } = await openActivity();
+    await totals();
+    await list();
+    const first = await asked('/api/v1/users');
+    expect(paramsOf(first)).toEqual({ size: '100' });
+    first.flush(pageOfMembers(0, 230));
+    const rest = await vi.waitFor(() => {
+      const found = server.match(({ url }) => url === '/api/v1/users');
+      expect(found).toHaveLength(2);
+      return found;
+    });
+    expect(rest.map(paramsOf)).toEqual([
+      { page: '1', size: '100' },
+      { page: '2', size: '100' },
+    ]);
+    // The last one answers first, and the order is kept.
+    rest[1].flush(pageOfMembers(2, 230));
+    rest[0].flush(pageOfMembers(1, 230));
+    await stable();
+
+    expect(peopleOffered(element())).toEqual(['Todas', ...MEMBERS.map(({ name }) => name)]);
+    server.verify();
+  });
+
+  it('asks only once for up to 100 people', async () => {
+    const { server, asked, totals, list, element, stable } = await openActivity();
+    await totals();
+    await list();
+    (await asked('/api/v1/users')).flush(pageOfMembers(0, 100));
+    await stable();
+
+    expect(peopleOffered(element())).toHaveLength(101);
+    server.verify();
+  });
+
+  it('says that the people are missing if one of their pages fails', async () => {
+    const { server, asked, totals, list, element, press, text, stable } = await openActivity();
+    await totals();
+    await list();
+    (await asked('/api/v1/users')).flush(pageOfMembers(0, 130));
+    (await asked('/api/v1/users')).flush(null, { status: 500, statusText: 'Server Error' });
+    await stable();
+    expect(text()).toContain('No pudimos traer las personas');
+    expect(peopleOffered(element())).toEqual(['Todas']);
+
+    press('Probar de nuevo');
+    (await asked('/api/v1/users')).flush(pageOfMembers(0, 130));
+    (await asked('/api/v1/users')).flush(pageOfMembers(1, 130));
+    await stable();
+    expect(text()).not.toContain('No pudimos');
+    expect(peopleOffered(element())).toHaveLength(131);
+    server.verify();
+  });
+
   it('says so when the person of the address is not in the list', async () => {
     const { element } = await openAll('/activity?userId=999');
 
