@@ -264,7 +264,11 @@ flowchart TD
 
 ### Ejemplos de cambios manuales
 
-- **Los planes y el diseño.** Ahí hice los cambios más grandes. La IA propuso una tabla que guardaba cada operación para no repetirla, y la saqué: la clave viaja en el encabezado de la petición HTTP y queda en una columna de lo que se creó. También sumé que un pedido ya aceptado se pueda pausar y modificar.
+- **Los planes y el diseño.** Ahí hice los cambios más grandes. Saqué una tabla que guardaba cada operación para no repetirla: la clave viaja en el encabezado del pedido y queda en una columna de lo que se creó. También sumé que un pedido ya aceptado se pueda pausar y modificar.
 - **El código.** Leí los cambios y marqué lo que no me cerraba. Sin hacer cambios muy grandes. Los cambios grandes los derivé a un agente para no romper la estructura de lo que el planificador propuso y acepté.
 - **Las funcionalidades.** Las usé en el navegador, con las cuentas de cada rol, y desde Swagger para ver las respuestas de la API.
 - **Las trazas.** Después de probar, seguí lo que había pasado: el pedido, la respuesta, lo que quedó en la base y si hubo errores. Al principio, con los registros del servidor; al final sumé [Grafana](#trazas-y-métricas-opcional).
+
+### Un ejemplo de algo que la IA propuso y corregí
+
+Para que un doble clic no repitiera una operación, la IA propuso una tabla aparte que guardaba cada una. La saqué: la clave viaja en el encabezado `Idempotency-Key` de la petición y queda en una columna de lo que se creó, así que no hace falta otra tabla.
