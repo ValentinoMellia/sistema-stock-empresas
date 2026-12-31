@@ -60,6 +60,7 @@ export interface Created {
     }
     app-field {
       width: 100%;
+      color: var(--ink);
       text-align: left;
     }
   `,
